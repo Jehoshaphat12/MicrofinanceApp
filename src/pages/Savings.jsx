@@ -1,0 +1,2041 @@
+// import { useState, useEffect } from "react";
+import { avatarColor } from "../utils/mobile.js";
+// import { useApp } from "../contexts/AppContext.jsx";
+// import Icon from "../components/common/Icon.jsx";
+// import { styles } from "../utils/styles";
+// import { fmtCur, fmtDate } from "../utils/formatters";
+// import { LoadingSpinner } from "../App";
+// import { printSavingsReceipt, exportExcel } from "../utils/exportExcel";
+// import { can } from "../utils/permissions";
+
+// const tableContainerStyle = {
+//   overflowX: "auto",
+//   WebkitOverflowScrolling: "touch",
+//   marginBottom: 0,
+// };
+
+// // ─── Mobile Ledger Full-Screen Modal ───────────────────────────────────────────
+// function MobileLedgerModal({
+//   customer,
+//   transactions,
+//   onClose,
+//   onDeposit,
+//   onWithdraw,
+//   fmtCur,
+//   exportExcel,
+//   showToast,
+// }) {
+//   const [showAll, setShowAll] = useState(false);
+//   const displayed = showAll ? transactions : transactions.slice(0, 6);
+
+//   return (
+//     <div
+//       style={{
+//         position: "fixed",
+//         inset: 0,
+//         background: "var(--bg-secondary)",
+//         display: "flex",
+//         flexDirection: "column",
+//         overflowY: "auto",
+//         zIndex: 99,
+//       }}
+//     >
+//       {/* Top bar */}
+//       <div
+//         style={{
+//           display: "flex",
+//           alignItems: "center",
+//           justifyContent: "space-between",
+//           padding: "16px 20px",
+//           background: "var(--bg-card)",
+//           borderBottom: "1px solid var(--border-light)",
+//           position: "sticky",
+//           top: 0,
+//           zIndex: 10,
+//         }}
+//       >
+//         <button
+//           onClick={onClose}
+//           style={{
+//             width: 36,
+//             height: 36,
+//             borderRadius: "50%",
+//             background: "var(--bg-secondary)",
+//             border: "none",
+//             cursor: "pointer",
+//             display: "flex",
+//             alignItems: "center",
+//             justifyContent: "center",
+//             color: "var(--text-secondary)",
+//             fontSize: 18,
+//             fontWeight: 700,
+//           }}
+//         >
+//           <Icon name="x" size={20} />
+//         </button>
+//         <span style={{ fontWeight: 700, fontSize: 16, color: "var(--text-primary)" }}>
+//           Savings Ledger
+//         </span>
+//         <button
+//           onClick={() => {
+//             exportExcel(
+//               [
+//                 {
+//                   name: customer.name,
+//                   data: transactions.map((t) => ({
+//                     Date: t.date,
+//                     Type: t.type,
+//                     Amount: t.amount,
+//                     Description: t.description,
+//                     "Balance After": t.balanceAfter,
+//                   })),
+//                 },
+//               ],
+//               `savings_${customer.memberId}`
+//             );
+//             showToast("Exporting ledger…");
+//           }}
+//           style={{
+//             width: 36,
+//             height: 36,
+//             borderRadius: "50%",
+//             background: "var(--bg-secondary)",
+//             border: "none",
+//             cursor: "pointer",
+//             display: "flex",
+//             alignItems: "center",
+//             justifyContent: "center",
+//             color: "var(--text-secondary)",
+//             fontSize: 15,
+//           }}
+//         >
+//           <Icon name="export" size={18} />
+//         </button>
+//       </div>
+
+//       {/* Balance hero card */}
+//       <div
+//         style={{
+//           margin: "20px 16px 0",
+//           background: "var(--bg-card)",
+//           borderRadius: 20,
+//           padding: "28px 24px",
+//           boxShadow: "0 2px 12px rgba(0,0,0,0.06)",
+//           position: "relative",
+//         }}
+//       >
+//         <p style={{ fontSize: 13, color: "var(--text-subtle)", margin: "0 0 6px", fontWeight: 500, textAlign: "center" }}>
+//           Account balance
+//         </p>
+//         {(() => {
+//           const bal = (customer.savings || 0).toFixed(2);
+//           const [whole, dec] = bal.split(".");
+//           const formatted = Number(whole).toLocaleString();
+//           return (
+//             <div style={{ display: "flex", justifyContent: "center", alignItems: "baseline", gap: 1, marginBottom: 10 }}>
+//               <span
+//                 style={{
+//                   fontSize: 36,
+//                   fontWeight: 700,
+//                   color: "#10b981",
+//                   letterSpacing: -1,
+//                 }}
+//               >
+//                 GHS {formatted}.
+//               </span>
+//               <span
+//                 style={{
+//                   fontSize: 28,
+//                   fontWeight: 700,
+//                   color: "#8aaaa6",
+//                   letterSpacing: -1,
+//                 }}
+//               >
+//                 {dec}
+//               </span>
+//             </div>
+//           );
+//         })()}
+//         <div
+//           style={{
+//             display: "flex",
+//             alignItems: "center",
+//             gap: 6,
+//             color: "var(--text-muted)",
+//             fontSize: 13,
+//             justifyContent: "center",
+//           }}
+//         >
+//           <span><Icon name="user" /></span>
+//           <span>{customer.name}</span>
+//           <span
+//             style={{
+//               marginLeft: 8,
+//               background: "var(--bg-secondary)",
+//               padding: "1px 8px",
+//               borderRadius: 20,
+//               fontSize: 12,
+//               color: "var(--text-secondary)",
+//             }}
+//           >
+//             {customer.memberId}
+//           </span>
+//         </div>
+//       </div>
+
+//       {/* Quick action buttons */}
+//       <div
+//         style={{
+//           margin: "16px 16px 0",
+//           background: "var(--bg-card)",
+//           borderRadius: 20,
+//           padding: "20px 16px",
+//           display: "flex",
+//           justifyContent: "space-around",
+//           boxShadow: "0 2px 12px rgba(0,0,0,0.06)",
+//         }}
+//       >
+//         {[
+//           { label: "Deposit", icon: "arrow-up", color: "#10b981", action: onDeposit },
+//           { label: "Withdraw", icon: "arrow-down", color: "#ef4444", action: onWithdraw },
+//         ].map(({ label, icon, color, action }) => (
+//           <button
+//             key={label}
+//             onClick={action}
+//             style={{
+//               display: "flex",
+//               flexDirection: "column",
+//               alignItems: "center",
+//               gap: 8,
+//               background: "none",
+//               border: "none",
+//               cursor: "pointer",
+//             }}
+//           >
+//             <div
+//               style={{
+//                 width: 52,
+//                 height: 52,
+//                 borderRadius: "50%",
+//                 background: `${color}18`,
+//                 display: "flex",
+//                 alignItems: "center",
+//                 justifyContent: "center",
+//                 fontSize: 20,
+//                 color,
+//                 fontWeight: 700,
+//                 boxShadow: "0 2px 6px rgba(0,0,0,0.06)",
+//               }}
+//             >
+//               <Icon name={icon} size={20} color={color} />
+//             </div>
+//             <span style={{ fontSize: 13, color: "var(--text-secondary)", fontWeight: 500 }}>
+//               {label}
+//             </span>
+//           </button>
+//         ))}
+//       </div>
+
+//       {/* Transactions section */}
+//       <div style={{ margin: "20px 16px 100px" }}>
+//         <div
+//           style={{
+//             display: "flex",
+//             justifyContent: "space-between",
+//             alignItems: "center",
+//             marginBottom: 14,
+//           }}
+//         >
+//           <span style={{ fontSize: 16, fontWeight: 700, color: "var(--text-primary)" }}>
+//             Transactions
+//           </span>
+//           {transactions.length > 6 && (
+//             <button
+//               onClick={() => setShowAll((s) => !s)}
+//               style={{
+//                 background: "var(--bg-secondary)",
+//                 border: "none",
+//                 cursor: "pointer",
+//                 padding: "6px 14px",
+//                 borderRadius: 20,
+//                 fontSize: 13,
+//                 color: "var(--text-secondary)",
+//                 fontWeight: 600,
+//               }}
+//             >
+//               {showAll ? "show less" : "see all"}
+//             </button>
+//           )}
+//         </div>
+
+//         {transactions.length === 0 ? (
+//           <div
+//             style={{
+//               background: "var(--bg-card)",
+//               borderRadius: 16,
+//               padding: 32,
+//               textAlign: "center",
+//               color: "var(--text-subtle)",
+//               boxShadow: "0 2px 8px rgba(0,0,0,0.04)",
+//             }}
+//           >
+//             No transactions yet
+//           </div>
+//         ) : (
+//           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+//             {displayed.map((tx) => {
+//               const isDeposit = tx.type === "deposit";
+//               return (
+//                 <div
+//                   key={tx.id}
+//                   style={{
+//                     background: "var(--bg-card)",
+//                     borderRadius: 16,
+//                     padding: "14px 16px",
+//                     display: "flex",
+//                     alignItems: "center",
+//                     gap: 14,
+//                     boxShadow: "0 2px 8px rgba(0,0,0,0.04)",
+//                   }}
+//                 >
+//                   <div
+//                     style={{
+//                       width: 44,
+//                       height: 44,
+//                       borderRadius: "50%",
+//                       background: `${isDeposit ? "#10b981" : "#ef4444"}18`,
+//                       flexShrink: 0,
+//                       display: "flex",
+//                       alignItems: "center",
+//                       justifyContent: "center",
+//                       fontSize: 18,
+//                       color: isDeposit ? "#10b981" : "#ef4444",
+//                       fontWeight: 700,
+//                     }}
+//                   >
+//                     <Icon name={isDeposit ? "arrow-up" : "arrow-down"} size={20} />
+//                   </div>
+//                   <div style={{ flex: 1, minWidth: 0 }}>
+//                     <p
+//                       style={{
+//                         margin: 0,
+//                         fontWeight: 600,
+//                         fontSize: 15,
+//                         color: "var(--text-primary)",
+//                         whiteSpace: "nowrap",
+//                         overflow: "hidden",
+//                         textOverflow: "ellipsis",
+//                       }}
+//                     >
+//                       {tx.description || (isDeposit ? "Savings Deposit" : "Savings Withdrawal")}
+//                     </p>
+//                     <p style={{ margin: "3px 0 0", fontSize: 12, color: "var(--text-subtle)" }}>
+//                       {isDeposit ? "Deposited" : "Withdrawn"} · {tx.date}
+//                     </p>
+//                   </div>
+//                   <div style={{ textAlign: "right", flexShrink: 0 }}>
+//                     <p
+//                       style={{
+//                         margin: 0,
+//                         fontWeight: 700,
+//                         fontSize: 16,
+//                         color: isDeposit ? `${"var(--text-secondary)"}10` : "#ef4444",
+//                       }}
+//                     >
+//                       {isDeposit ? "+" : "−"}
+//                       {fmtCur(tx.amount)}
+//                     </p>
+//                     <p style={{ margin: "3px 0 0", fontSize: 12, color: "var(--text-subtle)" }}>
+//                       Bal: {fmtCur(tx.balanceAfter)}
+//                     </p>
+//                   </div>
+//                 </div>
+//               );
+//             })}
+//           </div>
+//         )}
+//       </div>
+//     </div>
+//   );
+// }
+
+// // ─── Main Savings Component ────────────────────────────────────────────────────
+// export default function Savings({ showToast }) {
+//   const {
+//     customers,
+//     settings,
+//     savingsTransactions,
+//     recordSavingsDeposit,
+//     recordSavingsWithdrawal,
+//     loading,
+//     currentUser,
+//     userRole,
+//   } = useApp();
+
+//   const [search, setSearch] = useState("");
+//   const [txSearch, setTxSearch] = useState("");
+//   const [tab, setTab] = useState("accounts");
+//   const [activeModal, setActiveModal] = useState(null);
+//   const [submitting, setSubmitting] = useState(false);
+//   const [viewCustomer, setViewCustomer] = useState(null);
+//   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
+
+//   const [form, setForm] = useState({
+//     amount: "",
+//     description: "",
+//     date: "",
+//     depositorName: "",
+//     depositorContact: "",
+//   });
+//   const setF = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+
+//   useEffect(() => {
+//     const handler = () => setIsMobile(window.innerWidth < 768);
+//     window.addEventListener("resize", handler);
+//     return () => window.removeEventListener("resize", handler);
+//   }, []);
+
+//   if (loading) return <LoadingSpinner />;
+
+//   const currency = settings?.currency || "GHS";
+//   const allCust = customers || [];
+//   const activeCust = allCust.filter((c) => c?.status === "active");
+//   // All transactions — unfiltered (used for stats and per-customer ledger)
+//   const allTx = savingsTransactions || [];
+
+//   // Role-scoped transaction list:
+//   // admin/manager/auditor → see all
+//   // teller → only their own
+//   const canSeeAll = can(userRole, "view_all_transactions");
+//   const txList = canSeeAll
+//     ? allTx
+//     : allTx.filter((t) => t.performedBy === currentUser?.id);
+
+//   const totalSavings    = allCust.reduce((s, c) => s + (c?.savings || 0), 0);
+//   const totalDeposits   = allTx.filter((t) => t.type === "deposit").reduce((s, t) => s + (t.amount || 0), 0);
+//   const totalWithdrawals = allTx.filter((t) => t.type === "withdrawal").reduce((s, t) => s + (t.amount || 0), 0);
+
+//   const filteredCust = activeCust.filter(
+//     (c) =>
+//       c.name?.toLowerCase().includes(search.toLowerCase()) ||
+//       c.memberId?.toLowerCase().includes(search.toLowerCase())
+//   );
+
+//   const filteredTx = txList
+//     .filter(
+//       (t) =>
+//         t.customerName?.toLowerCase().includes(txSearch.toLowerCase()) ||
+//         t.description?.toLowerCase().includes(txSearch.toLowerCase())
+//     )
+//     .sort((a, b) => new Date(b.created) - new Date(a.created));
+
+//   // Per-customer ledger uses allTx so admins and the ledger always show full history
+//   const custTx = viewCustomer
+//     ? allTx
+//         .filter((t) => t.customerId === viewCustomer.id)
+//         .sort((a, b) => new Date(b.created) - new Date(a.created))
+//     : [];
+
+//   const openModal = (type, customer) => {
+//     setActiveModal({ type, customer });
+//     setForm({
+//       amount: "",
+//       description: "",
+//       date: new Date().toISOString().split("T")[0],
+//       depositorName: "",
+//       depositorContact: "",
+//     });
+//   };
+
+//   const handleSaveTransaction = async () => {
+//     if (!form.amount || Number(form.amount) <= 0)
+//       return showToast("Enter a valid amount", "error");
+//     setSubmitting(true);
+//     const isDeposit = activeModal.type === "deposit";
+//     const result = isDeposit
+//       ? await recordSavingsDeposit(
+//           activeModal.customer.id,
+//           form.amount,
+//           form.description
+//         )
+//       : await recordSavingsWithdrawal(
+//           activeModal.customer.id,
+//           form.amount,
+//           form.description
+//         );
+//     setSubmitting(false);
+
+//     if (result.success) {
+//       showToast(
+//         `${isDeposit ? "Deposit" : "Withdrawal"} of ${fmtCur(
+//           Number(form.amount)
+//         )} recorded!`
+//       );
+//       // printSavingsReceipt({
+//       //   institutionName: settings?.institutionName,
+//       //   institutionAddress: settings?.address,
+//       //   institutionPhone: settings?.phone,
+//       //   isDeposit,
+//       //   member: {
+//       //     name: activeModal.customer.name,
+//       //     memberId: activeModal.customer.memberId,
+//       //   },
+//       //   amount: Number(form.amount),
+//       //   newBalance: result.newBalance,
+//       //   description: form.description,
+//       //   date: fmtDate(form.date || new Date().toLocaleDateString()),
+//       //   depositorName: form.depositorName,
+//       //   depositorContact: form.depositorContact,
+//       // });
+//       if (viewCustomer?.id === activeModal.customer.id) {
+//         setViewCustomer((c) => ({ ...c, savings: result.newBalance }));
+//       }
+//       setActiveModal(null);
+//     } else {
+//       showToast(result.error || "Transaction failed", "error");
+//     }
+//   }
+
+//   const handleTransaction = async () => {
+//     if (!form.amount || Number(form.amount) <= 0)
+//       return showToast("Enter a valid amount", "error");
+//     setSubmitting(true);
+//     const isDeposit = activeModal.type === "deposit";
+//     const result = isDeposit
+//       ? await recordSavingsDeposit(
+//           activeModal.customer.id,
+//           form.amount,
+//           form.description
+//         )
+//       : await recordSavingsWithdrawal(
+//           activeModal.customer.id,
+//           form.amount,
+//           form.description
+//         );
+//     setSubmitting(false);
+
+//     if (result.success) {
+//       showToast(
+//         `${isDeposit ? "Deposit" : "Withdrawal"} of ${fmtCur(
+//           Number(form.amount)
+//         )} recorded!`
+//       );
+//       printSavingsReceipt({
+//         institutionName: settings?.institutionName,
+//         institutionAddress: settings?.address,
+//         institutionPhone: settings?.phone,
+//         isDeposit,
+//         member: {
+//           name: activeModal.customer.name,
+//           memberId: activeModal.customer.memberId,
+//         },
+//         amount: Number(form.amount),
+//         newBalance: result.newBalance,
+//         description: form.description,
+//         date: fmtDate(form.date || new Date().toLocaleDateString()),
+//         depositorName: form.depositorName,
+//         depositorContact: form.depositorContact,
+//       });
+//       if (viewCustomer?.id === activeModal.customer.id) {
+//         setViewCustomer((c) => ({ ...c, savings: result.newBalance }));
+//       }
+//       setActiveModal(null);
+//     } else {
+//       showToast(result.error || "Transaction failed", "error");
+//     }
+//   };
+
+//   const handleExportAll = () => {
+//     exportExcel(
+//       [
+//         {
+//           name: "Savings Accounts",
+//           data: activeCust.map((c) => ({
+//             "Member ID": c.memberId,
+//             Name: c.name,
+//             Phone: c.phone,
+//             "Savings Balance": c.savings || 0,
+//           })),
+//         },
+//         {
+//           name: "Transactions",
+//           data: txList.map((t) => ({
+//             Date: t.date,
+//             "Member ID": t.memberId,
+//             Member: t.customerName,
+//             Type: t.type,
+//             Amount: t.amount,
+//             Description: t.description,
+//             "Balance After": t.balanceAfter,
+//           })),
+//         },
+//       ],
+//       "savings_report"
+//     );
+//     showToast("Exporting savings data…");
+//   };
+
+//   // ─── Mobile full-screen ledger ─────────────────────────────────────────────
+//   if (isMobile && viewCustomer) {
+//     return (
+//       <MobileLedgerModal
+//         customer={viewCustomer}
+//         transactions={custTx}
+//         onClose={() => setViewCustomer(null)}
+//         onDeposit={() => openModal("deposit", viewCustomer)}
+//         onWithdraw={() => openModal("withdraw", viewCustomer)}
+//         fmtCur={fmtCur}
+//         exportExcel={exportExcel}
+//         showToast={showToast}
+//       />
+//     );
+//   }
+
+//   // ─── MAIN RENDER ─────────────────────────────────────────────────────────────
+//   return (
+//     <div>
+//       {/* Stats */}
+//       <div className="stats-grid" style={{ marginBottom: 24 }}>
+//         {[
+//           { label: "Total Savings Pool", value: fmtCur(totalSavings), color: "#10b981" },
+//           { label: "Active Savers", value: activeCust.filter((c) => (c.savings || 0) > 0).length, color: "#3b82f6" },
+//           { label: "Total Deposits (all)", value: fmtCur(totalDeposits), color: "#2d76ff" },
+//           { label: "Total Withdrawals", value: fmtCur(totalWithdrawals), color: "#ef4444" },
+//         ].map((s, i) => (
+//           <div key={i} style={styles.statCard}>
+//             <p style={styles.statLabel}>{s.label}</p>
+//             <p style={{ ...styles.statValue, color: s.color }}>{s.value}</p>
+//           </div>
+//         ))}
+//       </div>
+
+//       {/* Tabs row */}
+//       <div
+//         style={{
+//           display: "flex",
+//           justifyContent: "space-between",
+//           alignItems: "center",
+//           marginBottom: 20,
+//         }}
+//       >
+//         <div style={styles.tabs}>
+//           {["accounts", "transactions"].map((t) => (
+//             <button
+//               key={t}
+//               onClick={() => {
+//                 setTab(t);
+//                 setViewCustomer(null);
+//               }}
+//               style={{
+//                 ...styles.tab,
+//                 ...(tab === t ? styles.tabActive : {}),
+//               }}
+//             >
+//               {t.charAt(0).toUpperCase() + t.slice(1)}
+//             </button>
+//           ))}
+//         </div>
+//         <button style={styles.btnSecondary} onClick={handleExportAll}>
+//           ⬇ Export Excel
+//         </button>
+//       </div>
+
+//       {/* ─── ACCOUNTS TAB ─── */}
+//       {tab === "accounts" && !viewCustomer && (
+//         <div>
+//           <div className="page-actions">
+//             <div className="search-box">
+//               <Icon name="search" size={16} />
+//               <input
+//                 style={styles.searchInput}
+//                 placeholder="Search member…"
+//                 value={search}
+//                 onChange={(e) => setSearch(e.target.value)}
+//               />
+//             </div>
+//           </div>
+
+//           {isMobile ? (
+//             // Mobile Accounts – card list (tap card → ledger)
+//             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+//               {filteredCust.length === 0 ? (
+//                 <div style={{ textAlign: "center", color: "var(--text-subtle)", padding: 32 }}>
+//                   No active members found
+//                 </div>
+//               ) : (
+//                 filteredCust.map((c) => (
+//                   <div
+//                     key={c.id}
+//                     onClick={() => setViewCustomer(c)}
+//                     style={{
+//                       background: "var(--bg-card)",
+//                       borderRadius: 18,
+//                       padding: "16px 18px",
+//                       boxShadow: "0 2px 12px rgba(0,0,0,0.06)",
+//                       border: "1px solid var(--border-light)",
+//                       display: "flex",
+//                       alignItems: "center",
+//                       justifyContent: "space-between",
+//                       gap: 12,
+//                       cursor: "pointer",
+//                       transition: "box-shadow 0.15s",
+//                     }}
+//                     onMouseEnter={e => e.currentTarget.style.boxShadow = "0 6px 20px rgba(0,0,0,0.1)"}
+//                     onMouseLeave={e => e.currentTarget.style.boxShadow = "0 2px 12px rgba(0,0,0,0.06)"}
+//                   >
+//                     {/* Left — name + ID/phone */}
+//                     <div style={{ minWidth: 0, flex: 1 }}>
+//                       <p style={{
+//                         margin: 0, fontWeight: 700, fontSize: 16,
+//                         color: "var(--text-primary)", whiteSpace: "nowrap",
+//                         overflow: "hidden", textOverflow: "ellipsis",
+//                       }}>
+//                         {c.name}
+//                       </p>
+//                       <p style={{ margin: "3px 0 0", fontSize: 12, color: "#94a3b8" }}>
+//                         {c.memberId} • {c.phone}
+//                       </p>
+//                     </div>
+
+//                     {/* Right — balance + action buttons */}
+//                     <div
+//                       style={{ display: "flex", alignItems: "center", gap: 10, flexShrink: 0 }}
+//                       onClick={e => e.stopPropagation()} // don't trigger card click
+//                     >
+//                       {/* Balance */}
+//                       <div style={{ textAlign: "right", marginRight: 4 }}>
+//                         <p style={{ margin: 0, fontSize: 11, color: "#94a3b8", fontWeight: 500 }}>Bal:</p>
+//                         <p style={{ margin: 0, fontSize: 15, fontWeight: 700, color: "#10b981" }}>
+//                           {fmtCur(c.savings || 0)}
+//                         </p>
+//                       </div>
+
+//                       {/* Deposit button — circular green */}
+//                       <button
+//                         onClick={() => openModal("deposit", c)}
+//                         style={{
+//                           width: 38, height: 38, borderRadius: "50%",
+//                           background: `${"#10b981"}25`, border: "none", cursor: "pointer",
+//                           display: "flex", alignItems: "center", justifyContent: "center",
+//                           color: "#10b981", fontSize: 18, fontWeight: 700,
+//                           flexShrink: 0,
+//                         }}
+//                         title="Deposit"
+//                       >
+//                         <Icon name="plus" size={20} />
+//                       </button>
+
+//                       {/* Withdraw button — circular red */}
+//                       <button
+//                         onClick={() => openModal("withdraw", c)}
+//                         style={{
+//                           width: 38, height: 38, borderRadius: "50%",
+//                           background: `${"#ef4444"}18`, border: "none", cursor: "pointer",
+//                           display: "flex", alignItems: "center", justifyContent: "center",
+//                           color: "#ef4444", fontSize: 18, fontWeight: 700,
+//                           flexShrink: 0,
+//                         }}
+//                         title="Withdraw"
+//                       >
+//                           <Icon name="minus" size={20} />
+                        
+//                       </button>
+//                     </div>
+//                   </div>
+//                 ))
+//               )}
+//             </div>
+//           ) : (
+//             // Desktop Accounts – table
+//             <div style={{ ...styles.card, padding: 0 }}>
+//               <div style={tableContainerStyle}>
+//                 <table style={{ ...styles.table, minWidth: "800px" }}>
+//                   <thead>
+//                     <tr>
+//                       {["Member ID", "Name", "Phone", "Savings Balance", "Actions"].map((h) => (
+//                         <th key={h} style={{ ...styles.th, whiteSpace: "nowrap" }}>
+//                           {h}
+//                         </th>
+//                       ))}
+//                     </tr>
+//                   </thead>
+//                   <tbody>
+//                     {filteredCust.length === 0 ? (
+//                       <tr>
+//                         <td colSpan={5} style={{ ...styles.td, textAlign: "center", color: "var(--text-subtle)", padding: 32 }}>
+//                           No active members found
+//                         </td>
+//                       </tr>
+//                     ) : (
+//                       filteredCust.map((c) => (
+//                         <tr key={c.id} style={styles.tr}>
+//                           <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
+//                             <span style={styles.badge}>{c.memberId}</span>
+//                           </td>
+//                           <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
+//                             <button
+//                               style={{ background: "none", border: "none", cursor: "pointer", fontWeight: 600, color: "var(--text-primary)", fontSize: 14, padding: 0 }}
+//                               onClick={() => setViewCustomer(c)}
+//                             >
+//                               {c.name}
+//                             </button>
+//                           </td>
+//                           <td style={{ ...styles.td, whiteSpace: "nowrap" }}>{c.phone}</td>
+//                           <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
+//                             <span style={{ color: "#10b981", fontWeight: 700 }}>{fmtCur(c.savings || 0)}</span>
+//                           </td>
+//                           <td style={{ ...styles.td, whiteSpace: "normal", minWidth: "200px" }}>
+//                             <button
+//                               style={{ ...styles.btnSm, background: `${"#10b981"}30`, color: "#10b981" }}
+//                               onClick={() => openModal("deposit", c)}
+//                             >
+//                               <Icon name="plus" size={13} /> Deposit
+//                             </button>
+//                             <button
+//                               style={{ ...styles.btnSm, background: `${"#ef4444"}30`, color: "#ef4444" }}
+//                               onClick={() => openModal("withdraw", c)}
+//                             >
+//                               Withdraw
+//                             </button>
+//                             <button style={styles.btnSm} onClick={() => setViewCustomer(c)}>
+//                               Ledger
+//                             </button>
+//                           </td>
+//                         </tr>
+//                       ))
+//                     )}
+//                   </tbody>
+//                 </table>
+//               </div>
+//             </div>
+//           )}
+//         </div>
+//       )}
+
+//       {/* ─── DESKTOP LEDGER (not mobile) ─── */}
+//       {tab === "accounts" && viewCustomer && !isMobile && (
+//         <div>
+//           <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20, flexWrap: "wrap" }}>
+//             <button style={styles.btnSecondary} onClick={() => setViewCustomer(null)}>← Back</button>
+//             <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>
+//               Savings Ledger — {viewCustomer.name} ({viewCustomer.memberId})
+//             </h3>
+//             <span style={{ marginLeft: "auto", fontWeight: 700, color: "#10b981", fontSize: 16 }}>
+//               Balance: {fmtCur(viewCustomer.savings || 0)}
+//             </span>
+//             <button style={{ ...styles.btnSm, background: "#d1fae5", color: "#065f46" }} onClick={() => openModal("deposit", viewCustomer)}>
+//               + Deposit
+//             </button>
+//             <button style={{ ...styles.btnSm, background: "#fee2e2", color: "#991b1b" }} onClick={() => openModal("withdraw", viewCustomer)}>
+//               Withdraw
+//             </button>
+//             <button style={styles.btnSecondary} onClick={() => {
+//               exportExcel([{ name: viewCustomer.name, data: custTx.map((t) => ({ Date: t.date, Type: t.type, Amount: t.amount, Description: t.description, "Balance After": t.balanceAfter })) }], `savings_${viewCustomer.memberId}`);
+//               showToast("Exporting ledger…");
+//             }}>
+//               ⬇ Export
+//             </button>
+//           </div>
+//           <div style={{ ...styles.card, padding: 0 }}>
+//             {custTx.length === 0 ? (
+//               <p style={{ textAlign: "center", color: "var(--text-subtle)", padding: 32 }}>No transactions yet.</p>
+//             ) : (
+//               <div style={tableContainerStyle}>
+//                 <table style={{ ...styles.table, minWidth: "700px" }}>
+//                   <thead>
+//                     <tr>
+//                       {["Date", "Type", "Amount", "Description", "Balance After"].map((h) => (
+//                         <th key={h} style={{ ...styles.th, whiteSpace: "nowrap" }}>{h}</th>
+//                       ))}
+//                     </tr>
+//                   </thead>
+//                   <tbody>
+//                     {custTx.map((tx) => (
+//                       <tr key={tx.id} style={styles.tr}>
+//                         <td style={{ ...styles.td, whiteSpace: "nowrap" }}>{tx.date}</td>
+//                         <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
+//                           <span style={{ background: tx.type === "deposit" ? `${"#10b981"}30` : `${"#ef4444"}30`, color: tx.type === "deposit" ? "#10b981" : "#ef4444", padding: "3px 10px", borderRadius: 20, fontSize: 12, fontWeight: 600, textTransform: "capitalize" }}>
+//                             {tx.type}
+//                           </span>
+//                         </td>
+//                         <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
+//                           <span style={{ color: tx.type === "deposit" ? "#10b981" : "#ef4444", fontWeight: 700 }}>
+//                             {tx.type === "deposit" ? "+" : "−"}{fmtCur(tx.amount)}
+//                           </span>
+//                         </td>
+//                         <td style={{ ...styles.td, whiteSpace: "normal", minWidth: "180px" }}>{tx.description || "—"}</td>
+//                         <td style={{ ...styles.td, whiteSpace: "nowrap" }}>{fmtCur(tx.balanceAfter)}</td>
+//                       </tr>
+//                     ))}
+//                   </tbody>
+//                 </table>
+//               </div>
+//             )}
+//           </div>
+//         </div>
+//       )}
+
+//       {/* ─── TRANSACTIONS TAB ─── */}
+//       {tab === "transactions" && (
+//         <div>
+//           {/* Teller scoped notice */}
+//           {!canSeeAll && (
+//             <div style={{
+//               background: "rgba(59,130,246,0.08)",
+//               border: "1px solid rgba(59,130,246,0.2)",
+//               borderRadius: 10,
+//               padding: "10px 16px",
+//               marginBottom: 16,
+//               fontSize: 13,
+//               color: "#60a5fa",
+//               display: "flex",
+//               alignItems: "center",
+//               gap: 8,
+//             }}>
+//               <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+//               Showing only transactions you processed.
+//             </div>
+//           )}
+//           <div className="page-actions">
+//             <div className="search-box">
+//               <Icon name="search" size={16} />
+//               <input
+//                 style={styles.searchInput}
+//                 placeholder="Search by name, ID, description…"
+//                 value={txSearch}
+//                 onChange={(e) => setTxSearch(e.target.value)}
+//               />
+//             </div>
+//           </div>
+
+//           {isMobile ? (
+//             // Mobile Transactions – card list
+//             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+//               {filteredTx.length === 0 ? (
+//                 <div style={{ textAlign: "center", color: "var(--text-subtle)", padding: 32 }}>
+//                   No transactions yet
+//                 </div>
+//               ) : (
+//                 filteredTx.map((tx) => {
+//                   const isDeposit = tx.type === "deposit";
+//                   return (
+//                     <div
+//                       key={tx.id}
+//                       style={{
+//                         background: "var(--bg-card)",
+//                         borderRadius: 16,
+//                         padding: 14,
+//                         boxShadow: "0 2px 8px rgba(0,0,0,0.04)",
+//                         border: "1px solid var(--border)",
+//                         display: "flex",
+//                         alignItems: "center",
+//                         gap: 12,
+//                       }}
+//                     >
+//                       <div
+//                         style={{
+//                           width: 44,
+//                           height: 44,
+//                           borderRadius: "50%",
+//                           background: `${isDeposit ? "#10b981" : "#ef4444"}18`,
+//                           flexShrink: 0,
+//                           display: "flex",
+//                           alignItems: "center",
+//                           justifyContent: "center",
+//                           color: isDeposit ? "#10b981" : "#ef4444",
+//                         }}
+//                       >
+//                         <Icon name={isDeposit ? "arrow-up" : "arrow-down"} size={20} />
+//                       </div>
+//                       <div style={{ flex: 1 }}>
+//                         <div style={{ fontWeight: 600, fontSize: 15 }}>
+//                           {tx.customerName} <span style={{ fontWeight: 400, fontSize: 12, color: "var(--text-subtle)" }}>({tx.memberId})</span>
+//                         </div>
+//                         <div style={{ fontSize: 13, color: "var(--text-muted)", marginTop: 2 }}>
+//                           {tx.description || (isDeposit ? "Deposit" : "Withdrawal")}
+//                         </div>
+//                         <div style={{ fontSize: 12, color: "var(--text-subtle)", marginTop: 4 }}>
+//                           {tx.date}
+//                         </div>
+//                       </div>
+//                       <div style={{ textAlign: "right" }}>
+//                         <div style={{ fontWeight: 700, fontSize: 16, color: isDeposit ? "#10b981" : "#ef4444" }}>
+//                           {isDeposit ? "+" : "−"}{fmtCur(tx.amount)}
+//                         </div>
+//                         <div style={{ fontSize: 12, color: "var(--text-subtle)" }}>
+//                           Bal: {fmtCur(tx.balanceAfter)}
+//                         </div>
+//                       </div>
+//                     </div>
+//                   );
+//                 })
+//               )}
+//             </div>
+//           ) : (
+//             // Desktop Transactions – table
+//             <div style={{ ...styles.card, padding: 0 }}>
+//               <div style={tableContainerStyle}>
+//                 <table style={{ ...styles.table, minWidth: "900px" }}>
+//                   <thead>
+//                     <tr>
+//                       {["Date", "Member ID", "Member", "Type", "Amount", "Description", "Balance After", ...(canSeeAll ? ["Processed By"] : [])].map((h) => (
+//                         <th key={h} style={{ ...styles.th, whiteSpace: "nowrap" }}>{h}</th>
+//                       ))}
+//                     </tr>
+//                   </thead>
+//                   <tbody>
+//                     {filteredTx.length === 0 ? (
+//                       <tr>
+//                         <td colSpan={7} style={{ ...styles.td, textAlign: "center", color: "var(--text-subtle)", padding: 32 }}>
+//                           No transactions yet
+//                         </td>
+//                       </tr>
+//                     ) : (
+//                       filteredTx.map((tx) => (
+//                         <tr key={tx.id} style={styles.tr}>
+//                           <td style={{ ...styles.td, whiteSpace: "nowrap" }}>{tx.date}</td>
+//                           <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
+//                             <span style={styles.badge}>{tx.memberId || "—"}</span>
+//                           </td>
+//                           <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
+//                             <span style={{ fontWeight: 600 }}>{tx.customerName}</span>
+//                           </td>
+//                           <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
+//                             <span style={{ background: tx.type === "deposit" ? `${"#10b981"}30` : `${"#ef4444"}30`, color: tx.type === "deposit" ? "#10b981" : "#ef4444", padding: "3px 10px", borderRadius: 20, fontSize: 12, fontWeight: 600, textTransform: "capitalize" }}>
+//                               {tx.type}
+//                             </span>
+//                           </td>
+//                           <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
+//                             <span style={{ color: tx.type === "deposit" ? "#10b981" : "#ef4444", fontWeight: 700 }}>
+//                               {tx.type === "deposit" ? "+" : "−"}{fmtCur(tx.amount)}
+//                             </span>
+//                           </td>
+//                           <td style={{ ...styles.td, whiteSpace: "normal", minWidth: "150px" }}>{tx.description || "—"}</td>
+//                           <td style={{ ...styles.td, whiteSpace: "nowrap" }}>{fmtCur(tx.balanceAfter)}</td>
+//                         {canSeeAll && (
+//                           <td style={{ ...styles.td, whiteSpace: "nowrap", color: "var(--text-muted)", fontSize: 13 }}>
+//                             {tx.performedByName || "—"}
+//                           </td>
+//                         )}
+//                         </tr>
+//                       ))
+//                     )}
+//                   </tbody>
+//                 </table>
+//               </div>
+//             </div>
+//           )}
+//         </div>
+//       )}
+
+//       {/* ─── DEPOSIT / WITHDRAWAL MODAL ─── */}
+//       {activeModal && (
+//         <div style={styles.overlay} onClick={() => setActiveModal(null)}>
+//           <div style={styles.modal} onClick={(e) => e.stopPropagation()}>
+//             <button style={styles.modalClose} onClick={() => setActiveModal(null)}>
+//               <Icon name="x" size={18} />
+//             </button>
+//             <h2 style={styles.modalTitle}>
+//               {activeModal.type === "deposit" ? "💳 Record Deposit" : "💰 Record Withdrawal"}
+//             </h2>
+
+//             <div
+//               style={{
+//                 background: "linear-gradient(135deg,#0f172a,#1e3a5f)",
+//                 borderRadius: 12,
+//                 padding: "16px 20px",
+//                 marginBottom: 20,
+//                 color: "#fff",
+//                 display: "flex",
+//                 justifyContent: "space-between",
+//                 alignItems: "center",
+//               }}
+//             >
+//               <div>
+//                 <p style={{ fontWeight: 700, fontSize: 16, margin: 0 }}>{activeModal.customer.name}</p>
+//                 <p style={{ color: "rgba(255,255,255,0.6)", fontSize: 13, margin: "4px 0 0" }}>
+//                   {activeModal.customer.memberId}
+//                 </p>
+//               </div>
+//               <div style={{ textAlign: "right" }}>
+//                 <p style={{ color: "rgba(255,255,255,0.6)", fontSize: 12, margin: 0 }}>Current Balance</p>
+//                 <p style={{ color: "#4ade80", fontWeight: 800, fontSize: 20, margin: "4px 0 0" }}>
+//                   {fmtCur(activeModal.customer.savings || 0)}
+//                 </p>
+//               </div>
+//             </div>
+
+//             <label style={styles.label}>Amount ({currency}) *</label>
+//             <input
+//               type="number"
+//               style={styles.input}
+//               placeholder="Enter amount"
+//               value={form.amount}
+//               onChange={(e) => setF("amount", e.target.value)}
+//               onKeyDown={(e) => { if (e.key === "Enter") handleSaveTransaction(); }}
+//               autoFocus
+//             />
+
+//             {form.amount && Number(form.amount) > 0 && (
+//               <div style={{ background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: 8, padding: "10px 14px", marginBottom: 14, fontSize: 13 }}>
+//                 New balance after {activeModal.type}:{" "}
+//                 <strong style={{ color: "#10b981" }}>
+//                   {fmtCur(
+//                     activeModal.type === "deposit"
+//                       ? (activeModal.customer.savings || 0) + Number(form.amount)
+//                       : Math.max(0, (activeModal.customer.savings || 0) - Number(form.amount))
+//                   )}
+//                 </strong>
+//                 {activeModal.type === "withdraw" && Number(form.amount) > (activeModal.customer.savings || 0) && (
+//                   <span style={{ color: "#ef4444", marginLeft: 8 }}>⚠ Exceeds balance</span>
+//                 )}
+//               </div>
+//             )}
+
+//             <label style={styles.label}>Date *</label>
+//             <input type="date" style={styles.input} value={form.date} onChange={(e) => setF("date", e.target.value)} />
+
+//             <label style={styles.label}>Description / Narration</label>
+//             <input
+//               style={styles.input}
+//               placeholder="e.g. Monthly savings, school fees…"
+//               value={form.description}
+//               onChange={(e) => setF("description", e.target.value)}
+//             />
+
+//             {activeModal.type === "deposit" && (
+//               <div style={{ background: `${"#fcdf6d"}18`, border: `1px solid ${"#fa9906"}50`, borderRadius: 10, padding: "14px 16px", marginTop: 4 }}>
+//                 <div style={{ fontSize: 13, fontWeight: 700, color: `${"#dd5602"}`, marginBottom: 10 }}>
+//                   <span>
+//                       <Icon name={'user'} size={14} />
+//                     </span> Person Making This Deposit
+//                   <span style={{ fontWeight: 400, color: "#a16207", fontSize: 12, marginLeft: 6 }}>(if different from account holder)</span>
+//                 </div>
+//                 <label style={styles.label}>Full Name</label>
+//                 <input style={styles.input} placeholder="Name of person bringing the cash" value={form.depositorName} onChange={(e) => setF("depositorName", e.target.value)} />
+//                 <label style={styles.label}>Contact / Phone</label>
+//                 <input style={styles.input} placeholder="Phone number" value={form.depositorContact} onChange={(e) => setF("depositorContact", e.target.value)} />
+//                 <p style={{ fontSize: 11, color: "#a16207", margin: "4px 0 0" }}>These details will appear on the printed receipt.</p>
+//               </div>
+//             )}
+
+//             <div style={styles.modalActions}>
+//               <button style={styles.btnSecondary} onClick={() => setActiveModal(null)}>Cancel</button>
+//               <button
+//                 style={{ ...styles.btnPrimary, color: activeModal.type === "deposit" ? "#2af7b2" : "#ef4444", border: 2,  background: activeModal.type === "deposit" ? "#034e35" : "#ef4444", opacity: submitting ? 0.7 : 1 }}
+//                 onClick={handleTransaction}
+//                 disabled={submitting}
+//               >
+                
+//                 {submitting ? "Processing…" : activeModal.type === "deposit" ? "Confirm & Print" : "Confirm Withdrawal & Print"}
+//               </button>
+//               <button
+//                 style={{ ...styles.btnPrimary, background: activeModal.type === "deposit" ? "#10b981" : "#ef4444", opacity: submitting ? 0.7 : 1 }}
+//                 onClick={handleSaveTransaction}
+//                 disabled={submitting}
+//               >
+//                 {submitting ? "Processing…" : activeModal.type === "deposit" ? "Confirm Deposit" : "Confirm"}
+//               </button>
+//             </div>
+//           </div>
+//         </div>
+//       )}
+//     </div>
+//   );
+// }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+import { useState, useEffect } from "react";
+import { useApp } from "../contexts/AppContext.jsx";
+import Icon from "../components/common/Icon.jsx";
+import { fmtCur, fmtDate, formatTxDateLabel } from "../utils/formatters";
+import { LoadingSpinner } from "../App";
+import { exportExcel, printSavingsReceipt } from "../utils/exportExcel"; // Added printSavingsReceipt
+import { can } from "../utils/permissions";
+import './savingsStyle.css'
+import { getPhotoUrl } from "../components/common/PhotoUpload.jsx";
+
+const CYCLE_SIZE = 31;
+const CLIENT_KEEP = 30;
+const EDIT_WINDOW_MS = 15 * 60 * 1000;
+
+// Helper functions
+const dstr = (d) => {
+  const x = new Date(d);
+  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+};
+
+const initials = (name) => (name || "?").trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
+
+function getCycles(customerTx) {
+  const allTx = [...customerTx].sort((a, b) =>
+    (a.date || '').localeCompare(b.date || '') ||
+    (a.created || '').localeCompare(b.created || '')
+  );
+
+  const cycles = [];
+  let currentDeps = [];
+  let currentWiths = [];
+
+  allTx.forEach(tx => {
+    if (tx.type === 'deposit') {
+      currentDeps.push(tx);
+      if (currentDeps.length === CYCLE_SIZE) {
+        cycles.push({ deposits: [...currentDeps], withdrawals: [...currentWiths] });
+        currentDeps = [];
+        currentWiths = [];
+      }
+    } else {
+      currentWiths.push(tx);
+    }
+  });
+
+  if (currentDeps.length > 0 || currentWiths.length > 0 || cycles.length === 0) {
+    cycles.push({ deposits: currentDeps, withdrawals: currentWiths });
+  }
+
+  cycles.forEach((cy, i) => {
+    cy.number = i + 1;
+    cy.complete = cy.deposits.length === CYCLE_SIZE;
+    cy.clientTotal = cy.deposits.slice(0, CLIENT_KEEP).reduce((s, d) => s + d.amount, 0) 
+                   - cy.withdrawals.reduce((s, w) => s + w.amount, 0);
+    cy.adminDeposit = cy.deposits[CLIENT_KEEP] || null;
+    cy.adminTotal = cy.adminDeposit ? cy.adminDeposit.amount : 0;
+  });
+
+  return cycles;
+}
+
+function isLocked(tx) {
+  if (!tx.created) return true;
+  return Date.now() - new Date(tx.created).getTime() >= EDIT_WINDOW_MS;
+}
+
+export default function Savings({ showToast }) {
+  const { 
+    customers, settings, savingsTransactions, 
+    recordSavingsDeposit, recordSavingsWithdrawal, updateCustomer, 
+    updateSavingsTransaction,
+    loading, currentUser, userRole 
+  } = useApp();
+
+  const [search, setSearch] = useState("");
+  const [txSearch, setTxSearch] = useState("");
+  const [tab, setTab] = useState("accounts");
+  const [activeModal, setActiveModal] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [viewCustomer, setViewCustomer] = useState(null);
+  const [activeCycleIdx, setActiveCycleIdx] = useState(null);
+  
+  const [editAmountModal, setEditAmountModal] = useState(null);
+  const [newCustomAmount, setNewCustomAmount] = useState("");
+
+  const [activeTxDate, setActiveTxDate] = useState(null);
+
+  const [editTxModal, setEditTxModal] = useState(null);
+  const [editTxForm, setEditTxForm] = useState({ amount: "", description: "" });
+
+  const [form, setForm] = useState({ amount: "", description: "", date: "" });
+  const setF = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+
+  const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
+  useEffect(() => {
+    const handler = () => setIsMobile(window.innerWidth < 768);
+    window.addEventListener("resize", handler);
+    return () => window.removeEventListener("resize", handler);
+  }, []);
+
+  if (loading) return <LoadingSpinner />;
+
+  const currency = settings?.currency || "GHS";
+  const allCust = customers || [];
+  const allTx = savingsTransactions || [];
+
+  const getCustTx = (custId) => allTx.filter((t) => t.customerId === custId);
+
+  // Global Stats
+  let totalClient = 0, totalAdmin = 0, activeSavers = 0;
+  let todayDeposits = 0, yesterdayDeposits = 0;
+
+  const todayStr = dstr(new Date());
+  const yestStr = dstr(new Date(Date.now() - 86400000));
+
+  allCust.forEach((c) => {
+    const cycles = getCycles(getCustTx(c.id));
+    cycles.forEach((cy) => {
+      totalClient += cy.clientTotal;
+      totalAdmin += cy.adminTotal;
+    });
+    if (cycles.length > 0 && cycles[cycles.length - 1].clientTotal > 0) activeSavers++;
+    
+    getCustTx(c.id).forEach((t) => {
+      if (t.type === "deposit") {
+        if (t.date === todayStr) todayDeposits += t.amount;
+        if (t.date === yestStr) yesterdayDeposits += t.amount;
+      }
+    });
+  });
+
+  let diffHtml = '';
+  if (yesterdayDeposits > 0) {
+    if (todayDeposits >= yesterdayDeposits) {
+      diffHtml = `<span class="stat-up">↑ ${fmtCur(todayDeposits - yesterdayDeposits)}</span> vs ${fmtCur(yesterdayDeposits)} yesterday`;
+    } else {
+      diffHtml = `<span class="stat-down">↓ ${fmtCur(yesterdayDeposits - todayDeposits)}</span> vs ${fmtCur(yesterdayDeposits)} yesterday`;
+    }
+  } else {
+    diffHtml = `vs ${fmtCur(yesterdayDeposits)} yesterday`;
+  }
+
+  const filteredCust = allCust.filter(
+    (c) => c.name?.toLowerCase().includes(search.toLowerCase()) || c.memberId?.toLowerCase().includes(search.toLowerCase())
+  );
+
+  let globalTxs = [];
+  allCust.forEach((c) => {
+    const sortedTx = getCustTx(c.id).sort((a, b) => new Date(a.created) - new Date(b.created));
+    let balance = 0;
+    let depCount = 0;
+    sortedTx.forEach((tx) => {
+      if (tx.type === "deposit") {
+        depCount++;
+        if (depCount % CYCLE_SIZE !== 0) balance += tx.amount;
+      } else {
+        balance -= tx.amount;
+      }
+      globalTxs.push({ ...tx, customerName: c.name, memberId: c.memberId, balanceAfter: balance });
+    });
+  });
+  globalTxs.sort((a, b) => new Date(b.created) - new Date(a.created));
+
+  const filteredGlobalTx = globalTxs.filter((t) => 
+    (t.customerName || '').toLowerCase().includes(txSearch.toLowerCase()) || 
+    (t.memberId || '').toLowerCase().includes(txSearch.toLowerCase()) ||
+    (t.description || '').toLowerCase().includes(txSearch.toLowerCase())
+  );
+
+  const uniqueTxDates = Array.from(new Set(filteredGlobalTx.map((tx) => tx.date))).sort((a, b) => b.localeCompare(a));
+  const currentTxDate = activeTxDate || (uniqueTxDates.includes(todayStr) ? todayStr : uniqueTxDates[0]);
+  const dayTxs = filteredGlobalTx.filter((tx) => tx.date === currentTxDate);
+
+  const dayNet = dayTxs.reduce((sum, tx) => {
+    return sum + (tx.type === "deposit" ? tx.amount : -tx.amount);
+  }, 0);
+
+  const openModal = (type, customer) => {
+    setActiveModal({ type, customer });
+    setForm({
+      amount: customer.customAmount || "",
+      description: "",
+      date: new Date().toISOString().split("T")[0],
+    });
+  };
+
+  const handleOpenLedger = (c) => {
+    setViewCustomer(c);
+    setActiveCycleIdx(null);
+  };
+
+  const handleSaveTransaction = async (e, shouldPrint = false) => {
+    e?.preventDefault();
+    if (!form.amount || Number(form.amount) <= 0) return showToast("Enter a valid amount", "error");
+
+    const c = activeModal.customer;
+    const amount = Number(form.amount);
+    const isDeposit = activeModal.type === "deposit";
+    
+    setSubmitting(true);
+    let success = true;
+    let finalNewBalance = Number(c.savings || 0);
+
+    if (isDeposit) {
+      const base = Number(c.customAmount || amount);
+      const numFull = Math.floor(amount / base);
+      const rem = amount % base;
+      const amountsToRecord = [];
+      
+      for (let i = 0; i < numFull; i++) amountsToRecord.push(base);
+      if (rem > 0.001) amountsToRecord.push(rem);
+
+      for (const amt of amountsToRecord) {
+        const res = await recordSavingsDeposit(c.id, amt, form.description, form.date);
+        if (res.success) {
+          finalNewBalance = res.newBalance;
+        } else {
+          success = false; 
+          showToast(res.error, "error"); 
+          break;
+        }
+      }
+    } else {
+      const res = await recordSavingsWithdrawal(c.id, amount, form.description, form.date);
+      if (res.success) {
+        finalNewBalance = res.newBalance;
+      } else {
+        success = false; 
+        showToast(res.error, "error");
+      }
+    }
+
+    setSubmitting(false);
+    
+    if (success) {
+      if (shouldPrint) {
+        printSavingsReceipt({
+          institutionName: settings?.savingsPrintName || settings?.institutionName || "Microfinance",
+          institutionAddress: settings?.address || "",
+          institutionPhone: settings?.phone || "",
+          isDeposit,
+          member: {
+            name: c.name,
+            memberId: c.memberId,
+          },
+          amount: amount,
+          newBalance: finalNewBalance,
+          description: form.description,
+          date: fmtDate(form.date || new Date().toLocaleDateString()),
+        });
+      }
+      showToast(`Transaction of ${fmtCur(amount)} recorded!`);
+      setActiveModal(null);
+    }
+  };
+
+  const handleSaveEditTx = async () => {
+    if (!editTxForm.amount || Number(editTxForm.amount) <= 0) return showToast("Enter a valid amount", "error");
+    
+    setSubmitting(true);
+    const res = await updateSavingsTransaction(
+      editTxModal.id,
+      Number(editTxForm.amount),
+      editTxForm.description || "Deposit",
+      editTxModal.customerId,
+      editTxModal.amount
+    );
+    setSubmitting(false);
+
+    if (res.success) {
+      showToast("Deposit updated successfully!");
+      setEditTxModal(null);
+    } else {
+      showToast(res.error || "Failed to update", "error");
+    }
+  };
+
+  const saveCustomAmount = async () => {
+    const v = Number(newCustomAmount);
+    if (v <= 0) return showToast("Enter valid amount", "error");
+    const res = await updateCustomer(editAmountModal.id, { customAmount: v });
+    if (res.success) {
+      showToast("Custom amount updated!");
+      setEditAmountModal(null);
+      if (viewCustomer?.id === editAmountModal.id) {
+        setViewCustomer({ ...viewCustomer, customAmount: v });
+      }
+    }
+  };
+
+  const handleExportAll = () => {
+    exportExcel([{
+      name: "Savings Transactions",
+      data: globalTxs.map((t) => ({
+        Date: t.date, Member: t.customerName, ID: t.memberId, Type: t.type, Amount: t.amount, Balance: t.balanceAfter
+      }))
+    }], "savings_report");
+    showToast("Exporting data...");
+  };
+
+  // Safe cycle helpers for the ledger header — clamps out-of-range state so the
+  // prev/next buttons can never index past the ends (was crashing on
+  // "Cycle N of N" when clicking next on the active cycle).
+  const ledgerCycles = viewCustomer ? getCycles(getCustTx(viewCustomer.id)) : [];
+  const ledgerIdx = ledgerCycles.length
+    ? Math.min(
+        Math.max(activeCycleIdx ?? ledgerCycles.length - 1, 0),
+        ledgerCycles.length - 1
+      )
+    : -1;
+
+  const renderLedgerBody = () => {
+    const c = viewCustomer;
+    const cycles = getCycles(getCustTx(c.id));
+    let idx = activeCycleIdx;
+    if (idx === null || idx < 0 || idx >= cycles.length) idx = cycles.length - 1;
+    
+    const cycle = cycles[idx];
+
+    let combined = [
+      ...cycle.deposits.map(d => ({ ...d, isDep: true })),
+      ...cycle.withdrawals.map(w => ({ ...w, isDep: false }))
+    ].sort((a, b) => (a.date || "").localeCompare(b.date || "") || (a.created || "").localeCompare(b.created || ""));
+
+    let running = 0;
+    let depCount = 0;
+    const rows = [];
+
+    combined.forEach((tx) => {
+      let isAdmin = false;
+      if (tx.isDep) {
+        depCount++;
+        isAdmin = depCount === CYCLE_SIZE;
+        if (!isAdmin) running += tx.amount;
+      } else {
+        running -= tx.amount;
+      }
+
+      const isEditable = tx.isDep && !isAdmin && !isLocked(tx);
+
+      rows.push(
+        <tr key={tx.id} className={tx.isDep ? (isAdmin ? "admin-row" : "deposit-row") : "withdraw-row"}>
+          <td className="no-cell">{tx.isDep ? depCount : <span className="empty-cell">—</span>}</td>
+          <td className="date-cell">
+            {tx.date}
+            {isEditable && (
+              <button 
+                className="edit-btn" 
+                onClick={() => {
+                  setEditTxModal(tx);
+                  setEditTxForm({ amount: tx.amount, description: tx.description || "" });
+                }}
+              >
+                ✎ Edit
+              </button>
+            )}
+          </td>
+          <td className="num amount-cell">
+            {tx.isDep ? "+" : "−"}{fmtCur(tx.amount)}
+            {isAdmin && <span className="badge badge-admin">→ Admin</span>}
+          </td>
+          <td className="num total-cell">{fmtCur(running)}</td>
+        </tr>
+      );
+    });
+
+    for (let n = depCount + 1; n <= CYCLE_SIZE; n++) {
+      rows.push(
+        <tr key={`empty-${n}`} className="pending-row">
+          <td className="no-cell">{n}</td>
+          <td className="date-cell"><span className="empty-cell">—</span></td>
+          <td className="num amount-cell"><span className="empty-cell">—</span></td>
+          <td className="num total-cell"><span className="empty-cell">—</span></td>
+        </tr>
+      );
+    }
+
+    return rows;
+  };
+
+  return (
+    <div className="savings-page">
+      {/* Header */}
+      <div className="page-header">
+        <div>
+          <div className="page-title">Savings</div>
+          <div className="page-sub">31 deposits per cycle · 30 to client · 1 to admin</div>
+        </div>
+      </div>
+
+      {/* Main Tabs */}
+      {!viewCustomer && (
+        <div className="controls-row">
+          <div className="tabs-container">
+            <button className={`tab-btn ${tab === 'accounts' ? 'active' : ''}`} onClick={() => setTab('accounts')}>Accounts</button>
+            <button className={`tab-btn ${tab === 'transactions' ? 'active' : ''}`} onClick={() => setTab('transactions')}>Transactions</button>
+          </div>
+          <button className="btn-export" onClick={handleExportAll}>⬇ Export Excel</button>
+        </div>
+      )}
+
+      {/* Accounts View */}
+      {tab === 'accounts' && !viewCustomer && (
+        <div>
+          <div className="stats-grid">
+            <div className="stat-card"><div><div className="stat-label">Client Savings Pool</div><div className="stat-value" style={{ color: "#10b981" }}>{fmtCur(totalClient)}</div></div></div>
+            <div className="stat-card"><div><div className="stat-label">Admin Income</div><div className="stat-value" style={{ color: "#f59e0b" }}>{fmtCur(totalAdmin)}</div></div></div>
+            <div className="stat-card"><div><div className="stat-label">Active Savers</div><div className="stat-value" style={{ color: "#3b82f6" }}>{activeSavers}</div></div></div>
+            <div className="stat-card">
+              <div><div className="stat-label">Deposits Today</div><div className="stat-value" style={{ color: "#8b5cf6" }}>{fmtCur(todayDeposits)}</div></div>
+              <div className="stat-sub" dangerouslySetInnerHTML={{ __html: diffHtml }} />
+            </div>
+          </div>
+
+          <div className="toolbar">
+            <div className="search-box">
+              <Icon name="search" size={16} />
+              <input placeholder="Search member name or ID…" value={search} onChange={(e) => setSearch(e.target.value)} />
+            </div>
+          </div>
+
+          {isMobile ? (
+            /* MOBILE VIEW: Cards */
+            <div className="customer-grid">
+              {filteredCust.length === 0 ? (
+                <div style={{ textAlign: "center", color: "var(--text-subtle)", padding: 32, gridColumn: "1/-1" }}>No members found</div>
+              ) : (
+                filteredCust.map((c) => {
+                  const cycles = getCycles(getCustTx(c.id));
+                  const cur = cycles[cycles.length - 1];
+                  let bal = 0; cycles.forEach(cy => bal += cy.clientTotal);
+                  const photoUrl = getPhotoUrl({ ...c, collectionId: "customers" });
+
+                  return (
+                    <div key={c.id} className="customer-card" onClick={() => handleOpenLedger(c)}>
+                      <div className="cc-header">
+                        {photoUrl ? (
+                          <img src={photoUrl} alt={c.name} className="cc-avatar-img" />
+                        ) : (
+                          <div className="cc-avatar" style={{ background: avatarColor(c.id) }}>
+                            {initials(c.name)}
+                          </div>
+                        )}
+                        <div className="cc-info">
+                          <div className="cc-name">{c.name}</div>
+                          <div className="cc-meta">{c.memberId}</div>
+                        </div>
+                        <span className="cycle-badge">
+                          Cycle {cur.number} · {cur.deposits.length}/31
+                        </span>
+                      </div>
+                      
+                      <div className="cc-footer">
+                        <span className="cc-balance">{fmtCur(bal)}</span>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          ) : (
+            /* DESKTOP VIEW: Table */
+            <div className="savings-table-container">
+              <table className="savings-table">
+                <thead>
+                  <tr>
+                    <th>Member</th>
+                    <th>Cycle Progress</th>
+                    <th style={{ textAlign: "right" }}>Client Balance</th>
+                    <th style={{ textAlign: "right" }}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredCust.length === 0 ? (
+                    <tr>
+                      <td colSpan="4" style={{ textAlign: "center", padding: 32, color: "var(--text-subtle)" }}>No members found</td>
+                    </tr>
+                  ) : (
+                    filteredCust.map((c) => {
+                      const cycles = getCycles(getCustTx(c.id));
+                      const cur = cycles[cycles.length - 1];
+                      let bal = 0; cycles.forEach(cy => bal += cy.clientTotal);
+                      const photoUrl = getPhotoUrl({ ...c, collectionId: "customers" });
+
+                      return (
+                        <tr key={c.id}>
+                          <td>
+                            <div className="st-member" style={{ cursor: "pointer" }} onClick={() => handleOpenLedger(c)}>
+                              {photoUrl ? (
+                                <img src={photoUrl} alt={c.name} className="st-avatar" />
+                              ) : (
+                                <div className="st-avatar-init" style={{ background: avatarColor(c.id) }}>
+                                  {initials(c.name)}
+                                </div>
+                              )}
+                              <div>
+                                <div className="st-name">{c.name}</div>
+                                <div className="st-meta">{c.memberId}</div>
+                              </div>
+                            </div>
+                          </td>
+                          <td>
+                            <span className="cycle-badge" style={{ background: "var(--bg-secondary)", color: "var(--text-secondary)" }}>
+                              Cycle {cur.number} · {cur.deposits.length}/31
+                            </span>
+                          </td>
+                          <td style={{ textAlign: "right" }}>
+                            <span className="st-balance">{fmtCur(bal)}</span>
+                          </td>
+                          <td>
+                            <div className="st-actions">
+                              <button 
+                                className="btn-confirm btn-deposit" 
+                                style={{ padding: "6px 12px", fontSize: "12px" }}
+                                onClick={() => openModal("deposit", c)}
+                              >
+                                + Deposit
+                              </button>
+                              <button 
+                                className="btn-confirm btn-withdraw" 
+                                style={{ padding: "6px 12px", fontSize: "12px" }}
+                                onClick={() => openModal("withdrawal", c)}
+                              >
+                                − Withdraw
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Transactions View */}
+      {tab === 'transactions' && (
+        <div>
+          <div className="toolbar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
+            <div className="search-box" style={{ flex: 1, maxWidth: 380 }}>
+              <Icon name="search" size={16} />
+              <input 
+                placeholder="Search by name, ID, description…" 
+                value={txSearch} 
+                onChange={(e) => { setTxSearch(e.target.value); setActiveTxDate(null); }} 
+              />
+            </div>
+
+            {uniqueTxDates.length > 0 && (
+              <div className="month-nav">
+                <button 
+                  className="mn-btn" 
+                  onClick={() => {
+                    const idx = uniqueTxDates.indexOf(currentTxDate);
+                    if (idx < uniqueTxDates.length - 1) setActiveTxDate(uniqueTxDates[idx + 1]);
+                  }}
+                  disabled={uniqueTxDates.indexOf(currentTxDate) === uniqueTxDates.length - 1}
+                >
+                  ‹
+                </button>
+                <div className="mn-label">
+                  {formatTxDateLabel(currentTxDate)}
+                </div>
+                <button 
+                  className="mn-btn" 
+                  onClick={() => {
+                    const idx = uniqueTxDates.indexOf(currentTxDate);
+                    if (idx > 0) setActiveTxDate(uniqueTxDates[idx - 1]);
+                  }}
+                  disabled={uniqueTxDates.indexOf(currentTxDate) === 0}
+                >
+                  ›
+                </button>
+              </div>
+            )}
+          </div>
+
+          {currentTxDate && (
+            <div className="daily-summary-grid">
+              <div className="daily-summary-card">
+                <div className="dsc-label">Total Deposits</div>
+                <div className="dsc-value text-green">
+                  +{fmtCur(dayTxs.filter(t => t.type === "deposit").reduce((s, t) => s + t.amount, 0))}
+                </div>
+              </div>
+              <div className="daily-summary-card">
+                <div className="dsc-label">Total Withdrawals</div>
+                <div className="dsc-value text-red">
+                  −{fmtCur(dayTxs.filter(t => t.type === "withdrawal").reduce((s, t) => s + t.amount, 0))}
+                </div>
+              </div>
+              <div className="daily-summary-card">
+                <div className="dsc-label">Net Balance Change</div>
+                <div className="dsc-value" style={{ color: dayNet >= 0 ? "var(--green)" : "var(--red)" }}>
+                  {dayNet >= 0 ? "+" : "−"}{fmtCur(Math.abs(dayNet))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="table-container" style={{ marginTop: 16 }}>
+            <div className="table-scroll">
+              <table className="global-table">
+                <thead>
+                  <tr>
+                    <th>Date</th><th>Member ID</th><th>Member</th><th>Type</th><th style={{ textAlign: "right" }}>Amount</th><th>Description</th><th style={{ textAlign: "right" }}>Balance After</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {dayTxs.length === 0 ? (
+                    <tr>
+                      <td colSpan="7" style={{ textAlign: "center", padding: "32px", color: "var(--text-subtle)" }}>
+                        No transactions found for this day.
+                      </td>
+                    </tr>
+                  ) : (
+                    dayTxs.map((tx) => {
+                      const isDep = tx.type === "deposit";
+                      return (
+                        <tr key={tx.id}>
+                          <td>{tx.date}</td>
+                          <td><span className="badge-id">{tx.memberId}</span></td>
+                          <td style={{ fontWeight: 600, color: "var(--text-primary)" }}>{tx.customerName}</td>
+                          <td><span className={`badge-type ${isDep ? 'badge-deposit' : 'badge-withdrawal'}`}>{tx.type}</span></td>
+                          <td style={{ textAlign: "right", fontWeight: 700, color: isDep ? "#10b981" : "#ef4444" }}>{isDep ? "+" : "−"}{fmtCur(tx.amount)}</td>
+                          <td>{tx.description || "—"}</td>
+                          <td style={{ textAlign: "right", fontWeight: 600 }}>{fmtCur(tx.balanceAfter)}</td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Ledger View */}
+      {tab === 'accounts' && viewCustomer && (
+        <div>
+          <button className="back-btn" onClick={() => setViewCustomer(null)}>← Back to accounts</button>
+
+          <div className="ledger-hero">
+            <div className="lh-left">
+              <div className="lh-avatar">{initials(viewCustomer.name)}</div>
+              <div>
+                <div className="lh-name">{viewCustomer.name}</div>
+                <div className="lh-meta"><span>{viewCustomer.memberId}</span><span>·</span><span>{viewCustomer.phone}</span></div>
+                <div className="lh-chips">
+                  <button className="hero-chip" onClick={() => { setEditAmountModal(viewCustomer); setNewCustomAmount(viewCustomer.customAmount || 0); }}>
+                    {fmtCur(viewCustomer.customAmount || 0)} / deposit ✎
+                  </button>
+                  <span className="hero-chip">
+                    Cycle {getCycles(getCustTx(viewCustomer.id)).length} · {getCycles(getCustTx(viewCustomer.id)).pop().deposits.length}/31
+                  </span>
+                </div>
+              </div>
+            </div>
+            <div className="lh-right">
+              <div className="lh-bal-label">Client Balance</div>
+              <div className="lh-balance">{fmtCur(getCycles(getCustTx(viewCustomer.id)).reduce((s, cy) => s + cy.clientTotal, 0))}</div>
+              <div className="lh-ci">To admin: <strong>{fmtCur(getCycles(getCustTx(viewCustomer.id)).reduce((s, cy) => s + cy.adminTotal, 0))}</strong></div>
+            </div>
+          </div>
+
+          <div className="ledger-card">
+            <div className="ledger-card-head">
+              <div>
+                <div className="lc-title">Deposit Grid</div>
+                <div className="lc-sub">Every 31 deposits · 30 to client · 1 to admin income</div>
+              </div>
+              <div className="head-actions">
+                <button className="btn-confirm btn-deposit" onClick={() => openModal('deposit', viewCustomer)}>+ Deposit</button>
+                <button className="btn-confirm btn-withdraw" onClick={() => openModal('withdrawal', viewCustomer)}>− Withdraw</button>
+                <div className="month-nav">
+                  <button
+                    className="mn-btn"
+                    disabled={ledgerIdx <= 0}
+                    onClick={() => setActiveCycleIdx(Math.max(0, ledgerIdx - 1))}
+                  >
+                    ‹
+                  </button>
+                  <div className="mn-label">
+                    Cycle {ledgerIdx >= 0 ? ledgerIdx + 1 : 0} of {ledgerCycles.length}
+                  </div>
+                  <button
+                    className="mn-btn"
+                    disabled={ledgerIdx >= ledgerCycles.length - 1}
+                    onClick={() =>
+                      setActiveCycleIdx(Math.min(ledgerCycles.length - 1, ledgerIdx + 1))
+                    }
+                  >
+                    ›
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="cycle-strip">
+              {getCycles(getCustTx(viewCustomer.id)).map((cy, i) => {
+                const isActive = ledgerIdx === i;
+                return (
+                  <button key={i} className={`cycle-chip ${cy.complete ? "complete" : ""} ${isActive ? "active" : ""}`} onClick={() => setActiveCycleIdx(i)}>
+                    <span className="cc-num">C{cy.number}</span>
+                    <span className="cc-status">{cy.complete ? "✓ 31" : cy.deposits.length ? `${cy.deposits.length}/31` : "new"}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="ledger-scroll">
+              <table className="ledger">
+                <thead>
+                  <tr>
+                    <th style={{ textAlign: "center" }}>No.</th>
+                    <th>Date</th>
+                    <th style={{ textAlign: "right" }}>Amount</th>
+                    <th style={{ textAlign: "right" }}>Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {renderLedgerBody()}
+                </tbody>
+                <tfoot>
+                  <tr className="cycle-summary-row">
+                    <td colSpan="2">Cycle Summary</td>
+                    <td style={{ textAlign: "right" }}>Admin: {fmtCur(ledgerCycles[ledgerIdx]?.adminTotal ?? 0)}</td>
+                    <td style={{ textAlign: "right" }}>Client: {fmtCur(ledgerCycles[ledgerIdx]?.clientTotal ?? 0)}</td>
+                  </tr>
+                  <tr className="grand-total-row">
+                    <td colSpan="2">All cycles · client balance</td>
+                    <td style={{ textAlign: "right" }} className="admin-cell">Admin: {fmtCur(getCycles(getCustTx(viewCustomer.id)).reduce((s, cy) => s + cy.adminTotal, 0))}</td>
+                    <td style={{ textAlign: "right" }} className="client-cell">{fmtCur(getCycles(getCustTx(viewCustomer.id)).reduce((s, cy) => s + cy.clientTotal, 0))}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Deposit/Withdrawal Modal */}
+      {activeModal && (
+        <div className="overlay" onClick={() => setActiveModal(null)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head">
+              <h2>{activeModal.type === 'deposit' ? "💳 Record Deposit" : "💰 Record Withdrawal"}</h2>
+              <button className="modal-x" onClick={() => setActiveModal(null)}>✕</button>
+            </div>
+            
+            <div className="type-toggle">
+              <button className={`type-btn ${activeModal.type === 'deposit' ? 'active' : ''}`} data-type="deposit">
+                Deposit
+              </button>
+              <button className={`type-btn ${activeModal.type === 'withdrawal' ? 'active' : ''}`} data-type="withdrawal">
+                Withdrawal
+              </button>
+            </div>
+
+            <div className="form-group">
+              <label>Amount ({currency}) *</label>
+              <input type="number" value={form.amount} onChange={(e) => setF("amount", e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") handleSaveTransaction(e, false); }}  autoFocus />
+              {form.amount && Number(form.amount) > 0 && activeModal.type === "deposit" && (
+                <div className="split-box">
+                  {Number(form.amount) >= (activeModal.customer.customAmount || Number(form.amount)) ? (
+                    <><strong>✨ Auto-Split:</strong> Recorded as <strong>{Math.floor(Number(form.amount) / activeModal.customer.customAmount)} deposits</strong> of {fmtCur(activeModal.customer.customAmount)}.</>
+                  ) : (
+                    <>Recording custom partial deposit of {fmtCur(Number(form.amount))}.</>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="form-group">
+              <label>Date *</label>
+              <input type="date" value={form.date} onChange={(e) => setF("date", e.target.value)} />
+            </div>
+            
+            <div className="form-group">
+              <label>Description (optional)</label>
+              <input type="text" value={form.description} onChange={(e) => setF("description", e.target.value)} placeholder="e.g. Weekly savings" />
+            </div>
+
+            <div className="modal-actions" style={{ display: "flex", gap: 10, marginTop: 22 }}>
+              <button 
+                className="btn-cancel" 
+                style={{ flex: 1, padding: "10px 8px" }}
+                onClick={() => setActiveModal(null)}
+              >
+                Cancel
+              </button>
+              
+              <button 
+                style={{ 
+                  flex: 1, padding: "10px 8px", background: "var(--bg-secondary)", 
+                  color: "var(--text-primary)", border: "1px solid var(--border)", 
+                  borderRadius: 10, fontWeight: 600, fontSize: 13, cursor: "pointer",
+                  opacity: submitting ? 0.7 : 1 
+                }}
+                onClick={(e) => handleSaveTransaction(e, false)} 
+                disabled={submitting}
+              >
+                {submitting ? "..." : "Confirm"}
+              </button>
+
+              <button 
+                className={`btn-confirm ${activeModal.type === "deposit" ? "btn-deposit" : "btn-withdraw"}`}
+                style={{ flex: 1.2, padding: "10px 8px" }}
+                onClick={(e) => handleSaveTransaction(e, true)} 
+                disabled={submitting}
+              >
+                {submitting ? "..." : "Confirm & Print"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Transaction Modal */}
+      {editTxModal && (
+        <div className="overlay" onClick={() => setEditTxModal(null)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head">
+              <h2>✎ Edit Deposit</h2>
+              <button className="modal-x" onClick={() => setEditTxModal(null)}>✕</button>
+            </div>
+            
+            <div className="form-group">
+              <label>Amount ({currency}) *</label>
+              <input type="number" value={editTxForm.amount} onChange={(e) => setEditTxForm({...editTxForm, amount: e.target.value})} autoFocus />
+            </div>
+
+            <div className="form-group">
+              <label>Description</label>
+              <input type="text" value={editTxForm.description} onChange={(e) => setEditTxForm({...editTxForm, description: e.target.value})} placeholder="Deposit" />
+            </div>
+
+            <div className="modal-actions">
+              <button className="btn-cancel" onClick={() => setEditTxModal(null)}>Cancel</button>
+              <button 
+                className="btn-confirm btn-deposit"
+                onClick={handleSaveEditTx} 
+                disabled={submitting}
+              >
+                {submitting ? "Saving…" : "Save Changes"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Custom Amount Modal */}
+      {editAmountModal && (
+        <div className="overlay" onClick={() => setEditAmountModal(null)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head">
+              <h2>Custom Deposit Amount</h2>
+              <button className="modal-x" onClick={() => setEditAmountModal(null)}>✕</button>
+            </div>
+            
+            <div className="form-group">
+              <label>Amount per deposit ({currency})</label>
+              <input type="number" value={newCustomAmount} onChange={(e) => setNewCustomAmount(e.target.value)} autoFocus />
+              <div className="hint-text">Pre-filled by default when recording a deposit for this client.</div>
+            </div>
+
+            <div className="modal-actions">
+              <button className="btn-cancel" onClick={() => setEditAmountModal(null)}>Cancel</button>
+              <button className="btn-confirm btn-deposit" onClick={saveCustomAmount}>Save</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

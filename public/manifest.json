@@ -1,0 +1,13 @@
+{
+  "name": "Rant Services Investments",
+  "short_name": "Rant Services",
+  "description": "Microfinance Management System by Rant Services",
+  "icons": [
+    { "src": "/rant_logo_2.png", "sizes": "384x384", "type": "image/png" },
+    { "src": "/rant_logo_new.ico", "sizes": "any", "type": "image/x-icon" }
+  ],
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a"
+}
