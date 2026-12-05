@@ -55,14 +55,104 @@ export async function exportExcel(sheets, filename) {
 
 const FF = "'Segoe UI','DM Sans',Arial,sans-serif";
 
-function openPrint(html, w = 520, h = 800) {
+const POPUP_BLOCKED_MSG =
+  "Pop-ups are blocked. Please allow pop-ups for this site, then try printing again.";
+
+/**
+ * Open the print window SYNCHRONOUSLY during the user's click — popup
+ * policies allow windows opened inside a real click gesture. The async
+ * document is written in later via openPrint(..., target).
+ * Returns the window, or null when blocked (an alert explains why).
+ */
+export function beginPrint(w = 600, h = 860) {
   const win = window.open("", "_blank", `width=${w},height=${h}`);
-  if (win) {
-    win.document.write(html);
+  if (!win) return null; // blocked → openPrint falls back to the in-app viewer
+  try {
+    win.document.write(
+      '<!doctype html><html><head><meta charset="utf-8"><title>Printing…</title></head>' +
+      '<body style="font-family:Arial,sans-serif;padding:40px;color:#6b728b;">Preparing document…</body></html>'
+    );
     win.document.close();
-  } else {
-    window.alert("Pop-ups are blocked. Please allow pop-ups for this site, then try printing again.");
+  } catch { /* user may have closed it already */ }
+  return win;
+}
+
+function openPrint(html, w = 520, h = 800, target = null) {
+  let win = target;
+  if (!win || win.closed) {
+    win = window.open("", "_blank", `width=${w},height=${h}`);
   }
+  if (win) {
+    try {
+      win.document.write(html);
+      win.document.close();
+      return win;
+    } catch {
+      window.alert("The print window was closed before the document was ready. Please try printing again.");
+      return null;
+    }
+  }
+  // Popups blocked (sandboxed preview / blacklisted site):
+  // show the document inside the app instead — it still prints normally.
+  showInAppDocument(html);
+  return null;
+}
+
+/** Full-screen in-app document viewer used when the browser blocks pop-ups. */
+function showInAppDocument(html) {
+  const prev = document.getElementById("pp-fallback-overlay");
+  if (prev) prev.remove();
+
+  const wrap = document.createElement("div");
+  wrap.id = "pp-fallback-overlay";
+  wrap.style.cssText =
+    "position:fixed;inset:0;z-index:9999;background:#e2e8f0;display:flex;flex-direction:column;font-family:Arial,sans-serif;";
+
+  const bar = document.createElement("div");
+  bar.style.cssText =
+    "display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;background:#0f172a;color:#fff;";
+  const label = document.createElement("span");
+  label.style.cssText = "font-size:13px;font-weight:700;";
+  label.textContent = "Document ready — use Print, or your browser's Ctrl+P";
+
+  const btn = (text, primary) => {
+    const b = document.createElement("button");
+    b.id = primary ? "pp-fb-print" : "pp-fb-close";
+    b.textContent = text;
+    b.style.cssText =
+      "border:none;border-radius:8px;padding:8px 16px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;" +
+      (primary ? "background:#2d76ff;color:#fff;" : "background:#334155;color:#fff;");
+    return b;
+  };
+
+  const printBtn = btn("Print", true);
+  const closeBtn = btn("Close", false);
+
+  const iframe = document.createElement("iframe");
+  iframe.style.cssText = "flex:1;border:0;background:#fff;";
+  iframe.title = "Printable document";
+  iframe.srcdoc = html;
+
+  printBtn.onclick = () => {
+    try {
+      iframe.contentWindow.focus();
+      iframe.contentWindow.print();
+    } catch {
+      window.alert("Press Ctrl+P (⌘P on Mac) while this document is open, then choose your printer or Save as PDF.");
+    }
+  };
+  closeBtn.onclick = () => wrap.remove();
+
+  bar.appendChild(label);
+  const actions = document.createElement("span");
+  actions.style.cssText = "display:flex;gap:8px;";
+  actions.appendChild(printBtn);
+  actions.appendChild(closeBtn);
+  bar.appendChild(actions);
+
+  wrap.appendChild(bar);
+  wrap.appendChild(iframe);
+  document.body.appendChild(wrap);
 }
 
 // Two-line signature block: line above, label + "Date: ___" below
@@ -94,6 +184,7 @@ export function printSavingsReceipt(opts) {
   const {
     institutionName  = "Microfinance",
     logo             = "",
+    win              = null,
     institutionAddress = "",
     institutionPhone = "",
     isDeposit        = true,
@@ -211,7 +302,7 @@ export function printSavingsReceipt(opts) {
   <script>window.onload=()=>{window.print();}<\/script>
   </body></html>`;
 
-  openPrint(html, 500, 960);
+  openPrint(html, 500, 960, win);
 }
 
 // ─── 2. FULL LOAN APPLICATION FORM (printable) ───────────────────────────────
@@ -230,6 +321,7 @@ export function printLoanApplicationForm(opts) {
   const {
     institutionName    = "Microfinance",
     logo               = "",
+    win                = null,
     institutionAddress = "",
     institutionPhone   = "",
     loan               = {},
@@ -451,12 +543,12 @@ export function printLoanApplicationForm(opts) {
   <script>window.onload=()=>{window.print();}<\/script>
   </body></html>`;
 
-  openPrint(html, 820, 1100);
+  openPrint(html, 820, 1100, win);
 }
 
 // ─── 3. Standard single receipt (loan repayment, withdrawals) ─────────────────
 export function printReceipt(receipt) {
-  const { title, fields = [], footer, institutionName = "Microfinance", logo = "" } = receipt;
+  const { title, fields = [], footer, institutionName = "Microfinance", logo = "", win = null } = receipt;
 
   const rows = fields.map(f => `
     <tr>
@@ -500,7 +592,7 @@ export function printReceipt(receipt) {
   <script>window.onload=()=>{window.print();}<\/script>
   </body></html>`;
 
-  openPrint(html, 480, 720);
+  openPrint(html, 480, 720, win);
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -590,7 +682,7 @@ const kvRow = (l, v) => `<div class="row"><span>${pmEsc(l)}</span><b>${v === "" 
 const statusPill = (s) => String(s || "—").toUpperCase();
 
 // ─── 1. PAYMENT SCHEDULE ─────────────────────────────────────────────────────
-export function printLoanSchedule({ loan = {}, schedule = [], settings = {} }) {
+export function printLoanSchedule({ loan = {}, schedule = [], settings = {}, win = null }) {
   const rows = [...(schedule || [])].sort((a, b) => Number(a.period) - Number(b.period));
   let tP = 0, tI = 0, tA = 0;
   const bodyRows = rows.map((r) => {
@@ -658,11 +750,11 @@ export function printLoanSchedule({ loan = {}, schedule = [], settings = {} }) {
     institutionPhone: settings.phone,
     body,
     footerNote: "System-generated schedule — valid without signature where marked.",
-  }), 560, 800);
+  }), 560, 800, win);
 }
 
 // ─── 2. PAYMENT HISTORY ──────────────────────────────────────────────────────
-export function printLoanPaymentHistory({ loan = {}, payments = [], settings = {} }) {
+export function printLoanPaymentHistory({ loan = {}, payments = [], settings = {}, win = null }) {
   const rows = [...(payments || [])].sort(
     (a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(b.receiptNo || "").localeCompare(String(a.receiptNo || ""))
   );
@@ -725,11 +817,11 @@ export function printLoanPaymentHistory({ loan = {}, payments = [], settings = {
     institutionPhone: settings.phone,
     body,
     footerNote: "Official payments ledger — figures in GHS.",
-  }), 560, 800);
+  }), 560, 800, win);
 }
 
 // ─── 3. GUARANTOR FORM ───────────────────────────────────────────────────────
-export function printGuarantorForm({ loan = {}, customer = {}, guarantors = [], settings = {} }) {
+export function printGuarantorForm({ loan = {}, customer = {}, guarantors = [], settings = {}, win = null }) {
   const gSections = guarantors.length === 0
     ? `<p class="muted">No guarantors recorded for this loan. Complete the sections below by hand.</p>` +
       [1, 2].map((n) => `
@@ -807,7 +899,7 @@ export function printGuarantorForm({ loan = {}, customer = {}, guarantors = [], 
     institutionPhone: settings.phone,
     body,
     footerNote: "Guarantor declarations form part of the loan application records.",
-  }), 560, 820);
+  }), 560, 820, win);
 }
 
 // ─── 4. MEMBER SAVINGS STATEMENT ─────────────────────────────────────────────

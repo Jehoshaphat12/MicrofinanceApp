@@ -212,6 +212,36 @@ try {
     .evaluate((el) => el.closest("div")?.parentElement?.textContent || "")
     .catch(() => "");
   ok("DASHBOARD: card text", expValue.slice(0, 120));
+  // ── popup-blocked environment (sandboxed preview): in-app document viewer ──
+  console.log("STEP: popup-blocked fallback");
+  const ctx2 = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+  await ctx2.addInitScript(() => {
+    window.open = () => null; // simulate popup blocking (sandbox / blacklisted site)
+  });
+  const page2 = await ctx2.newPage();
+  page2.on("pageerror", (e) => errors.push("pageerror(fallback): " + e.message));
+  await page2.goto(BASE, { waitUntil: "domcontentloaded", timeout: 20000 });
+  await page2.fill('input[placeholder="Username"]', "demo@rant.com");
+  await page2.fill('input[placeholder="Password"]', "password");
+  await page2.click('button:has-text("Sign In")');
+  await page2.waitForSelector("text=Loan Portfolio", { timeout: 15000 });
+  await page2.locator("button", { hasText: /^Loans$/ }).first().click();
+  await page2.waitForSelector("table", { timeout: 10000 });
+  await page2.locator('table button:has-text("Print")').first().click();
+  const dlg2 = page2.locator('[role="dialog"]');
+  await dlg2.waitFor({ state: "visible", timeout: 6000 });
+  await dlg2.locator('.pp-item:has-text("Payment schedule")').click();
+  const fbOverlay = page2.locator("#pp-fallback-overlay");
+  await fbOverlay.waitFor({ state: "visible", timeout: 12000 });
+  ok("BLOCKED: in-app document viewer opens (no dead-end alert)");
+  const frame = page2.frameLocator("#pp-fallback-overlay iframe");
+  await frame.locator("text=Payment Schedule").first().waitFor({ state: "visible", timeout: 12000 });
+  ok("BLOCKED: document content rendered inside the app");
+  await page2.locator("#pp-fb-close").click();
+  await fbOverlay.waitFor({ state: "hidden", timeout: 4000 }).catch(() => {});
+  const gone = !(await fbOverlay.isVisible().catch(() => false));
+  gone ? ok("BLOCKED: Close dismisses the viewer") : fail("BLOCKED: close", "fbOverlay still visible");
+  await ctx2.close();
 } catch (e) {
   fail("UNCAUGHT", e.message.split("\n")[0]);
 } finally {

@@ -8,7 +8,7 @@ import { healLoanSchedule } from "../utils/scheduleHeal";
 import { LoadingSpinner } from "../App";
 import { LOAN_TYPES, RATE_BASES, generateSchedule } from "../utils/loanEngine";
 import MemberSelect from "../components/common/MemberSelect.jsx";
-import { exportExcel, printReceipt, printLoanApplicationForm, printLoanSchedule, printLoanPaymentHistory, printGuarantorForm } from "../utils/exportExcel";
+import { exportExcel, beginPrint, printReceipt, printLoanApplicationForm, printLoanSchedule, printLoanPaymentHistory, printGuarantorForm } from "../utils/exportExcel";
 import PrintPicker from "../components/common/PrintPicker.jsx";
 import pb from "../services/pocketbase";
 import PhotoUpload, { getPhotoUrl } from "../components/common/PhotoUpload.jsx";
@@ -71,6 +71,7 @@ function ScheduleTable({ loanId, loan, showToast, onPaymentDone }) {
 
   const handlePayPrint = async () => {
     if (!(payDue > 0)) return;
+    const printWin = beginPrint(480, 720);
     setPaying(true);
     const r = await recordLoanPayment(
       loanId,
@@ -93,6 +94,7 @@ function ScheduleTable({ loanId, loan, showToast, onPaymentDone }) {
           { label: "New Balance", value: fmtCur(r.newBalance) },
           { label: "Date", value: new Date().toLocaleDateString() },
         ],
+        win: printWin,
       });
       if (r.warning) showToast(r.warning, "error");
       else showToast(`Payment recorded! Receipt ${r.receiptNo}`);
@@ -100,6 +102,7 @@ function ScheduleTable({ loanId, loan, showToast, onPaymentDone }) {
       await load();
       onPaymentDone?.();
     } else {
+      if (printWin) { try { printWin.close(); } catch { /* window already closed */ } }
       showToast(r.error || "Payment failed", "error");
     }
     setPaying(false);
@@ -922,19 +925,25 @@ export default function Loans({ setModal, showToast }) {
   };
 
   const handlePrintForm = async (loan) => {
-    const cust = customers?.find((c) => c.id === loan.customerId) || {
-      name: loan.customer,
-    };
-    const gr = await pb.getGuarantors(loan.id);
-    printLoanApplicationForm({
-      institutionName: settings?.loansPrintName || settings?.institutionName,
-      institutionAddress: settings?.address,
-      institutionPhone: settings?.phone,
-      logo: settings?.loansPrintLogo || "",
-      loan,
-      customer: cust,
-      guarantors: gr.success ? gr.data : [],
-    });
+    const win = beginPrint(820, 1100);
+    try {
+      const cust = customers?.find((c) => c.id === loan.customerId) || {
+        name: loan.customer,
+      };
+      const gr = await pb.getGuarantors(loan.id);
+      printLoanApplicationForm({
+        institutionName: settings?.loansPrintName || settings?.institutionName,
+        institutionAddress: settings?.address,
+        institutionPhone: settings?.phone,
+        logo: settings?.loansPrintLogo || "",
+        loan,
+        customer: cust,
+        guarantors: gr.success ? gr.data : [],
+        win,
+      });
+    } catch {
+      try { win.close(); } catch { /* window already closed */ }
+    }
   };
 
   // ── Print menu: load schedule / payments / guarantors on demand ─────────
@@ -963,30 +972,39 @@ export default function Loans({ setModal, showToast }) {
     {
       label: "Payment schedule",
       icon: "calendar",
-      onClick: async () => {
-        const d = await loadLoanDocs(loan);
-        printLoanSchedule({ loan, schedule: d.schedule, settings: loanPrintSettings() });
+      onClick: () => {
+        const win = beginPrint(560, 800);
+        loadLoanDocs(loan)
+          .then((d) => printLoanSchedule({ loan, schedule: d.schedule, settings: loanPrintSettings(), win }))
+          .catch(() => { try { win.close(); } catch { /* window already closed */ } });
       },
     },
     {
       label: "Payment history",
       icon: "coins",
-      onClick: async () => {
-        const d = await loadLoanDocs(loan);
-        printLoanPaymentHistory({ loan, payments: d.payments, settings: loanPrintSettings() });
+      onClick: () => {
+        const win = beginPrint(560, 800);
+        loadLoanDocs(loan)
+          .then((d) => printLoanPaymentHistory({ loan, payments: d.payments, settings: loanPrintSettings(), win }))
+          .catch(() => { try { win.close(); } catch { /* window already closed */ } });
       },
     },
     {
       label: "Guarantor form",
       icon: "users",
-      onClick: async () => {
-        const d = await loadLoanDocs(loan);
-        printGuarantorForm({
-          loan,
-          customer: customers?.find((c) => c.id === loan.customerId) || { name: loan.customer },
-          guarantors: d.guarantors,
-          settings: loanPrintSettings(),
-        });
+      onClick: () => {
+        const win = beginPrint(560, 820);
+        loadLoanDocs(loan)
+          .then((d) =>
+            printGuarantorForm({
+              loan,
+              customer: customers?.find((c) => c.id === loan.customerId) || { name: loan.customer },
+              guarantors: d.guarantors,
+              settings: loanPrintSettings(),
+              win,
+            })
+          )
+          .catch(() => { try { win.close(); } catch { /* window already closed */ } });
       },
     },
   ];

@@ -1164,7 +1164,7 @@ import { useApp } from "../contexts/AppContext.jsx";
 import Icon from "../components/common/Icon.jsx";
 import { fmtCur, fmtDate, formatTxDateLabel } from "../utils/formatters";
 import { LoadingSpinner } from "../App";
-import { exportExcel, printSavingsReceipt, printSavingsLedger, printSavingsReport, printMemberSavingsStatement } from "../utils/exportExcel";
+import { exportExcel, beginPrint, printSavingsReceipt, printSavingsLedger, printSavingsReport, printMemberSavingsStatement } from "../utils/exportExcel";
 import PrintPicker from "../components/common/PrintPicker.jsx";
 import { can } from "../utils/permissions";
 import './savingsStyle.css'
@@ -1414,7 +1414,10 @@ export default function Savings({ showToast }) {
     const c = activeModal.customer;
     const amount = Number(form.amount);
     const isDeposit = activeModal.type === "deposit";
-    
+    // Open the receipt window during the click (popup policies allow it),
+    // then fill it after the save completes.
+    const printWin = shouldPrint ? beginPrint(500, 960) : null;
+
     setSubmitting(true);
     let success = true;
     let finalNewBalance = Number(c.savings || 0);
@@ -1449,7 +1452,8 @@ export default function Savings({ showToast }) {
     }
 
     setSubmitting(false);
-    
+
+    if (!success && printWin) { try { printWin.close(); } catch { /* window already closed */ } }
     if (success) {
       if (shouldPrint) {
         printSavingsReceipt({
