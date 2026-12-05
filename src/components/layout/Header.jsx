@@ -6,7 +6,6 @@ const TITLES = {
   customers:   "Customer Management",
   loans:       "Loan Management",
   savings:     "Savings Accounts",
-  shares:      "Share Accounts",
   employees:   "Employee Management",
   reports:     "Reports & Analytics",
   accounting:  "Accounting",

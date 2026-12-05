@@ -294,7 +294,7 @@ export default function Employees({ showToast, setModal }) {
         <div />
         <div style={{ display: "flex", gap: 10 }}>
           <button style={styles.btnSecondary} onClick={handleExport}>
-            ⬇ Export Excel
+            <Icon name="download" size={14} /> Export Excel
           </button>
           <button
             style={styles.btnPrimary}

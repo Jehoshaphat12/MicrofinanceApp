@@ -33,6 +33,7 @@ export const LOAN_TYPES = [
 
 export const RATE_BASES = [
   { value: "whole_term", label: "Whole loan term" },
+  { value: "per_week",   label: "Per week" },
   { value: "per_month",  label: "Per month" },
   { value: "per_year",   label: "Per year" },
 ];
@@ -114,7 +115,8 @@ function generateV4(loan) {
   if (!isReducing) {
     // ── Flat: contract the total interest up front ──
     let totalIntP;
-    if (rateBasis === "per_month")      totalIntP = halfUpCedi(principalP * r * (12 / 365) * termDays);
+    if (rateBasis === "per_week")       totalIntP = halfUpCedi(principalP * r * (termDays / 7));   // rate % per week × exact weeks
+    else if (rateBasis === "per_month") totalIntP = halfUpCedi(principalP * r * (12 / 365) * termDays);
     else if (rateBasis === "per_year")  totalIntP = halfUpCedi(principalP * r * (termDays / 365));
     else                                totalIntP = halfUpCedi(principalP * r); // whole term
 
@@ -167,6 +169,7 @@ function generateV4(loan) {
   // ── Reducing balance: equal-payment solver over actual day intervals ──
   const factor =
     rateBasis === "whole_term" ? (termDays > 0 ? r / termDays : 0) :
+    rateBasis === "per_week"   ? r / 7 :
     rateBasis === "per_month"  ? r * (12 / 365) :
                                  r / 365; // per_year
 

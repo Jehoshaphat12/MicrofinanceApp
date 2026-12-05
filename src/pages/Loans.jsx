@@ -8,7 +8,8 @@ import { healLoanSchedule } from "../utils/scheduleHeal";
 import { LoadingSpinner } from "../App";
 import { LOAN_TYPES, RATE_BASES, generateSchedule } from "../utils/loanEngine";
 import MemberSelect from "../components/common/MemberSelect.jsx";
-import { exportExcel, printReceipt, printLoanApplicationForm } from "../utils/exportExcel";
+import { exportExcel, printReceipt, printLoanApplicationForm, printLoanSchedule, printLoanPaymentHistory, printGuarantorForm } from "../utils/exportExcel";
+import PrintPicker from "../components/common/PrintPicker.jsx";
 import pb from "../services/pocketbase";
 import PhotoUpload, { getPhotoUrl } from "../components/common/PhotoUpload.jsx";
 import ConfirmDialog from "../components/common/ConfirmDialog.jsx";
@@ -483,7 +484,7 @@ function PaymentHistory({ loan }) {
                 <td style={{ ...styles.td, whiteSpace: "nowrap" }}>{p.tellerName || "—"}</td>
                 <td style={styles.td}>
                   <button style={{ ...styles.btnSm, padding: "2px 8px", fontSize: 12 }} onClick={() => reprint(p)}>
-                    🖨 Receipt
+                    <Icon name="printer" size={13} /> Receipt
                   </button>
                 </td>
               </tr>
@@ -826,6 +827,7 @@ export default function Loans({ setModal, showToast }) {
   const submittingRef = useRef(false);
   const [refresh, setRefresh] = useState(0);
   const [payRefresh, setPayRefresh] = useState(0);
+  const [printPicker, setPrintPicker] = useState(null);
   const [isMobile, setIsMobile] = useState(false);
 
   // Responsive detection for full‑screen modal
@@ -932,6 +934,59 @@ export default function Loans({ setModal, showToast }) {
     });
   };
 
+  // ── Print menu: load schedule / payments / guarantors on demand ─────────
+  const loadLoanDocs = async (loan) => {
+    const [sch, pay, guar] = await Promise.all([
+      pb.getLoanSchedule(loan.id).catch(() => ({ success: false })),
+      pb.getLoanPayments(loan.id).catch(() => ({ success: false })),
+      pb.getGuarantors(loan.id).catch(() => ({ success: false })),
+    ]);
+    return {
+      schedule: sch.success ? sch.data : [],
+      payments: pay.success ? pay.data : [],
+      guarantors: guar.success ? guar.data : [],
+    };
+  };
+
+  const loanPrintSettings = () => ({
+    institutionName: settings?.loansPrintName || settings?.institutionName,
+    institutionAddress: settings?.address,
+    institutionPhone: settings?.phone,
+  });
+
+  const loanPrintMenu = (loan) => [
+    { label: "Loan application form", icon: "file-text", onClick: () => handlePrintForm(loan) },
+    {
+      label: "Payment schedule",
+      icon: "calendar",
+      onClick: async () => {
+        const d = await loadLoanDocs(loan);
+        printLoanSchedule({ loan, schedule: d.schedule, settings: loanPrintSettings() });
+      },
+    },
+    {
+      label: "Payment history",
+      icon: "coins",
+      onClick: async () => {
+        const d = await loadLoanDocs(loan);
+        printLoanPaymentHistory({ loan, payments: d.payments, settings: loanPrintSettings() });
+      },
+    },
+    {
+      label: "Guarantor form",
+      icon: "users",
+      onClick: async () => {
+        const d = await loadLoanDocs(loan);
+        printGuarantorForm({
+          loan,
+          customer: customers?.find((c) => c.id === loan.customerId) || { name: loan.customer },
+          guarantors: d.guarantors,
+          settings: loanPrintSettings(),
+        });
+      },
+    },
+  ];
+
   const handleExport = () => {
     exportExcel(
       [
@@ -1002,6 +1057,12 @@ export default function Loans({ setModal, showToast }) {
 
   return (
     <div>
+      <PrintPicker
+        open={!!printPicker}
+        title={printPicker?.title || "Select document to print"}
+        items={printPicker?.items || []}
+        onClose={() => setPrintPicker(null)}
+      />
       {getCount("pending") > 0 && (
         <div style={{ ...styles.alert, marginBottom: 20 }}>
           <Icon name="alert" size={16} />
@@ -1039,7 +1100,7 @@ export default function Loans({ setModal, showToast }) {
         </div>
         <div style={{ display: "flex", gap: 10 }}>
           <button style={styles.btnSecondary} onClick={handleExport}>
-            ⬇ Export Excel
+            <Icon name="download" size={14} /> Export Excel
           </button>
           <button style={styles.btnPrimary} onClick={() => setShowNewLoan(true)}>
             <Icon name="plus" size={16} /> New Loan
@@ -1187,12 +1248,14 @@ export default function Loans({ setModal, showToast }) {
                       </button>
                     </>
                   )}
-                  <button
-                    style={{ ...styles.btnSm, background: "#fef9c3", color: "#854d0e", flex: 1, justifyContent: "center" }}
-                    onClick={() => handlePrintForm(l)}
-                  >
-                    🖨 Form
-                  </button>
+                  <div style={{ flex: 1, display: "flex", minWidth: 0 }}>
+                    <button
+                      className="btn-export"
+                      onClick={() => setPrintPicker({ title: "Print loan documents", items: loanPrintMenu(l) })}
+                    >
+                      <Icon name="printer" size={15} /> Print
+                    </button>
+                  </div>
                   <button
                     style={{ ...styles.btnSm, flex: 1, justifyContent: "center" }}
                     onClick={() => setDetailModalLoan(l)}
@@ -1269,11 +1332,10 @@ export default function Loans({ setModal, showToast }) {
                           </>
                         )}
                         <button
-                          title="Print Loan Application Form"
-                          style={{ ...styles.btnSm, background: "#fef9c3", color: "#854d0e" }}
-                          onClick={() => handlePrintForm(l)}
+                          className="btn-export"
+                          onClick={() => setPrintPicker({ title: "Print loan documents", items: loanPrintMenu(l) })}
                         >
-                          🖨 Form
+                          <Icon name="printer" size={15} /> Print
                         </button>
                         <button style={styles.btnSm} onClick={() => setDetailModalLoan(l)}>
                           ▼ Details
@@ -1306,9 +1368,26 @@ export default function Loans({ setModal, showToast }) {
               <Icon name="x" size={18} />
             </button>
 
-            <h2 style={{ ...styles.modalTitle, marginBottom: 20 }}>
-              Loan Details — {detailLoan.loanId}
-            </h2>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 12,
+                marginBottom: 20,
+                paddingRight: isMobile ? 44 : 40,
+              }}
+            >
+              <h2 style={{ ...styles.modalTitle, marginBottom: 0 }}>
+                Loan Details — {detailLoan.loanId}
+              </h2>
+              <button
+                className="btn-export"
+                onClick={() => setPrintPicker({ title: "Print loan documents", items: loanPrintMenu(detailLoan) })}
+              >
+                <Icon name="printer" size={15} /> Print
+              </button>
+            </div>
 
             <div
               style={{
@@ -1372,19 +1451,14 @@ export default function Loans({ setModal, showToast }) {
                     }}
                   />
                 </div>
-                <button
-                  style={{
-                    ...styles.btnSm,
-                    background: "#fef9c3",
-                    color: "#854d0e",
-                    marginTop: 14,
-                    width: "100%",
-                    justifyContent: "center",
-                  }}
-                  onClick={() => handlePrintForm(detailLoan)}
-                >
-                  🖨 Print Loan Application Form
-                </button>
+                <div style={{ marginTop: 14, display: "flex", justifyContent: "center" }}>
+                  <button
+                    className="btn-export"
+                    onClick={() => setPrintPicker({ title: "Print loan documents", items: loanPrintMenu(detailLoan) })}
+                  >
+                    <Icon name="printer" size={15} /> Print documents
+                  </button>
+                </div>
               </div>
 
               {/* Guarantors */}
@@ -1513,7 +1587,9 @@ export default function Loans({ setModal, showToast }) {
                 },
                 {
                   label: `Interest Rate (${
-                    (loanForm.rateBasis || "whole_term") === "per_month"
+                    (loanForm.rateBasis || "whole_term") === "per_week"
+                      ? "% per week"
+                      : (loanForm.rateBasis || "whole_term") === "per_month"
                       ? "% per month"
                       : (loanForm.rateBasis || "whole_term") === "per_year"
                       ? "% per year"

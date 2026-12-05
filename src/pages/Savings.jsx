@@ -1164,7 +1164,8 @@ import { useApp } from "../contexts/AppContext.jsx";
 import Icon from "../components/common/Icon.jsx";
 import { fmtCur, fmtDate, formatTxDateLabel } from "../utils/formatters";
 import { LoadingSpinner } from "../App";
-import { exportExcel, printSavingsReceipt } from "../utils/exportExcel"; // Added printSavingsReceipt
+import { exportExcel, printSavingsReceipt, printSavingsLedger, printSavingsReport, printMemberSavingsStatement } from "../utils/exportExcel";
+import PrintPicker from "../components/common/PrintPicker.jsx";
 import { can } from "../utils/permissions";
 import './savingsStyle.css'
 import { getPhotoUrl } from "../components/common/PhotoUpload.jsx";
@@ -1180,6 +1181,34 @@ const dstr = (d) => {
 };
 
 const initials = (name) => (name || "?").trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
+
+// ── Period presets for the company transaction ledger ──────────────────────
+const PERIOD_OPTIONS = [
+  { value: "all", label: "All time" },
+  { value: "this_week", label: "This week" },
+  { value: "last_week", label: "Last week" },
+  { value: "this_month", label: "This month" },
+  { value: "last_month", label: "Last month" },
+  { value: "this_year", label: "This year" },
+  { value: "last_year", label: "Last year" },
+];
+
+function periodRange(p) {
+  const now = new Date();
+  const y = now.getFullYear(), m = now.getMonth(), d = now.getDate();
+  const dow = (now.getDay() + 6) % 7; // Monday = 0
+  switch (p) {
+    case "this_week":  return { from: dstr(new Date(y, m, d - dow)), to: dstr(now) };
+    case "last_week":  return { from: dstr(new Date(y, m, d - dow - 7)), to: dstr(new Date(y, m, d - dow - 1)) };
+    case "this_month": return { from: dstr(new Date(y, m, 1)), to: dstr(now) };
+    case "last_month": return { from: dstr(new Date(y, m - 1, 1)), to: dstr(new Date(y, m, 0)) };
+    case "this_year":  return { from: `${y}-01-01`, to: dstr(now) };
+    case "last_year":  return { from: `${y - 1}-01-01`, to: `${y - 1}-12-31` };
+    default:           return { from: "", to: "" };
+  }
+}
+
+const periodLabelFor = (p) => (PERIOD_OPTIONS.find((o) => o.value === p) || PERIOD_OPTIONS[0]).label;
 
 function getCycles(customerTx) {
   const allTx = [...customerTx].sort((a, b) =>
@@ -1235,6 +1264,11 @@ export default function Savings({ showToast }) {
 
   const [search, setSearch] = useState("");
   const [txSearch, setTxSearch] = useState("");
+  const [txPeriod, setTxPeriod] = useState("all");
+  const [stmtMonth, setStmtMonth] = useState("");
+  const [stmtYear, setStmtYear] = useState("");
+  const [printPicker, setPrintPicker] = useState(null);
+  const [memberTab, setMemberTab] = useState("grid");
   const [tab, setTab] = useState("accounts");
   const [activeModal, setActiveModal] = useState(null);
   const [submitting, setSubmitting] = useState(false);
@@ -1258,6 +1292,10 @@ export default function Savings({ showToast }) {
     window.addEventListener("resize", handler);
     return () => window.removeEventListener("resize", handler);
   }, []);
+
+  useEffect(() => {
+    setMemberTab("grid");
+  }, [viewCustomer?.id]);
 
   if (loading) return <LoadingSpinner />;
 
@@ -1322,11 +1360,30 @@ export default function Savings({ showToast }) {
   });
   globalTxs.sort((a, b) => new Date(b.created) - new Date(a.created));
 
-  const filteredGlobalTx = globalTxs.filter((t) => 
-    (t.customerName || '').toLowerCase().includes(txSearch.toLowerCase()) || 
-    (t.memberId || '').toLowerCase().includes(txSearch.toLowerCase()) ||
-    (t.description || '').toLowerCase().includes(txSearch.toLowerCase())
-  );
+  const txPeriodRange = periodRange(txPeriod);
+  const filteredGlobalTx = globalTxs.filter((t) => {
+    const d = t.date || "";
+    if (txPeriodRange.from && d < txPeriodRange.from) return false;
+    if (txPeriodRange.to && d > txPeriodRange.to) return false;
+    return (
+      (t.customerName || "").toLowerCase().includes(txSearch.toLowerCase()) ||
+      (t.memberId || "").toLowerCase().includes(txSearch.toLowerCase()) ||
+      (t.description || "").toLowerCase().includes(txSearch.toLowerCase())
+    );
+  });
+  const txPeriodLabel = periodLabelFor(txPeriod);
+  const companySavingsMenu = [
+    {
+      label: "Transaction history (period)",
+      icon: "book",
+      onClick: () => printSavingsLedger({ transactions: filteredGlobalTx, periodLabel: txPeriodLabel, settings: settings || {} }),
+    },
+    {
+      label: "Savings report (company)",
+      icon: "chart",
+      onClick: () => printSavingsReport({ customers: allCust, transactions: filteredGlobalTx, periodLabel: txPeriodLabel, settings: settings || {} }),
+    },
+  ];
 
   const uniqueTxDates = Array.from(new Set(filteredGlobalTx.map((tx) => tx.date))).sort((a, b) => b.localeCompare(a));
   const currentTxDate = activeTxDate || (uniqueTxDates.includes(todayStr) ? todayStr : uniqueTxDates[0]);
@@ -1463,6 +1520,39 @@ export default function Savings({ showToast }) {
   // prev/next buttons can never index past the ends (was crashing on
   // "Cycle N of N" when clicking next on the active cycle).
   const ledgerCycles = viewCustomer ? getCycles(getCustTx(viewCustomer.id)) : [];
+
+  // ── Member statement (filter by month/year, printable) ──────────────────
+  const memberTxAll = viewCustomer ? getCustTx(viewCustomer.id) : [];
+  const stmtTx = memberTxAll.filter(
+    (t) =>
+      (!stmtMonth || String(t.date || "").slice(5, 7) === stmtMonth) &&
+      (!stmtYear || String(t.date || "").slice(0, 4) === stmtYear)
+  );
+  const stmtYears = [...new Set(memberTxAll.map((t) => String(t.date || "").slice(0, 4)).filter(Boolean))]
+    .sort()
+    .reverse();
+  const stmtDep = stmtTx.reduce((s, t) => s + (t.type === "deposit" ? Number(t.amount) || 0 : 0), 0);
+  const stmtWdr = stmtTx.reduce((s, t) => s + (t.type !== "deposit" ? Number(t.amount) || 0 : 0), 0);
+  const stmtPeriodLabel =
+    (stmtMonth ? ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(stmtMonth) - 1] + " " : "") +
+      (stmtYear || "") || "All time";
+  const memberStmtMenu = [
+    {
+      label: "Savings statement",
+      icon: "file-text",
+      onClick: () =>
+        printMemberSavingsStatement({
+          customer: viewCustomer || {},
+          transactions: stmtTx,
+          periodLabel: stmtPeriodLabel,
+          settings: {
+            institutionName: settings?.savingsPrintName || settings?.institutionName,
+            institutionAddress: settings?.address,
+            institutionPhone: settings?.phone,
+          },
+        }),
+    },
+  ];
   const ledgerIdx = ledgerCycles.length
     ? Math.min(
         Math.max(activeCycleIdx ?? ledgerCycles.length - 1, 0),
@@ -1556,7 +1646,7 @@ export default function Savings({ showToast }) {
             <button className={`tab-btn ${tab === 'accounts' ? 'active' : ''}`} onClick={() => setTab('accounts')}>Accounts</button>
             <button className={`tab-btn ${tab === 'transactions' ? 'active' : ''}`} onClick={() => setTab('transactions')}>Transactions</button>
           </div>
-          <button className="btn-export" onClick={handleExportAll}>⬇ Export Excel</button>
+          <button className="btn-export" onClick={handleExportAll}><Icon name="download" size={15} /> Export Excel</button>
         </div>
       )}
 
@@ -1710,6 +1800,25 @@ export default function Savings({ showToast }) {
               />
             </div>
 
+            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+              <select
+                className="period-select"
+                value={txPeriod}
+                onChange={(e) => { setTxPeriod(e.target.value); setActiveTxDate(null); }}
+                aria-label="Filter by period"
+              >
+                {PERIOD_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
+              </select>
+              <button
+                className="btn-export"
+                onClick={() => setPrintPicker({ title: "Print savings documents", items: companySavingsMenu })}
+              >
+                <Icon name="printer" size={15} /> Print
+              </button>
+            </div>
+
             {uniqueTxDates.length > 0 && (
               <div className="month-nav">
                 <button 
@@ -1828,6 +1937,12 @@ export default function Savings({ showToast }) {
             </div>
           </div>
 
+          <div className="tabs-container" style={{ margin: "14px 0 4px" }}>
+            <button className={`tab-btn ${memberTab === "grid" ? "active" : ""}`} onClick={() => setMemberTab("grid")}>Savings</button>
+            <button className={`tab-btn ${memberTab === "transactions" ? "active" : ""}`} onClick={() => setMemberTab("transactions")}>Transactions</button>
+          </div>
+
+          {memberTab === "grid" && (
           <div className="ledger-card">
             <div className="ledger-card-head">
               <div>
@@ -1901,15 +2016,110 @@ export default function Savings({ showToast }) {
               </table>
             </div>
           </div>
+          )}
+
+          {/* ── Transaction history (month/year filter + print) ── */}
+          {memberTab === "transactions" && (
+          <div className="ledger-card" style={{ marginTop: 16 }}>
+            <div className="stmt-head">
+              <h4>Transaction History</h4>
+              <div className="stmt-controls">
+                <select value={stmtMonth} onChange={(e) => setStmtMonth(e.target.value)} aria-label="Filter by month">
+                  <option value="">All months</option>
+                  {["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12"].map((m, i) => (
+                    <option key={m} value={m}>
+                      {["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][i]}
+                    </option>
+                  ))}
+                </select>
+                <select value={stmtYear} onChange={(e) => setStmtYear(e.target.value)} aria-label="Filter by year">
+                  <option value="">All years</option>
+                  {stmtYears.map((y) => (
+                    <option key={y} value={y}>{y}</option>
+                  ))}
+                </select>
+                <button
+                  className="btn-export"
+                  onClick={() => setPrintPicker({ title: "Print statement", items: memberStmtMenu })}
+                >
+                  <Icon name="printer" size={15} /> Print
+                </button>
+              </div>
+            </div>
+            <div className="stmt-totals">
+              <span style={{ color: "#059669" }}>Deposits: {fmtCur(stmtDep)}</span>
+              <span style={{ color: "#dc2626" }}>Withdrawals: {fmtCur(stmtWdr)}</span>
+              <span>Net: {fmtCur(stmtDep - stmtWdr)}</span>
+              <span style={{ color: "var(--text-subtle)", fontWeight: 600 }}>
+                {stmtTx.length} entr{stmtTx.length === 1 ? "y" : "ies"} · {stmtPeriodLabel}
+              </span>
+            </div>
+            <div className="table-scroll">
+              <table className="global-table">
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Type</th>
+                    <th style={{ textAlign: "right" }}>Amount</th>
+                    <th style={{ textAlign: "right" }}>Balance After</th>
+                    <th>Description</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {stmtTx.length === 0 ? (
+                    <tr>
+                      <td colSpan="5" style={{ textAlign: "center", padding: "28px", color: "var(--text-subtle)" }}>
+                        No transactions in this period.
+                      </td>
+                    </tr>
+                  ) : (
+                    [...stmtTx]
+                      .sort(
+                        (a, b) =>
+                          String(b.date || "").localeCompare(String(a.date || "")) ||
+                          String(b.created || "").localeCompare(String(a.created || ""))
+                      )
+                      .map((t) => {
+                        const isDep = t.type === "deposit";
+                        return (
+                          <tr key={t.id}>
+                            <td>{t.date}</td>
+                            <td>
+                              <span className={`badge-type ${isDep ? "badge-deposit" : "badge-withdrawal"}`}>{t.type}</span>
+                            </td>
+                            <td style={{ textAlign: "right", fontWeight: 700, color: isDep ? "#10b981" : "#ef4444" }}>
+                              {isDep ? "+" : "−"}{fmtCur(t.amount)}
+                            </td>
+                            <td style={{ textAlign: "right" }}>{t.balanceAfter != null ? fmtCur(t.balanceAfter) : "—"}</td>
+                            <td>{t.description || "—"}</td>
+                          </tr>
+                        );
+                      })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+          )}
         </div>
       )}
+
+      <PrintPicker
+        open={!!printPicker}
+        title={printPicker?.title || "Select document to print"}
+        items={printPicker?.items || []}
+        onClose={() => setPrintPicker(null)}
+      />
 
       {/* Deposit/Withdrawal Modal */}
       {activeModal && (
         <div className="overlay" onClick={() => setActiveModal(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
-              <h2>{activeModal.type === 'deposit' ? "💳 Record Deposit" : "💰 Record Withdrawal"}</h2>
+              <h2 style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <Icon name={activeModal.type === 'deposit' ? "plus" : "minus"} size={18} />
+                {activeModal.type === 'deposit' ? "Record Deposit" : "Record Withdrawal"}
+              </h2>
               <button className="modal-x" onClick={() => setActiveModal(null)}>✕</button>
             </div>
             
@@ -1928,7 +2138,7 @@ export default function Savings({ showToast }) {
               {form.amount && Number(form.amount) > 0 && activeModal.type === "deposit" && (
                 <div className="split-box">
                   {Number(form.amount) >= (activeModal.customer.customAmount || Number(form.amount)) ? (
-                    <><strong>✨ Auto-Split:</strong> Recorded as <strong>{Math.floor(Number(form.amount) / activeModal.customer.customAmount)} deposits</strong> of {fmtCur(activeModal.customer.customAmount)}.</>
+                    <><strong>Auto-Split:</strong> Recorded as <strong>{Math.floor(Number(form.amount) / activeModal.customer.customAmount)} deposits</strong> of {fmtCur(activeModal.customer.customAmount)}.</>
                   ) : (
                     <>Recording custom partial deposit of {fmtCur(Number(form.amount))}.</>
                   )}

@@ -13,8 +13,6 @@ const ACTION_META = {
   CUSTOMER_REACTIVATED:   { color: "#06b6d4", label: "Customer Reactivated"  },
   SAVINGS_DEPOSIT:        { color: "#10b981", label: "Savings Deposit"       },
   SAVINGS_WITHDRAWAL:     { color: "#ef4444", label: "Savings Withdrawal"    },
-  SHARES_BUY:             { color: "#8b5cf6", label: "Shares Bought"         },
-  SHARES_SELL:            { color: "#f59e0b", label: "Shares Sold"           },
   EMPLOYEE_ADDED:         { color: "#3b82f6", label: "Employee Added"        },
   EMPLOYEE_DISMISSED:     { color: "#ef4444", label: "Employee Dismissed"    },
   INCOME_ADDED:           { color: "#10b981", label: "Income Added"          },

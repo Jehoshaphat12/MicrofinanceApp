@@ -18,7 +18,6 @@ import Dashboard from "./pages/Dashboard.jsx";
 import Customers from "./pages/Customers.jsx";
 import Loans from "./pages/Loans.jsx";
 import Savings from "./pages/Savings.jsx";
-import Shares from "./pages/Shares.jsx";
 import Employees from "./pages/Employees.jsx";
 import Reports from "./pages/Reports.jsx";
 import Accounting from "./pages/Accounting.jsx";
@@ -145,7 +144,6 @@ function AppContent() {
           {page === "customers"  && <Customers  setModal={setModal} showToast={showToast} />}
           {page === "loans"      && <Loans      setModal={setModal} showToast={showToast} />}
           {page === "savings"    && <Savings    setModal={setModal} showToast={showToast} />}
-          {page === "shares"     && <Shares     setModal={setModal} showToast={showToast} />}
           {page === "employees"  && <Employees  showToast={showToast} setModal={setModal} />}
           {page === "reports"    && <Reports />}
           {page === "accounting" && <Accounting showToast={showToast} />}

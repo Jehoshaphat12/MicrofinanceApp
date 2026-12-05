@@ -166,7 +166,7 @@ export default function Customers({ setModal, showToast }) {
             <table style={{ ...styles.table, minWidth: "1100px" }}>
               <thead>
                 <tr>
-                  {["Photo", "ID", "Name", "Phone", "Joined", "Savings", "Shares", "Custom Amt", "Status", "Actions"].map(
+                  {["Photo", "ID", "Name", "Phone", "Joined", "Savings", "Custom Amt", "Status", "Actions"].map(
                     (h) => (
                       <th key={h} style={{ ...styles.th, whiteSpace: "nowrap" }}>
                         {h}
@@ -207,9 +207,6 @@ export default function Customers({ setModal, showToast }) {
                       <td style={{ ...styles.td, whiteSpace: "nowrap" }}>{fmtDate(c.joined)}</td>
                       <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
                         <span style={{ color: "#10b981", fontWeight: 600 }}>{fmtCur(c.savings || 0)}</span>
-                      </td>
-                      <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
-                        <span style={{ color: "#8b5cf6", fontWeight: 600 }}>{fmtCur(c.shares || 0)}</span>
                       </td>
                       <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
                         {c.customAmount ? (

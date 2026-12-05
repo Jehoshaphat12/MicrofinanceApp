@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useApp } from "../contexts/AppContext.jsx";
+import Icon from "../components/common/Icon.jsx";
 import ReportRow from "../components/common/ReportRow";
 import { styles } from "../utils/styles";
 import { fmtCur, fmt, fmtDate } from "../utils/formatters";
@@ -7,11 +8,14 @@ import { LoadingSpinner } from "../App";
 import { EmptyState, Avatar } from "../components/common/MobileUI.jsx";
 import { useIsMobile } from "../utils/mobile.js";
 import RevenueAnalytics from "../components/reports/RevenueAnalytics.jsx";
+import PrintPicker from "../components/common/PrintPicker.jsx";
+import { printLoansReport, printSavingsReport } from "../utils/exportExcel";
 
 export default function Reports() {
-  const { customers, loans, income, expenses, employees, settings, loading } = useApp();
+  const { customers, loans, income, expenses, employees, settings, savingsTransactions, loading } = useApp();
   const [tab, setTab] = useState("revenue");
   const [filterMonth, setFilterMonth] = useState("");
+  const [printPicker, setPrintPicker] = useState(null);
   const isMobile = useIsMobile();
 
   if (loading) return <LoadingSpinner />;
@@ -22,7 +26,6 @@ export default function Reports() {
   const expensesList = expenses || [];
 
   const totalSavings = customersList.reduce((s, c) => s + (c?.savings || 0), 0);
-  const totalShares = customersList.reduce((s, c) => s + (c?.shares || 0), 0);
   const activeLoans = loansList.filter(l => l?.status === "active");
   const totalLoanBook = activeLoans.reduce((s, l) => s + (l?.balance || 0), 0);
 
@@ -41,12 +44,45 @@ export default function Reports() {
   const incomeByCategory = groupBy(filteredIncome, "category");
   const expenseByCategory = groupBy(filteredExpenses, "category");
 
-  const handlePrint = () => window.print();
+  const reportPeriodLabel = filterMonth
+    ? new Date(filterMonth + "-01T00:00:00").toLocaleDateString("en-GB", { month: "long", year: "numeric" })
+    : "All time";
+  const reportPrintMenu = [
+    {
+      label: "Loans report (company)",
+      icon: "loans",
+      onClick: () =>
+        printLoansReport({
+          loans: loansList,
+          customers: customersList,
+          periodLabel: reportPeriodLabel,
+          periodMonth: filterMonth || "",
+          settings: settings || {},
+        }),
+    },
+    {
+      label: "Savings report (company)",
+      icon: "savings",
+      onClick: () =>
+        printSavingsReport({
+          customers: customersList,
+          transactions: savingsTransactions || [],
+          periodLabel: reportPeriodLabel,
+          settings: settings || {},
+        }),
+    },
+  ];
 
   const tabs = ["revenue", "balance", "income", "loans", "members", "employees"];
 
   return (
     <div>
+      <PrintPicker
+        open={!!printPicker}
+        title={printPicker?.title || "Select document to print"}
+        items={printPicker?.items || []}
+        onClose={() => setPrintPicker(null)}
+      />
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 20 }}>
         <div style={styles.tabs}>
           {tabs.map(t => (
@@ -60,7 +96,12 @@ export default function Reports() {
             <input type="month" style={{ ...styles.input, width: "auto", marginBottom: 0, padding: "8px 12px" }}
               value={filterMonth} onChange={e => setFilterMonth(e.target.value)} title="Filter by month" />
           )}
-          <button style={styles.btnSecondary} onClick={handlePrint}>🖨 Print</button>
+          <button
+            className="btn-export"
+            onClick={() => setPrintPicker({ title: "Print reports", items: reportPrintMenu })}
+          >
+            <Icon name="printer" size={15} /> Print reports
+          </button>
         </div>
       </div>
 
@@ -82,11 +123,10 @@ export default function Reports() {
             </div>
             <p style={{ fontWeight: 700, color: "var(--text-secondary)", margin: "20px 0 8px" }}>LIABILITIES & EQUITY</p>
             <ReportRow label="Members' Savings Deposits" value={totalSavings} />
-            <ReportRow label="Share Capital" value={totalShares} />
             <ReportRow label="Retained Earnings" value={Math.max(0, totalIncome - totalExpenses)} />
             <div style={{ borderTop: "2px solid var(--border)", marginTop: 8, paddingTop: 8, display: "flex", justifyContent: "space-between" }}>
               <span style={{ fontWeight: 700 }}>Total Liabilities & Equity</span>
-              <span style={{ fontWeight: 700, color: "var(--text-secondary)" }}>{fmtCur(totalSavings + totalShares + Math.max(0, totalIncome - totalExpenses))}</span>
+              <span style={{ fontWeight: 700, color: "var(--text-secondary)" }}>{fmtCur(totalSavings + Math.max(0, totalIncome - totalExpenses))}</span>
             </div>
           </div>
 
@@ -98,7 +138,6 @@ export default function Reports() {
               { label: "Pending Loans", value: fmt(loansList.filter(l => l?.status === "pending").length) },
               { label: "Closed Loans", value: fmt(loansList.filter(l => l?.status === "closed").length) },
               { label: "Avg Loan Size", value: activeLoans.length ? fmtCur(totalLoanBook / activeLoans.length) : "—" },
-              { label: "Share Price", value: fmtCur(settings?.sharePrice || 0) },
               { label: "Current Staff", value: fmt((employees || []).filter(e => e?.status === "current").length) },
             ].map((r, i) => (
               <div key={i} style={{ display: "flex", justifyContent: "space-between", padding: "10px 0", borderBottom: i < 6 ? "1px solid var(--border)" : "none" }}>
@@ -256,7 +295,7 @@ export default function Reports() {
       {tab === "members" && (
         <div className="two-col-grid" style={{ marginTop:0 }}>
           <div style={styles.card}>
-            <h3 style={styles.cardTitle}>Member Savings & Shares</h3>
+            <h3 style={styles.cardTitle}>Member Savings</h3>
             {isMobile ? (
               <div className="m-list">
                 {customersList.filter(c => c?.status === "active").map(c => (
@@ -268,7 +307,6 @@ export default function Reports() {
                     </div>
                     <div style={{ textAlign: "right", flex: "none" }}>
                       <div style={{ fontWeight: 800, color: "#10b981", fontVariantNumeric: "tabular-nums" }}>{fmtCur(c.savings || 0)}</div>
-                      <div style={{ fontWeight: 700, color: "#8b5cf6", fontSize: 12, fontVariantNumeric: "tabular-nums" }}>{fmtCur(c.shares || 0)} shares</div>
                     </div>
                   </div>
                 ))}
@@ -276,25 +314,22 @@ export default function Reports() {
                   <div className="m-item-main"><div className="m-item-name">Totals</div></div>
                   <div style={{ textAlign: "right", flex: "none" }}>
                     <div style={{ fontWeight: 800, color: "#10b981", fontVariantNumeric: "tabular-nums" }}>{fmtCur(totalSavings)}</div>
-                    <div style={{ fontWeight: 700, color: "#8b5cf6", fontSize: 12, fontVariantNumeric: "tabular-nums" }}>{fmtCur(totalShares)} shares</div>
                   </div>
                 </div>
               </div>
             ) : (
             <div className="table-wrap"><table style={styles.table}>
-              <thead><tr>{["Member", "Savings", "Shares"].map(h => <th key={h} style={styles.th}>{h}</th>)}</tr></thead>
+              <thead><tr>{["Member", "Savings"].map(h => <th key={h} style={styles.th}>{h}</th>)}</tr></thead>
               <tbody>
                 {customersList.filter(c => c?.status === "active").map(c => (
                   <tr key={c.id} style={styles.tr}>
                     <td style={styles.td}><span style={{ fontWeight: 600 }}>{c.name}</span></td>
                     <td style={styles.td}><span style={{ color: "#10b981", fontWeight: 600 }}>{fmtCur(c.savings || 0)}</span></td>
-                    <td style={styles.td}><span style={{ color: "#8b5cf6", fontWeight: 600 }}>{fmtCur(c.shares || 0)}</span></td>
                   </tr>
                 ))}
                 <tr>
                   <td style={{ ...styles.td, fontWeight: 700 }}>Totals</td>
                   <td style={{ ...styles.td, color: "#10b981", fontWeight: 800 }}>{fmtCur(totalSavings)}</td>
-                  <td style={{ ...styles.td, color: "#8b5cf6", fontWeight: 800 }}>{fmtCur(totalShares)}</td>
                 </tr>
               </tbody>
             </table></div>
@@ -307,9 +342,8 @@ export default function Reports() {
               { label: "Inactive Members", value: fmt(customersList.filter(c => c?.status === "inactive").length), color: "var(--text-muted)" },
               { label: "Total Registered", value: fmt(customersList.length), color: "var(--text-secondary)" },
               { label: "Total Savings Pool", value: fmtCur(totalSavings), color: "#10b981" },
-              { label: "Total Share Capital", value: fmtCur(totalShares), color: "#8b5cf6" },
             ].map((r, i) => (
-              <div key={i} style={{ display: "flex", justifyContent: "space-between", padding: "12px 0", borderBottom: i < 4 ? "1px solid var(--border)" : "none" }}>
+              <div key={i} style={{ display: "flex", justifyContent: "space-between", padding: "12px 0", borderBottom: i < 3 ? "1px solid var(--border)" : "none" }}>
                 <span style={{ fontSize: 14, color: "var(--text-muted)" }}>{r.label}</span>
                 <span style={{ fontSize: 14, fontWeight: 700, color: r.color }}>{r.value}</span>
               </div>

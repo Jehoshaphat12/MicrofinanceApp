@@ -89,7 +89,6 @@ export default function Settings({ showToast }) {
   const numFields = [
     { label: "Loan Interest Rate (% p.a.)",       key: "loanInterestRate"    },
     { label: "Savings Interest Rate (% p.a.)",    key: "savingsInterestRate" },
-    { label: "Share Price (GHS)",                 key: "sharePrice"          },
     { label: "Max Loan Multiplier (× savings)",   key: "maxLoanMultiplier"   },
   ];
 

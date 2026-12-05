@@ -248,12 +248,6 @@ if (!form.password || form.password.length < 8) {
                     {fmtCur(modal.data.savings || 0)}
                   </p>
                 </div>
-                <div>
-                  <label style={{ ...styles.label, fontSize: 12 }}>Current Shares</label>
-                  <p style={{ fontSize: 16, fontWeight: 700, color: "#8b5cf6", margin: 0 }}>
-                    {fmtCur(modal.data.shares || 0)}
-                  </p>
-                </div>
                 <div style={{ marginLeft: "auto" }}>
                   <label style={{ ...styles.label, fontSize: 12 }}>Joined Date</label>
                   <p style={{ fontSize: 14, fontWeight: 500, margin: 0 }}>

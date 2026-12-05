@@ -111,10 +111,6 @@ export default function CustomerDetail({ customer, onClose, onEdit, showToast })
           <span className="m-stat-label">Savings</span>
           <span className="m-stat-value green">{fmtCur(c.savings || 0)}</span>
         </div>
-        <div className="m-stat">
-          <span className="m-stat-label">Shares</span>
-          <span className="m-stat-value purple">{fmtCur(c.shares || 0)}</span>
-        </div>
       </div>
 
       {/* Details */}

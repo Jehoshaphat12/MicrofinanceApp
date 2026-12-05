@@ -7,8 +7,8 @@ import Icon from "../components/common/Icon.jsx";
 import { EmptyState } from "../components/common/MobileUI.jsx";
 import { useIsMobile } from "../utils/mobile.js";
 
-const INCOME_CATEGORIES = ["Loan Interest", "Loan Repayment", "Application Fees", "Membership Fees", "Savings Deposit", "Share Purchase", "Fines & Penalties", "Other Income"];
-const EXPENSE_CATEGORIES = ["Salaries", "Utilities", "Stationery", "Rent", "Maintenance", "Savings Withdrawal", "Share Sale", "Other Expenses"];
+const INCOME_CATEGORIES = ["Loan Interest", "Loan Repayment", "Application Fees", "Membership Fees", "Savings Deposit", "Fines & Penalties", "Other Income"];
+const EXPENSE_CATEGORIES = ["Salaries", "Utilities", "Stationery", "Rent", "Maintenance", "Savings Withdrawal", "Other Expenses"];
 
 export default function Accounting({ showToast }) {
   const { income, expenses, addIncome, addExpense, deleteIncome, deleteExpense, loading } = useApp();

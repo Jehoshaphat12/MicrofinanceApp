@@ -78,7 +78,6 @@ export default function Dashboard({ setPage }) {
   const savingsTxList = savingsTransactions || [];
 
   const totalSavings  = customersList.reduce((s, c) => s + (c.savings  || 0), 0);
-  const totalShares   = customersList.reduce((s, c) => s + (c.shares   || 0), 0);
   const activeLoans   = loansList.filter(l => l?.status === "active");
   const totalLoanBook = activeLoans.reduce((s, l) => s + (l?.balance   || 0), 0);
   const pendingLoans  = loansList.filter(l => l?.status === "pending").length;
@@ -100,6 +99,8 @@ export default function Dashboard({ setPage }) {
   
   const incomeThisMonth = sumWhere(incomeList, i => recDay(i).slice(0, 7) === thisMonth);
   const incomeLastMonth = sumWhere(incomeList, i => recDay(i).slice(0, 7) === lastMonth);
+  const expensesThisMonth = sumWhere(expensesList, e => recDay(e).slice(0, 7) === thisMonth);
+  const expensesLastMonth = sumWhere(expensesList, e => recDay(e).slice(0, 7) === lastMonth);
   const monthName = now.toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
 
   const stats = [
@@ -119,7 +120,12 @@ export default function Dashboard({ setPage }) {
       color: "#06b6d4", icon: "accounting",
       compare: <Compare label="Last month" cur={incomeThisMonth} prev={incomeLastMonth} />,
     },
-    { label: "Monthly Expenses", page: "reports", value: fmtCur(totalExpenses), sub: "This period", color: "#ef4444", icon: "accounting" },
+    {
+      label: "Monthly Expenses", page: "reports", value: fmtCur(expensesThisMonth),
+      sub: `${monthName} · month to date`,
+      color: "#ef4444", icon: "accounting",
+      compare: <Compare label="Last month" cur={expensesThisMonth} prev={expensesLastMonth} />,
+    },
   ];
 
   const statCardStyle  = { ...styles.statCard,  padding: isMobile ? 14 : 22, display: "flex", flexDirection: "column", justifyContent: "space-between" };

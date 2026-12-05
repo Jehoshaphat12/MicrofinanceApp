@@ -57,7 +57,12 @@ const FF = "'Segoe UI','DM Sans',Arial,sans-serif";
 
 function openPrint(html, w = 520, h = 800) {
   const win = window.open("", "_blank", `width=${w},height=${h}`);
-  if (win) { win.document.write(html); win.document.close(); }
+  if (win) {
+    win.document.write(html);
+    win.document.close();
+  } else {
+    window.alert("Pop-ups are blocked. Please allow pop-ups for this site, then try printing again.");
+  }
 }
 
 // Two-line signature block: line above, label + "Date: ___" below
@@ -493,4 +498,558 @@ export function printReceipt(receipt) {
   </body></html>`;
 
   openPrint(html, 480, 720);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// ─── PRINT-MENU DOCUMENTS (loans · savings · company report sheets) ────────
+// ═══════════════════════════════════════════════════════════════════════════
+
+// Built by concatenation so the literal "</script>" never appears in source.
+const CLOSE_SCRIPT = "</scr" + "ipt>";
+
+const pmMoney = (n) =>
+  "GHS " + (Number(n) || 0).toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+const pmEsc = (s) =>
+  String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+
+/** Shared A4 shell for all print-menu documents. */
+function docShell({ title, subtitle = "", institutionName, institutionAddress, institutionPhone, body, footerNote = "" }) {
+  const printed = new Date().toLocaleString();
+  const subLine = [institutionAddress, institutionPhone ? "Tel: " + institutionPhone : ""]
+    .filter(Boolean)
+    .map(pmEsc)
+    .join(" · ");
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${pmEsc(title)}</title>
+<style>
+  @page { size: A4; margin: 14mm; }
+  * { box-sizing: border-box; }
+  body { font-family: Arial, Helvetica, sans-serif; color: #111; margin: 0; padding: 26px; font-size: 12.5px; }
+  .hd { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2.5px solid #0f172a; padding-bottom: 10px; margin-bottom: 14px; }
+  .brand { display: flex; gap: 10px; align-items: center; }
+  .brand img { width: 46px; height: 46px; object-fit: contain; }
+  .bname { font-size: 17px; font-weight: 900; letter-spacing: -0.4px; }
+  .bsub { font-size: 10.5px; color: #6b7280; margin-top: 2px; }
+  .doc-t { text-align: right; }
+  .doc-t h1 { font-size: 15px; margin: 0 0 3px; text-transform: uppercase; letter-spacing: 1px; }
+  .doc-t .meta { font-size: 10.5px; color: #6b7280; }
+  table { width: 100%; border-collapse: collapse; margin: 10px 0 14px; }
+  th { background: #f1f5f9; font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; color: #475569; padding: 7px 8px; border: 1px solid #e2e8f0; text-align: left; }
+  td { padding: 6px 8px; border: 1px solid #e2e8f0; font-size: 12px; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.tot td { font-weight: 900; background: #f8fafc; }
+  .kpis { display: flex; gap: 10px; flex-wrap: wrap; margin: 12px 0; }
+  .kpi { flex: 1; min-width: 130px; border: 1px solid #e2e8f0; border-radius: 8px; padding: 9px 11px; }
+  .kpi .l { font-size: 9.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; color: #64748b; }
+  .kpi .v { font-size: 16px; font-weight: 900; margin-top: 3px; font-variant-numeric: tabular-nums; }
+  .kv { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; margin-bottom: 8px; }
+  .kv .row { display: flex; justify-content: space-between; gap: 10px; padding: 5px 2px; border-bottom: 1px solid #f1f5f9; font-size: 12px; }
+  .kv .row span { color: #6b7280; }
+  .kv .row b { font-weight: 700; text-align: right; }
+  .sec { background: #0f172a; color: #fff; padding: 6px 12px; border-radius: 6px; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px; margin: 18px 0 10px; }
+  .gsec { border: 1.5px solid #0f172a; border-radius: 8px; padding: 12px 14px; margin-bottom: 14px; page-break-inside: avoid; }
+  .ghead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .ghead .gt { font-size: 12px; font-weight: 900; text-transform: uppercase; letter-spacing: 1px; }
+  .ghead img { width: 58px; height: 58px; object-fit: cover; border-radius: 6px; border: 1px solid #e2e8f0; }
+  .decl { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 9px 11px; font-size: 11.5px; color: #334155; margin-top: 10px; line-height: 1.55; }
+  .sigs { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 26px; }
+  .sigs3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 22px; margin-top: 26px; }
+  .muted { color: #9ca3af; font-style: italic; }
+  .foot { margin-top: 20px; padding-top: 8px; border-top: 1px solid #cbd5e1; font-size: 10px; color: #94a3b8; display: flex; justify-content: space-between; gap: 12px; }
+  @media print { body { padding: 0; } }
+</style></head><body>
+<div class="hd">
+  <div class="brand">
+    <img src="/rant_logo_md.png" alt="" onerror="this.style.display='none'"/>
+    <div>
+      <div class="bname">${pmEsc(institutionName || "Microfinance")}</div>
+      <div class="bsub">${subLine}</div>
+    </div>
+  </div>
+  <div class="doc-t">
+    <h1>${pmEsc(title)}</h1>
+    ${subtitle ? `<div class="meta">${pmEsc(subtitle)}</div>` : ""}
+    <div class="meta">Printed: ${printed}</div>
+  </div>
+</div>
+${body}
+<div class="foot"><span>${pmEsc(footerNote)}</span><span>${pmEsc(title)} · ${pmEsc(institutionName || "")}</span></div>
+<script>window.onload=()=>{window.print();}${CLOSE_SCRIPT}
+</body></html>`;
+}
+
+const kvRow = (l, v) => `<div class="row"><span>${pmEsc(l)}</span><b>${v === "" || v == null ? "—" : pmEsc(v)}</b></div>`;
+
+const statusPill = (s) => String(s || "—").toUpperCase();
+
+// ─── 1. PAYMENT SCHEDULE ─────────────────────────────────────────────────────
+export function printLoanSchedule({ loan = {}, schedule = [], settings = {} }) {
+  const rows = [...(schedule || [])].sort((a, b) => Number(a.period) - Number(b.period));
+  let tP = 0, tI = 0, tA = 0;
+  const bodyRows = rows.map((r) => {
+    tP += Number(r.principal) || 0;
+    tI += Number(r.interest) || 0;
+    tA += Number(r.installment) || 0;
+    const due = r.dueDate ? String(r.dueDate).slice(0, 10) : "—";
+    const paid = r.status === "paid";
+    return `<tr>
+      <td class="num">${pmEsc(r.period)}</td>
+      <td>${pmEsc(due)}</td>
+      <td class="num">${pmMoney(r.principal)}</td>
+      <td class="num">${pmMoney(r.interest)}</td>
+      <td class="num"><b>${pmMoney(r.installment)}</b></td>
+      <td class="num">${pmMoney(r.balance)}</td>
+      <td>${paid ? "PAID" : "PENDING"}</td>
+    </tr>`;
+  }).join("");
+
+  const inst = rows.length && rows[0].installment ? pmMoney(rows[0].installment) : "—";
+  const body = `
+    <div class="kv">
+      ${kvRow("Member", loan.customer)}
+      ${kvRow("Loan ID", loan.loanId)}
+      ${kvRow("Loan type", loan.type)}
+      ${kvRow("Principal", pmMoney(loan.amount))}
+      ${kvRow("Interest rate", `${loan.rate || 0}%`)}
+      ${kvRow("Term", `${loan.term || rows.length} periods`)}
+      ${kvRow("Instalment (equal)", inst)}
+      ${kvRow("Disbursed", loan.disbursed ? String(loan.disbursed).slice(0, 10) : "Pending")}
+      ${kvRow("Total repayable", pmMoney((Number(loan.amount) || 0) + tI))}
+      ${kvRow("Balance owed", pmMoney(loan.balance))}
+    </div>
+    <div class="sec">Repayment schedule · ${rows.length} period${rows.length === 1 ? "" : "s"}</div>
+    ${rows.length === 0 ? `<p class="muted">No schedule rows found for this loan.</p>` : `
+    <table>
+      <thead><tr>
+        <th class="num">#</th><th>Due date</th><th class="num">Principal</th>
+        <th class="num">Interest</th><th class="num">Instalment</th><th class="num">Balance</th><th>Status</th>
+      </tr></thead>
+      <tbody>
+        ${bodyRows}
+        <tr class="tot">
+          <td colspan="2">TOTAL</td>
+          <td class="num">${pmMoney(tP)}</td>
+          <td class="num">${pmMoney(tI)}</td>
+          <td class="num">${pmMoney(tA)}</td>
+          <td class="num">—</td>
+          <td></td>
+        </tr>
+      </tbody>
+    </table>`}
+    <div class="sigs3">
+      ${sigBlock("Prepared by", "Officer")}
+      ${sigBlock("Checked by", "Officer")}
+      ${sigBlock("Member signature", loan.customer || "")}
+    </div>`;
+
+  openPrint(docShell({
+    title: "Payment Schedule",
+    subtitle: `${loan.loanId || ""} · ${loan.customer || ""}`,
+    institutionName: settings.institutionName,
+    institutionAddress: settings.address,
+    institutionPhone: settings.phone,
+    body,
+    footerNote: "System-generated schedule — valid without signature where marked.",
+  }), 560, 800);
+}
+
+// ─── 2. PAYMENT HISTORY ──────────────────────────────────────────────────────
+export function printLoanPaymentHistory({ loan = {}, payments = [], settings = {} }) {
+  const rows = [...(payments || [])].sort(
+    (a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(b.receiptNo || "").localeCompare(String(a.receiptNo || ""))
+  );
+  let tA = 0, tP = 0, tI = 0;
+  const bodyRows = rows.map((p) => {
+    tA += Number(p.amount) || 0;
+    tP += Number(p.principalPart) || 0;
+    tI += Number(p.interestPart) || 0;
+    return `<tr>
+      <td>${pmEsc(p.date || "—")}</td>
+      <td>${pmEsc(p.receiptNo || "—")}</td>
+      <td class="num">${pmEsc(p.period ?? "—")}</td>
+      <td class="num"><b>${pmMoney(p.amount)}</b></td>
+      <td class="num">${pmMoney(p.principalPart)}</td>
+      <td class="num">${pmMoney(p.interestPart)}</td>
+      <td class="num">${pmMoney(p.balanceAfter)}</td>
+      <td>${pmEsc(p.tellerName || "—")}</td>
+    </tr>`;
+  }).join("");
+
+  const body = `
+    <div class="kv">
+      ${kvRow("Member", loan.customer)}
+      ${kvRow("Loan ID", loan.loanId)}
+      ${kvRow("Principal", pmMoney(loan.amount))}
+      ${kvRow("Balance owed", pmMoney(loan.balance))}
+      ${kvRow("Payments received", String(rows.length))}
+      ${kvRow("Total paid", pmMoney(tA))}
+    </div>
+    <div class="sec">Payments ledger</div>
+    ${rows.length === 0 ? `<p class="muted">No payments recorded for this loan yet.</p>` : `
+    <table>
+      <thead><tr>
+        <th>Date</th><th>Receipt</th><th class="num">Period</th><th class="num">Amount</th>
+        <th class="num">Principal</th><th class="num">Interest</th><th class="num">Balance after</th><th>Teller</th>
+      </tr></thead>
+      <tbody>
+        ${bodyRows}
+        <tr class="tot">
+          <td colspan="3">TOTAL · ${rows.length} payment${rows.length === 1 ? "" : "s"}</td>
+          <td class="num">${pmMoney(tA)}</td>
+          <td class="num">${pmMoney(tP)}</td>
+          <td class="num">${pmMoney(tI)}</td>
+          <td colspan="2"></td>
+        </tr>
+      </tbody>
+    </table>`}
+    <div class="sigs3">
+      ${sigBlock("Prepared by", "Officer")}
+      ${sigBlock("Certified by", "Branch manager")}
+      ${sigBlock("Member signature", loan.customer || "")}
+    </div>`;
+
+  openPrint(docShell({
+    title: "Payment History",
+    subtitle: `${loan.loanId || ""} · ${loan.customer || ""}`,
+    institutionName: settings.institutionName,
+    institutionAddress: settings.address,
+    institutionPhone: settings.phone,
+    body,
+    footerNote: "Official payments ledger — figures in GHS.",
+  }), 560, 800);
+}
+
+// ─── 3. GUARANTOR FORM ───────────────────────────────────────────────────────
+export function printGuarantorForm({ loan = {}, customer = {}, guarantors = [], settings = {} }) {
+  const gSections = guarantors.length === 0
+    ? `<p class="muted">No guarantors recorded for this loan. Complete the sections below by hand.</p>` +
+      [1, 2].map((n) => `
+      <div class="gsec">
+        <div class="ghead"><div class="gt">Guarantor ${n}</div></div>
+        <div class="kv">
+          ${kvRow("Full name", "")}
+          ${kvRow("National ID / Ghana Card", "")}
+          ${kvRow("Phone", "")}
+          ${kvRow("Occupation", "")}
+          ${kvRow("Address", "")}
+          ${kvRow("Relationship to member", "")}
+        </div>
+        <div class="decl">I agree to act as a guarantor for the borrower named above in respect of the loan described herein, and I accept joint responsibility for repayment should the borrower default.</div>
+        <div class="sigs">${sigBlock("Guarantor signature", "")}${sigBlock("Officer witness", "")}</div>
+      </div>`).join("")
+    : guarantors.map((g, i) => {
+        let photo = "";
+        try { photo = getPhotoUrl({ ...g, collectionId: "guarantors" }) || ""; } catch { photo = ""; }
+        return `
+      <div class="gsec">
+        <div class="ghead">
+          <div class="gt">Guarantor ${i + 1}${guarantors.length > 1 ? ` of ${guarantors.length}` : ""}</div>
+          ${photo ? `<img src="${photo}" alt="" onerror="this.style.display='none'"/>` : ""}
+        </div>
+        <div class="kv">
+          ${kvRow("Full name", g.name)}
+          ${kvRow("National ID / Ghana Card", g.nationalId || g.nationalID || g.idNumber)}
+          ${kvRow("Phone", g.phone)}
+          ${kvRow("Occupation", g.occupation)}
+          ${kvRow("Address", g.address)}
+          ${kvRow("Email", g.email)}
+          ${kvRow("Relationship to member", g.relationship)}
+        </div>
+        <div class="decl">I, the undersigned, agree to act as guarantor for ${loan.customer || "the borrower"} (Loan ${loan.loanId || "—"}) in respect of the loan described in the application, and I accept joint responsibility for repayment should the borrower default.</div>
+        <div class="sigs">${sigBlock(`${g.name || "Guarantor"} — signature`, "Guarantor")}${sigBlock("Officer witness", "Officer")}</div>
+      </div>`;
+      }).join("");
+
+  const body = `
+    <div class="sec">1. Borrower</div>
+    <div class="kv">
+      ${kvRow("Full name", customer.name || loan.customer)}
+      ${kvRow("Member ID", customer.memberId)}
+      ${kvRow("Phone", customer.phone)}
+      ${kvRow("Address", customer.address)}
+      ${kvRow("ID / Ghana Card", customer.idNumber || customer.nationalId)}
+      ${kvRow("Occupation / Business", customer.occupation || customer.business || customer.employment)}
+    </div>
+    <div class="sec">2. Loan under guarantee</div>
+    <div class="kv">
+      ${kvRow("Loan ID", loan.loanId)}
+      ${kvRow("Principal", pmMoney(loan.amount))}
+      ${kvRow("Total repayable", pmMoney((Number(loan.amount) || 0) + (Number(loan.totalRepayable) > Number(loan.amount) ? Number(loan.totalRepayable) - Number(loan.amount) : 0)))}
+      ${kvRow("Balance owed", pmMoney(loan.balance))}
+      ${kvRow("Interest rate", `${loan.rate || 0}%`)}
+      ${kvRow("Term", `${loan.term || "—"} periods`)}
+      ${kvRow("Purpose", loan.purpose)}
+      ${kvRow("Disbursed", loan.disbursed ? String(loan.disbursed).slice(0, 10) : "Pending")}
+    </div>
+    <div class="sec">3. Guarantor(s)</div>
+    ${gSections}
+    <div class="sigs3">
+      ${sigBlock("Member signature", loan.customer || "")}
+      ${sigBlock("Officer signature", "Officer")}
+      ${sigBlock("Authorised signatory", "Company")}
+    </div>`;
+
+  openPrint(docShell({
+    title: "Guarantor Form",
+    subtitle: `${loan.loanId || ""} · ${loan.customer || ""}`,
+    institutionName: settings.institutionName,
+    institutionAddress: settings.address,
+    institutionPhone: settings.phone,
+    body,
+    footerNote: "Guarantor declarations form part of the loan application records.",
+  }), 560, 820);
+}
+
+// ─── 4. MEMBER SAVINGS STATEMENT ─────────────────────────────────────────────
+export function printMemberSavingsStatement({ customer = {}, transactions = [], periodLabel = "All time", settings = {} }) {
+  const rows = [...(transactions || [])].sort(
+    (a, b) => String(b.date || "").localeCompare(String(a.date || ""))
+  );
+  let dep = 0, wdr = 0;
+  const bodyRows = rows.map((t) => {
+    const isDep = t.type === "deposit";
+    if (isDep) dep += Number(t.amount) || 0; else wdr += Number(t.amount) || 0;
+    return `<tr>
+      <td>${pmEsc(t.date || "—")}</td>
+      <td>${isDep ? "Deposit" : "Withdrawal"}${t.isAdminCut || String(t.description || "").includes("[ADMIN CUT]") ? " (admin)" : ""}</td>
+      <td class="num" style="color:${isDep ? "#059669" : "#dc2626"};font-weight:700;">${isDep ? "+" : "−"} ${pmMoney(t.amount)}</td>
+      <td class="num">${pmMoney(t.balanceAfter)}</td>
+      <td>${pmEsc(t.description || "—")}</td>
+    </tr>`;
+  }).join("");
+
+  const body = `
+    <div class="kv">
+      ${kvRow("Member", customer.name)}
+      ${kvRow("Member ID", customer.memberId)}
+      ${kvRow("Phone", customer.phone)}
+      ${kvRow("Current savings balance", pmMoney(customer.savings))}
+      ${kvRow("Statement period", periodLabel)}
+      ${kvRow("Entries", String(rows.length))}
+    </div>
+    <div class="kpis">
+      <div class="kpi"><div class="l">Deposits</div><div class="v" style="color:#059669;">${pmMoney(dep)}</div></div>
+      <div class="kpi"><div class="l">Withdrawals</div><div class="v" style="color:#dc2626;">${pmMoney(wdr)}</div></div>
+      <div class="kpi"><div class="l">Net change</div><div class="v">${pmMoney(dep - wdr)}</div></div>
+      <div class="kpi"><div class="l">Transactions</div><div class="v">${rows.length}</div></div>
+    </div>
+    <div class="sec">Transaction history · ${periodLabel}</div>
+    ${rows.length === 0 ? `<p class="muted">No transactions in this period.</p>` : `
+    <table>
+      <thead><tr><th>Date</th><th>Type</th><th class="num">Amount</th><th class="num">Balance after</th><th>Description</th></tr></thead>
+      <tbody>${bodyRows}</tbody>
+    </table>`}
+    <div class="sigs3">
+      ${sigBlock("Prepared by", "Officer")}
+      ${sigBlock("Certified by", "Branch manager")}
+      ${sigBlock("Member signature", customer.name || "")}
+    </div>`;
+
+  openPrint(docShell({
+    title: "Savings Statement",
+    subtitle: `${customer.memberId || ""} · ${periodLabel}`,
+    institutionName: settings.institutionName,
+    institutionAddress: settings.address,
+    institutionPhone: settings.phone,
+    body,
+    footerNote: "Statement of savings transactions — figures in GHS.",
+  }), 560, 800);
+}
+
+// ─── 5. COMPANY SAVINGS LEDGER ───────────────────────────────────────────────
+export function printSavingsLedger({ transactions = [], periodLabel = "All time", settings = {} }) {
+  const rows = [...(transactions || [])].sort(
+    (a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(b.id || "").localeCompare(String(a.id || ""))
+  );
+  let dep = 0, wdr = 0;
+  const bodyRows = rows.map((t) => {
+    const isDep = t.type === "deposit";
+    if (isDep) dep += Number(t.amount) || 0; else wdr += Number(t.amount) || 0;
+    return `<tr>
+      <td>${pmEsc(t.date || "—")}</td>
+      <td>${pmEsc(t.memberId || "—")}</td>
+      <td>${pmEsc(t.customerName || "—")}</td>
+      <td>${isDep ? "Deposit" : "Withdrawal"}${t.isAdminCut || String(t.description || "").includes("[ADMIN CUT]") ? " (admin)" : ""}</td>
+      <td class="num" style="color:${isDep ? "#059669" : "#dc2626"};font-weight:700;">${isDep ? "+" : "−"} ${pmMoney(t.amount)}</td>
+      <td>${pmEsc(t.description || "—")}</td>
+      <td class="num">${pmMoney(t.balanceAfter)}</td>
+    </tr>`;
+  }).join("");
+
+  const body = `
+    <div class="kpis">
+      <div class="kpi"><div class="l">Period</div><div class="v" style="font-size:13px;">${pmEsc(periodLabel)}</div></div>
+      <div class="kpi"><div class="l">Deposits</div><div class="v" style="color:#059669;">${pmMoney(dep)}</div></div>
+      <div class="kpi"><div class="l">Withdrawals</div><div class="v" style="color:#dc2626;">${pmMoney(wdr)}</div></div>
+      <div class="kpi"><div class="l">Net change</div><div class="v">${pmMoney(dep - wdr)}</div></div>
+      <div class="kpi"><div class="l">Entries</div><div class="v">${rows.length}</div></div>
+    </div>
+    <div class="sec">Savings transaction ledger · ${periodLabel}</div>
+    ${rows.length === 0 ? `<p class="muted">No savings transactions in this period.</p>` : `
+    <table>
+      <thead><tr><th>Date</th><th>Member ID</th><th>Member</th><th>Type</th><th class="num">Amount</th><th>Description</th><th class="num">Balance after</th></tr></thead>
+      <tbody>${bodyRows}</tbody>
+    </table>`}
+    <div class="sigs3">
+      ${sigBlock("Prepared by", "Officer")}
+      ${sigBlock("Certified by", "Branch manager")}
+      ${sigBlock("Authorised signatory", "Company")}
+    </div>`;
+
+  openPrint(docShell({
+    title: "Savings Transaction History",
+    subtitle: periodLabel,
+    institutionName: settings.institutionName,
+    institutionAddress: settings.address,
+    institutionPhone: settings.phone,
+    body,
+    footerNote: "Company savings ledger — figures in GHS.",
+  }), 580, 840);
+}
+
+// ─── 6. COMPANY LOANS REPORT ─────────────────────────────────────────────────
+export function printLoansReport({ loans = [], customers = [], periodLabel = "All time", periodMonth = "", settings = {} }) {
+  const custById = new Map((customers || []).map((c) => [c.id, c]));
+  const rows = [...(loans || [])].sort((a, b) => String(a.loanId || "").localeCompare(String(b.loanId || "")));
+  const byStatus = { active: { n: 0, principal: 0, outstanding: 0 }, pending: { n: 0, principal: 0, outstanding: 0 }, closed: { n: 0, principal: 0, outstanding: 0 } };
+  let principal = 0, outstanding = 0;
+  const bodyRows = rows.map((l) => {
+    const st = byStatus[l.status] ? l.status : "pending";
+    byStatus[st].n += 1;
+    byStatus[st].principal += Number(l.amount) || 0;
+    byStatus[st].outstanding += Number(l.balance) || 0;
+    principal += Number(l.amount) || 0;
+    outstanding += Number(l.balance) || 0;
+    const c = custById.get(l.customerId);
+    return `<tr>
+      <td>${pmEsc(l.loanId || "—")}</td>
+      <td>${pmEsc(l.customer || "—")}</td>
+      <td>${pmEsc(c?.memberId || "—")}</td>
+      <td class="num">${pmMoney(l.amount)}</td>
+      <td class="num">${pmMoney(l.balance)}</td>
+      <td class="num">${pmEsc(l.rate || "—")}%</td>
+      <td class="num">${pmEsc(l.term || "—")}</td>
+      <td>${statusPill(l.status)}</td>
+      <td>${pmEsc(l.disbursed ? String(l.disbursed).slice(0, 10) : "Pending")}</td>
+    </tr>`;
+  }).join("");
+
+  const disbursedInPeriod = periodMonth
+    ? rows.filter((l) => l.disbursed && String(l.disbursed).slice(0, 7) === periodMonth).length
+    : null;
+
+  const body = `
+    <div class="kpis">
+      <div class="kpi"><div class="l">Total loans</div><div class="v">${rows.length}</div></div>
+      <div class="kpi"><div class="l">Active</div><div class="v" style="color:#059669;">${byStatus.active.n}</div></div>
+      <div class="kpi"><div class="l">Pending</div><div class="v" style="color:#f59e0b;">${byStatus.pending.n}</div></div>
+      <div class="kpi"><div class="l">Closed</div><div class="v" style="color:#64748b;">${byStatus.closed.n}</div></div>
+      <div class="kpi"><div class="l">Principal disbursed</div><div class="v">${pmMoney(principal)}</div></div>
+      <div class="kpi"><div class="l">Outstanding book</div><div class="v" style="color:#2563eb;">${pmMoney(outstanding)}</div></div>
+      ${disbursedInPeriod != null ? `<div class="kpi"><div class="l">Disbursed in ${pmEsc(periodLabel)}</div><div class="v">${disbursedInPeriod}</div></div>` : ""}
+    </div>
+    <div class="sec">Portfolio by status</div>
+    <table>
+      <thead><tr><th>Status</th><th class="num">Loans</th><th class="num">Principal</th><th class="num">Outstanding</th></tr></thead>
+      <tbody>
+        <tr><td>ACTIVE</td><td class="num">${byStatus.active.n}</td><td class="num">${pmMoney(byStatus.active.principal)}</td><td class="num">${pmMoney(byStatus.active.outstanding)}</td></tr>
+        <tr><td>PENDING</td><td class="num">${byStatus.pending.n}</td><td class="num">${pmMoney(byStatus.pending.principal)}</td><td class="num">${pmMoney(byStatus.pending.outstanding)}</td></tr>
+        <tr><td>CLOSED</td><td class="num">${byStatus.closed.n}</td><td class="num">${pmMoney(byStatus.closed.principal)}</td><td class="num">${pmMoney(byStatus.closed.outstanding)}</td></tr>
+        <tr class="tot"><td>TOTAL</td><td class="num">${rows.length}</td><td class="num">${pmMoney(principal)}</td><td class="num">${pmMoney(outstanding)}</td></tr>
+      </tbody>
+    </table>
+    <div class="sec">Loan schedule · all loans</div>
+    ${rows.length === 0 ? `<p class="muted">No loans on the books.</p>` : `
+    <table>
+      <thead><tr>
+        <th>Loan ID</th><th>Member</th><th>Member ID</th><th class="num">Principal</th>
+        <th class="num">Balance</th><th class="num">Rate</th><th class="num">Term</th><th>Status</th><th>Disbursed</th>
+      </tr></thead>
+      <tbody>${bodyRows}
+        <tr class="tot"><td colspan="3">TOTAL</td><td class="num">${pmMoney(principal)}</td><td class="num">${pmMoney(outstanding)}</td><td colspan="4"></td></tr>
+      </tbody>
+    </table>`}
+    <div class="sigs3">
+      ${sigBlock("Prepared by", "Officer")}
+      ${sigBlock("Certified by", "Branch manager")}
+      ${sigBlock("Authorised signatory", "Company")}
+    </div>`;
+
+  openPrint(docShell({
+    title: "Loans Report",
+    subtitle: `As of ${new Date().toISOString().slice(0, 10)} · ${periodLabel}`,
+    institutionName: settings.institutionName,
+    institutionAddress: settings.address,
+    institutionPhone: settings.phone,
+    body,
+    footerNote: "Company loans portfolio report — figures in GHS.",
+  }), 600, 860);
+}
+
+// ─── 7. COMPANY SAVINGS REPORT ───────────────────────────────────────────────
+export function printSavingsReport({ customers = [], transactions = [], periodLabel = "All time", settings = {} }) {
+  const rows = [...(transactions || [])].sort(
+    (a, b) => String(b.date || "").localeCompare(String(a.date || ""))
+  );
+  let dep = 0, wdr = 0, adminCut = 0;
+  for (const t of rows) {
+    if (t.type === "deposit") {
+      dep += Number(t.amount) || 0;
+      if (t.isAdminCut || String(t.description || "").includes("[ADMIN CUT]")) adminCut += Number(t.amount) || 0;
+    } else {
+      wdr += Number(t.amount) || 0;
+    }
+  }
+  const pool = (customers || []).reduce((s, c) => s + (Number(c.savings) || 0), 0);
+  const activeSavers = (customers || []).filter((c) => (Number(c.savings) || 0) > 0).length;
+  const MAX = 300;
+  const shown = rows.slice(0, MAX);
+  const bodyRows = shown.map((t) => {
+    const isDep = t.type === "deposit";
+    return `<tr>
+      <td>${pmEsc(t.date || "—")}</td>
+      <td>${pmEsc(t.memberId || "—")}</td>
+      <td>${pmEsc(t.customerName || "—")}</td>
+      <td>${isDep ? "Deposit" : "Withdrawal"}</td>
+      <td class="num" style="color:${isDep ? "#059669" : "#dc2626"};font-weight:700;">${isDep ? "+" : "−"} ${pmMoney(t.amount)}</td>
+      <td>${pmEsc(t.description || "—")}</td>
+    </tr>`;
+  }).join("");
+
+  const body = `
+    <div class="kpis">
+      <div class="kpi"><div class="l">Client savings pool</div><div class="v" style="color:#059669;">${pmMoney(pool)}</div></div>
+      <div class="kpi"><div class="l">Members</div><div class="v">${(customers || []).length}</div></div>
+      <div class="kpi"><div class="l">Active savers</div><div class="v" style="color:#2563eb;">${activeSavers}</div></div>
+      <div class="kpi"><div class="l">Deposits · ${pmEsc(periodLabel)}</div><div class="v" style="color:#059669;">${pmMoney(dep)}</div></div>
+      <div class="kpi"><div class="l">Withdrawals · ${pmEsc(periodLabel)}</div><div class="v" style="color:#dc2626;">${pmMoney(wdr)}</div></div>
+      <div class="kpi"><div class="l">Net change · ${pmEsc(periodLabel)}</div><div class="v">${pmMoney(dep - wdr)}</div></div>
+      <div class="kpi"><div class="l">Admin cuts in period</div><div class="v" style="color:#f59e0b;">${pmMoney(adminCut)}</div></div>
+      <div class="kpi"><div class="l">Entries in period</div><div class="v">${rows.length}</div></div>
+    </div>
+    <div class="sec">Transaction history · ${periodLabel}${rows.length > MAX ? ` (first ${MAX} of ${rows.length})` : ""}</div>
+    ${rows.length === 0 ? `<p class="muted">No savings transactions in this period.</p>` : `
+    <table>
+      <thead><tr><th>Date</th><th>Member ID</th><th>Member</th><th>Type</th><th class="num">Amount</th><th>Description</th></tr></thead>
+      <tbody>${bodyRows}</tbody>
+    </table>`}
+    <div class="sigs3">
+      ${sigBlock("Prepared by", "Officer")}
+      ${sigBlock("Certified by", "Branch manager")}
+      ${sigBlock("Authorised signatory", "Company")}
+    </div>`;
+
+  openPrint(docShell({
+    title: "Savings Report",
+    subtitle: `As of ${new Date().toISOString().slice(0, 10)} · ${periodLabel}`,
+    institutionName: settings.institutionName,
+    institutionAddress: settings.address,
+    institutionPhone: settings.phone,
+    body,
+    footerNote: "Company savings report — figures in GHS.",
+  }), 600, 860);
 }
