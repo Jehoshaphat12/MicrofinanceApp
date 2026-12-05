@@ -1456,6 +1456,7 @@ export default function Savings({ showToast }) {
           institutionName: settings?.savingsPrintName || settings?.institutionName || "Microfinance",
           institutionAddress: settings?.address || "",
           institutionPhone: settings?.phone || "",
+          logo: settings?.savingsPrintLogo || "",
           isDeposit,
           member: {
             name: c.name,
@@ -1549,6 +1550,7 @@ export default function Savings({ showToast }) {
             institutionName: settings?.savingsPrintName || settings?.institutionName,
             institutionAddress: settings?.address,
             institutionPhone: settings?.phone,
+            savingsPrintLogo: settings?.savingsPrintLogo || "",
           },
         }),
     },

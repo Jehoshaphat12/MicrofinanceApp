@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useApp } from "../contexts/AppContext.jsx";
 import { styles } from "../utils/styles";
 import { LoadingSpinner } from "../App";
@@ -7,9 +7,38 @@ import Icon from "../components/common/Icon.jsx";
 const DEFAULT_SETTINGS = {
   institutionName: "", address: "", phone: "", email: "",
   loansPrintName: "", savingsPrintName: "",
+  loansPrintLogo: "", savingsPrintLogo: "",
   currency: "GHS", loanInterestRate: 18, savingsInterestRate: 4,
   sharePrice: 50, maxLoanMultiplier: 3,
 };
+
+/** Read an image file → resized (max 400px) PNG data-URL for settings storage. */
+function readImageFile(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("read failed"));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("decode failed"));
+      img.onload = () => {
+        const max = 400;
+        const scale = Math.min(1, max / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const c = document.createElement("canvas");
+        c.width = w;
+        c.height = h;
+        const ctx = c.getContext("2d");
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(c.toDataURL("image/png"));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+const logoKey = (field) => (field === "loansPrintName" ? "loansPrintLogo" : "savingsPrintLogo");
 
 export default function Settings({ showToast }) {
   const { settings, updateSettings, loading } = useApp();
@@ -17,6 +46,8 @@ export default function Settings({ showToast }) {
   const [pwForm, setPwForm] = useState({ current: "", newPw: "", confirm: "" });
   const [tab, setTab] = useState("institution");
   const [saving, setSaving] = useState(false);
+  const [logoModal, setLogoModal] = useState(null); // { field, preview, fileName }
+  const logoFileRef = useRef(null);
 
   // Sync form whenever settings loads from backend
   useEffect(() => {
@@ -49,12 +80,59 @@ export default function Settings({ showToast }) {
 
   const set = (key, val) => setForm(p => ({ ...p, [key]: val }));
 
+  const handleLogoFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const dataUrl = await readImageFile(file);
+      setLogoModal(m => (m ? { ...m, preview: dataUrl, fileName: file.name } : m));
+    } catch {
+      showToast("Could not read that image file", "error");
+    }
+  };
+
+  // Row under a print-name field ONLY: shown only when a custom name is set.
+  const renderLogoRow = (key) => {
+    if (key !== "loansPrintName" && key !== "savingsPrintName") return null;
+    const typed = String(form[key] || "").trim();
+    const base = String(form.institutionName || "").trim();
+    const isCustom = typed !== "" && typed.toLowerCase() !== base.toLowerCase();
+    if (!isCustom) return null;
+    const logoVal = form[logoKey(key)] || "";
+    const which = key === "loansPrintName" ? "Loan" : "Savings";
+    return (
+      <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 8 }}>
+        {logoVal ? (
+          <img src={logoVal} alt="" style={{ width: 44, height: 44, objectFit: "contain", border: "1px solid var(--border)", borderRadius: 8, background: "#fff", padding: 4 }} />
+        ) : (
+          <span style={{ width: 44, height: 44, display: "inline-flex", alignItems: "center", justifyContent: "center", border: "1px dashed var(--border)", borderRadius: 8, color: "var(--text-subtle)", background: "var(--bg-card)" }}>
+            <Icon name="image" size={18} />
+          </span>
+        )}
+        <button className="btn-export" onClick={() => setLogoModal({ field: key, preview: logoVal || null, fileName: "" })}>
+          <Icon name="edit" size={14} /> {logoVal ? `Change ${which.toLowerCase()} logo` : `Set ${which.toLowerCase()} logo`}
+        </button>
+        {logoVal && (
+          <button className="btn-export" onClick={() => set(logoKey(key), "")}>
+            <Icon name="minus" size={14} /> Remove
+          </button>
+        )}
+        <span style={{ fontSize: 11.5, color: "var(--text-subtle)" }}>
+          {logoVal ? "Used on this name's printed documents" : "Appears on this name's printed documents"}
+        </span>
+      </div>
+    );
+  };
+
   const handleSave = async () => {
     setSaving(true);
     const result = await updateSettings(form.id, {
       institutionName:    form.institutionName    || "",
       loansPrintName:     form.loansPrintName     || "",
       savingsPrintName:   form.savingsPrintName   || "",
+      loansPrintLogo:     form.loansPrintLogo     || "",
+      savingsPrintLogo:   form.savingsPrintLogo   || "",
       address:            form.address            || "",
       phone:              form.phone              || "",
       email:              form.email              || "",
@@ -103,6 +181,55 @@ export default function Settings({ showToast }) {
         ))}
       </div>
 
+      {logoModal && (
+        <div style={styles.overlay} onClick={() => setLogoModal(null)}>
+          <div style={{ ...styles.modal, maxWidth: 460, padding: 24 }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 6 }}>
+              <h3 style={{ ...styles.cardTitle, margin: 0, display: "flex", alignItems: "center", gap: 8 }}>
+                <Icon name="image" size={17} />
+                {logoModal.field === "loansPrintName" ? "Loan" : "Savings"} print logo
+              </h3>
+              <button aria-label="Close" onClick={() => setLogoModal(null)} style={{ border: "none", background: "transparent", cursor: "pointer", color: "var(--text-subtle)", display: "flex", padding: 4 }}>
+                <Icon name="x" size={18} />
+              </button>
+            </div>
+            <p style={{ fontSize: 12.5, color: "var(--text-muted)", margin: "0 0 14px" }}>
+              This logo is printed on documents branded
+              &ldquo;{(form[logoModal.field] || "").trim() || "this name"}&rdquo;.
+            </p>
+            <div style={{ border: "2px dashed var(--border)", borderRadius: 12, padding: logoModal.preview ? 12 : 30, textAlign: "center", background: "var(--bg-card)" }}>
+              {logoModal.preview ? (
+                <img src={logoModal.preview} alt="Logo preview" style={{ maxHeight: 160, maxWidth: "100%", objectFit: "contain" }} />
+              ) : (
+                <div style={{ color: "var(--text-subtle)", fontSize: 13 }}>No image chosen yet</div>
+              )}
+            </div>
+            <input ref={logoFileRef} type="file" accept="image/*" style={{ display: "none" }} onChange={handleLogoFile} />
+            <div style={{ display: "flex", gap: 8, marginTop: 16, flexWrap: "wrap", justifyContent: "flex-end" }}>
+              <button className="btn-export" onClick={() => logoFileRef.current?.click()}>
+                <Icon name="image" size={14} /> {logoModal.preview ? "Choose different image" : "Choose image"}
+              </button>
+              {logoModal.preview && (
+                <button className="btn-export" onClick={() => setLogoModal(m => ({ ...m, preview: null, fileName: "" }))}>
+                  <Icon name="minus" size={14} /> Clear
+                </button>
+              )}
+              <button
+                style={{ ...styles.btnPrimary, opacity: logoModal.preview ? 1 : 0.5 }}
+                disabled={!logoModal.preview}
+                onClick={() => {
+                  set(logoKey(logoModal.field), logoModal.preview || "");
+                  showToast(logoModal.preview ? "Logo selected — click Save to apply" : "Logo removed — click Save to apply");
+                  setLogoModal(null);
+                }}
+              >
+                <Icon name="check" size={14} /> Use this logo
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {tab === "institution" && (
         <div style={styles.card}>
           <h3 style={styles.cardTitle}>Institution Details</h3>
@@ -115,6 +242,7 @@ export default function Settings({ showToast }) {
                   : undefined}
                 value={form[f.key] ?? ""}
                 onChange={e => set(f.key, e.target.value)} />
+              {renderLogoRow(f.key)}
               {f.hint && (
                 <p style={{ fontSize: 11, color: "var(--text-subtle)", margin: "3px 0 0" }}>{f.hint}</p>
               )}

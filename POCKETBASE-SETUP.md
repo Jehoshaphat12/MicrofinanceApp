@@ -6,7 +6,7 @@
 > is already compatible — no other collections, fields, or data changes are
 > needed.
 
-## Fields to add — 4 fields, 2 collections
+## Fields to add — 6 fields, 2 collections
 
 | # | Collection | Field name | Type | Used by |
 |---|------------|------------|------|---------|
@@ -14,6 +14,8 @@
 | 2 | `settings` | `savingsPrintName` | Text | Settings page → saved as the name printed on savings receipts (blank = Institution Name) |
 | 3 | `loans` | `calcVersion` | Number (integer) | New loans are saved with value `4` — marks them for the new schedule engine. **Existing loans stay empty on purpose** (they keep their original math forever) |
 | 4 | `loans` | `rateBasis` | Text | New loans are saved with `whole_term` (or the selected rate basis) |
+| 5 | `settings` | `loansPrintLogo` | JSON (or Text, size ≥ 500000) | Logo image (data-URL) shown when a custom Loans Printout Name is set |
+| 6 | `settings` | `savingsPrintLogo` | JSON (or Text, size ≥ 500000) | Logo image (data-URL) shown when a custom Savings Printout Name is set |
 
 ## How to add them (PocketBase Admin UI)
 
@@ -22,6 +24,8 @@
 3. Select **`settings`** → **Add field** → choose **Text**
    - Name: `loansPrintName` → Save
    - Repeat: `savingsPrintName` → Save
+   - Name: `loansPrintLogo`, type **JSON** → Save
+   - Name: `savingsPrintLogo`, type **JSON** → Save
 4. Select **`loans`** → **Add field**
    - Name: `calcVersion`, type **Number** → Save
    - Name: `rateBasis`, type **Text** → Save

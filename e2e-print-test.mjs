@@ -1,6 +1,7 @@
 /* E2E smoke test — print pickers, documents, dashboard card.
    Run: node e2e-print-test.mjs   (needs: npm i --no-save playwright) */
 import { chromium } from "playwright";
+import { writeFileSync } from "node:fs";
 
 const BASE = "http://127.0.0.1:5173";
 const results = [];
@@ -29,6 +30,10 @@ const openDialog = async () => {
 };
 
 try {
+  // ── deterministic fixture: reset mock data to seed ──
+  const resetRes = await fetch("http://127.0.0.1:8090/api/__demo/reset", { method: "POST" });
+  ok("fixture: demo data reset", `HTTP ${resetRes.status}`);
+
   // ── login ──
   await page.goto(BASE, { waitUntil: "domcontentloaded", timeout: 20000 });
   await page.fill('input[placeholder="Username"]', "demo@rant.com");
@@ -36,6 +41,63 @@ try {
   await page.click('button:has-text("Sign In")');
   await page.waitForSelector("text=Loan Portfolio", { timeout: 15000 });
   ok("login → dashboard");
+
+  // ── SETTINGS: per-name logo upload flow ──
+  console.log("STEP: settings → custom name + logo upload");
+  await nav("Settings");
+  await page.waitForTimeout(500);
+  // negative: no button while print name is blank
+  let logoBtns = await page.locator("button").filter({ hasText: /(?:Set|Change) (?:loan|savings) logo/ }).count();
+  logoBtns === 0
+    ? ok("SETTINGS: no logo button on ANY field while names are blank")
+    : fail("SETTINGS: premature logo button", `found ${logoBtns} (must be 0 on all fields)`);
+
+  const loansNameInput = page.locator('label:text-is("Loans Printout Name") + input');
+  await loansNameInput.fill("Rant Credit Union");
+  await page.waitForTimeout(300);
+  logoBtns = await page.locator('button:has-text("loan logo")').count();
+  logoBtns > 0
+    ? ok("SETTINGS: logo button appears for custom name")
+    : fail("SETTINGS: logo button", "not shown after custom name");
+  const savingsBtns = await page.locator('button:has-text("savings logo")').count();
+  savingsBtns === 0
+    ? ok("SETTINGS: no savings-logo button while savings name still blank")
+    : fail("SETTINGS: stray savings logo button", `found ${savingsBtns}`);
+
+  // open modal, upload a tiny PNG, preview, confirm
+  await page.locator('button:has-text("loan logo")').first().click();
+  await page.locator('h3:has-text("Loan print logo")').waitFor({ state: "visible", timeout: 5000 });
+  ok("SETTINGS: logo modal opens");
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+    "base64"
+  );
+  writeFileSync("/tmp/pb-test-logo.png", png);
+  await page.setInputFiles('input[type="file"]', "/tmp/pb-test-logo.png");
+  await page.locator('img[alt="Logo preview"]').waitFor({ state: "visible", timeout: 5000 });
+  ok("SETTINGS: image preview shown after choosing file");
+  await page.locator('button:has-text("Use this logo")').click();
+  await page.waitForTimeout(400);
+  const thumb = await page.locator('img[src^="data:image/png"]').count();
+  thumb > 0 ? ok("SETTINGS: thumbnail shown next to field") : fail("SETTINGS: thumbnail", "no data-URL img");
+
+  // save + reload → persists
+  await page.locator('button:has-text("Save")').first().click();
+  await page.waitForTimeout(900);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForTimeout(1000);
+  if (await page.locator('input[placeholder="Username"]').count()) {
+    await page.fill('input[placeholder="Username"]', "demo@rant.com");
+    await page.fill('input[placeholder="Password"]', "password");
+    await page.click('button:has-text("Sign In")');
+  }
+  await page.waitForSelector('button:has-text("Activity Log")', { timeout: 15000 }); // sidebar = logged in
+  await nav("Settings");
+  await page.waitForTimeout(600);
+  const thumbAfter = await page.locator('img[src^="data:image/png"]').count();
+  thumbAfter > 0
+    ? ok("SETTINGS: logo persists after reload")
+    : fail("SETTINGS: persistence", "thumbnail gone after reload");
 
   // ── LOANS: row print button opens picker, styled, fixed overlay ──
   await nav("Loans");
@@ -73,6 +135,12 @@ try {
   /schedule|instal|balance|Loan ID/i.test(html) && !/Loan Portfolio/.test(html.slice(0, 800))
     ? ok("LOANS: payment schedule document", `title="${await popup.title()}" len=${html.length}`)
     : fail("LOANS: document content", html.slice(0, 300));
+  html.includes("data:image/png;base64")
+    ? ok("LOANS: document embeds the uploaded logo")
+    : fail("LOANS: document logo", "data-URL logo not found in print html");
+  !html.includes("/rant_logo_md.png")
+    ? ok("LOANS: default logo replaced by custom")
+    : fail("LOANS: default logo", "still using default rant logo");
   await popup.close();
 
   // detail modal print button ("Print documents" only exists in the detail modal)
@@ -114,6 +182,9 @@ try {
   /savings|ledger|statement|member/i.test(html2) && !/Revenue, month by month/.test(html2.slice(0, 1200))
     ? ok("REPORTS: savings report document", `title="${await popup2.title()}" len=${html2.length}`)
     : fail("REPORTS: document content", html2.slice(0, 300));
+  html2.includes("/rant_logo_md.png")
+    ? ok("REPORTS: savings doc keeps default logo (none set)")
+    : fail("REPORTS: savings logo", "expected default logo when no savings logo set");
   await popup2.close();
 
   // ── SAVINGS: picker opens, Escape closes ──
@@ -145,6 +216,11 @@ try {
   fail("UNCAUGHT", e.message.split("\n")[0]);
 } finally {
   await browser.close();
+  // leave the demo data clean (seed state) for humans
+  try {
+    await fetch("http://127.0.0.1:8090/api/__demo/reset", { method: "POST" });
+    console.log("fixture: demo data reset at end ✓");
+  } catch {}
 }
 
 console.log("\n════════ E2E RESULTS ════════");

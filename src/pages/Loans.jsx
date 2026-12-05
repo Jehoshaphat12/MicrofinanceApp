@@ -82,6 +82,7 @@ function ScheduleTable({ loanId, loan, showToast, onPaymentDone }) {
       printReceipt({
         title: "LOAN REPAYMENT RECEIPT",
         institutionName: settings?.loansPrintName || settings?.institutionName,
+        logo: settings?.loansPrintLogo || "",
         fields: [
           { label: "Receipt No", value: r.receiptNo },
           { label: "Loan ID", value: loan.loanId },
@@ -428,6 +429,7 @@ function PaymentHistory({ loan }) {
     printReceipt({
       title: "LOAN REPAYMENT RECEIPT (COPY)",
       institutionName: settings?.loansPrintName || settings?.institutionName,
+      logo: settings?.loansPrintLogo || "",
       fields: [
         { label: "Receipt No", value: p.receiptNo },
         { label: "Loan ID", value: p.loanRef || loan.loanId },
@@ -928,6 +930,7 @@ export default function Loans({ setModal, showToast }) {
       institutionName: settings?.loansPrintName || settings?.institutionName,
       institutionAddress: settings?.address,
       institutionPhone: settings?.phone,
+      logo: settings?.loansPrintLogo || "",
       loan,
       customer: cust,
       guarantors: gr.success ? gr.data : [],
@@ -952,6 +955,7 @@ export default function Loans({ setModal, showToast }) {
     institutionName: settings?.loansPrintName || settings?.institutionName,
     institutionAddress: settings?.address,
     institutionPhone: settings?.phone,
+    loansPrintLogo: settings?.loansPrintLogo || "",
   });
 
   const loanPrintMenu = (loan) => [

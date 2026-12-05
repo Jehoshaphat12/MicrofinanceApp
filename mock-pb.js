@@ -158,6 +158,7 @@ const settings = [
   {
     id: "set0001", institutionName: "Rant Services Investments", currency: "GHS",
     loansPrintName: "", savingsPrintName: "",
+    loansPrintLogo: "", savingsPrintLogo: "",
     loanInterestRate: 18, sharePrice: 50000, phone: "030 255 0100",
     email: "info@rantservices.com", address: "1 Independence Ave, Accra",
     created: now(), updated: now(),

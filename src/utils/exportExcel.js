@@ -93,6 +93,7 @@ function sigBlock(label, sub = "") {
 export function printSavingsReceipt(opts) {
   const {
     institutionName  = "Microfinance",
+    logo             = "",
     institutionAddress = "",
     institutionPhone = "",
     isDeposit        = true,
@@ -162,6 +163,7 @@ export function printSavingsReceipt(opts) {
       font-family:${FF};box-sizing:border-box;">
 
       <div style="text-align:center;margin-bottom:8px;">
+        ${logo ? `<img src="${logo}" alt="" style="height:40px;max-width:130px;object-fit:contain;margin:0 auto 6px;display:block;"/>` : ""}
         <div style="font-size:20px;font-weight:900;color:#0f172a;letter-spacing:-1px;">
           ${institutionName}
         </div>
@@ -227,6 +229,7 @@ export function printSavingsReceipt(opts) {
 export function printLoanApplicationForm(opts) {
   const {
     institutionName    = "Microfinance",
+    logo               = "",
     institutionAddress = "",
     institutionPhone   = "",
     loan               = {},
@@ -348,7 +351,7 @@ export function printLoanApplicationForm(opts) {
     padding-bottom:14px;border-bottom:3px solid #0f172a;margin-bottom:6px;">
     <div>
       <div style="font-size:28px;font-weight:900;color:#0f172a;letter-spacing:-1.5px;">
-        <span><img src="/rant_logo_sm.png" style=" width: 35px; height: auto; margin-right:10px"/></span>${institutionName}
+        <span><img src="${logo || "/rant_logo_sm.png"}" style=" width: 35px; height: auto; margin-right:10px"/></span>${institutionName}
       </div>
       <div style="font-size:14px;color:#374151;font-weight:700;margin-top:2px;">
         Microfinance Management System
@@ -453,7 +456,7 @@ export function printLoanApplicationForm(opts) {
 
 // ─── 3. Standard single receipt (loan repayment, withdrawals) ─────────────────
 export function printReceipt(receipt) {
-  const { title, fields = [], footer, institutionName = "Microfinance" } = receipt;
+  const { title, fields = [], footer, institutionName = "Microfinance", logo = "" } = receipt;
 
   const rows = fields.map(f => `
     <tr>
@@ -481,7 +484,7 @@ export function printReceipt(receipt) {
     @media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact;}}
   </style></head><body>
   <div class="card">
-    <div class="logo"><span><img src="/rant_logo_md.png" style=" width: 35px; height: auto; margin-right:10px"/></span>${institutionName}</div>
+    <div class="logo"><span><img src="${logo || "/rant_logo_md.png"}" style=" width: 35px; height: auto; margin-right:10px"/></span>${institutionName}</div>
     <div class="inst">Microfinance Management System</div>
     <div class="doctitle">${title}</div>
     <table>${rows}</table>
@@ -518,7 +521,7 @@ const pmEsc = (s) =>
     .replace(/"/g, "&quot;");
 
 /** Shared A4 shell for all print-menu documents. */
-function docShell({ title, subtitle = "", institutionName, institutionAddress, institutionPhone, body, footerNote = "" }) {
+function docShell({ title, subtitle = "", institutionName, institutionAddress, institutionPhone, body, footerNote = "", logo = "" }) {
   const printed = new Date().toLocaleString();
   const subLine = [institutionAddress, institutionPhone ? "Tel: " + institutionPhone : ""]
     .filter(Boolean)
@@ -564,7 +567,7 @@ function docShell({ title, subtitle = "", institutionName, institutionAddress, i
 </style></head><body>
 <div class="hd">
   <div class="brand">
-    <img src="/rant_logo_md.png" alt="" onerror="this.style.display='none'"/>
+    <img src="${logo || "/rant_logo_md.png"}" alt="" onerror="this.style.display='none'"/>
     <div>
       <div class="bname">${pmEsc(institutionName || "Microfinance")}</div>
       <div class="bsub">${subLine}</div>
@@ -648,6 +651,7 @@ export function printLoanSchedule({ loan = {}, schedule = [], settings = {} }) {
 
   openPrint(docShell({
     title: "Payment Schedule",
+    logo: settings.loansPrintLogo || "",
     subtitle: `${loan.loanId || ""} · ${loan.customer || ""}`,
     institutionName: settings.institutionName,
     institutionAddress: settings.address,
@@ -714,6 +718,7 @@ export function printLoanPaymentHistory({ loan = {}, payments = [], settings = {
 
   openPrint(docShell({
     title: "Payment History",
+    logo: settings.loansPrintLogo || "",
     subtitle: `${loan.loanId || ""} · ${loan.customer || ""}`,
     institutionName: settings.institutionName,
     institutionAddress: settings.address,
@@ -795,6 +800,7 @@ export function printGuarantorForm({ loan = {}, customer = {}, guarantors = [], 
 
   openPrint(docShell({
     title: "Guarantor Form",
+    logo: settings.loansPrintLogo || "",
     subtitle: `${loan.loanId || ""} · ${loan.customer || ""}`,
     institutionName: settings.institutionName,
     institutionAddress: settings.address,
@@ -851,6 +857,7 @@ export function printMemberSavingsStatement({ customer = {}, transactions = [], 
 
   openPrint(docShell({
     title: "Savings Statement",
+    logo: settings.savingsPrintLogo || "",
     subtitle: `${customer.memberId || ""} · ${periodLabel}`,
     institutionName: settings.institutionName,
     institutionAddress: settings.address,
@@ -902,6 +909,7 @@ export function printSavingsLedger({ transactions = [], periodLabel = "All time"
 
   openPrint(docShell({
     title: "Savings Transaction History",
+    logo: settings.savingsPrintLogo || "",
     subtitle: periodLabel,
     institutionName: settings.institutionName,
     institutionAddress: settings.address,
@@ -981,6 +989,7 @@ export function printLoansReport({ loans = [], customers = [], periodLabel = "Al
 
   openPrint(docShell({
     title: "Loans Report",
+    logo: settings.loansPrintLogo || "",
     subtitle: `As of ${new Date().toISOString().slice(0, 10)} · ${periodLabel}`,
     institutionName: settings.institutionName,
     institutionAddress: settings.address,
@@ -1045,6 +1054,7 @@ export function printSavingsReport({ customers = [], transactions = [], periodLa
 
   openPrint(docShell({
     title: "Savings Report",
+    logo: settings.savingsPrintLogo || "",
     subtitle: `As of ${new Date().toISOString().slice(0, 10)} · ${periodLabel}`,
     institutionName: settings.institutionName,
     institutionAddress: settings.address,
