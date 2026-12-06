@@ -33,19 +33,19 @@ const users = [
 ];
 
 const customers = [
-  { id: "cust0001", memberId: "M-001", name: "Ama Serwaa",    phone: "0244 123 456", joined: "2024-01-15", savings: 4820,  shares: 600,   customAmount: 50,  status: "active",   nationalId: "GHA-183746291-0", address: "12 Nima Road, Accra",   nextOfKin: "Kofi Serwaa · 0244 111 222", created: "2024-01-15T09:00:00.000Z", updated: now() },
-  { id: "cust0002", memberId: "M-002", name: "Kwame Mensah",  phone: "0201 987 654", joined: "2023-11-02", savings: 1250,  shares: 250,   customAmount: 20,  status: "active",   nationalId: "GHA-294857102-1", address: "4 Adenta Housing Down", nextOfKin: "Abena Mensah · 0201 555 777", created: "2023-11-02T09:00:00.000Z", updated: now() },
-  { id: "cust0003", memberId: "M-003", name: "Akosua Boateng",phone: "0555 442 110", joined: "2024-03-21", savings: 9800,  shares: 1200,  customAmount: null,status: "active",   nationalId: "GHA-375849203-2", address: "9 Kumasi Rd, Suame",     nextOfKin: "Yaw Boateng · 0555 001 222", created: "2024-03-21T09:00:00.000Z", updated: now() },
-  { id: "cust0004", memberId: "M-004", name: "Yaw Owusu",     phone: "0277 330 981", joined: "2023-08-09", savings: 340,   shares: 100,   customAmount: 10,  status: "active",   nationalId: "GHA-481920384-3", address: "22 Tema Comm. 9",       nextOfKin: "Esi Owusu · 0277 444 555", created: "2023-08-09T09:00:00.000Z", updated: now() },
-  { id: "cust0005", memberId: "M-005", name: "Abena Nyarko",  phone: "0244 771 208", joined: "2024-05-30", savings: 5600,  shares: 800,   customAmount: 100, status: "active",   nationalId: "GHA-592038495-4", address: "3 Cape Coast St",       nextOfKin: "Kojo Nyarko · 0244 999 000", created: "2024-05-30T09:00:00.000Z", updated: now() },
-  { id: "cust0006", memberId: "M-006", name: "Kofi Asante",   phone: "0208 116 447", joined: "2022-12-11", savings: 15200, shares: 2500,  customAmount: null,status: "active",   nationalId: "GHA-603948516-5", address: "88 Achimota Loop",      nextOfKin: "Adwoa Asante · 0208 333 111", created: "2022-12-11T09:00:00.000Z", updated: now() },
-  { id: "cust0007", memberId: "M-007", name: "Esi Danso",     phone: "0550 993 002", joined: "2023-02-17", savings: 0,     shares: 150,   customAmount: null,status: "inactive", nationalId: "GHA-714059627-6", address: "5 Takoradi Market",     nextOfKin: "Nii Danso · 0550 777 888", created: "2023-02-17T09:00:00.000Z", updated: now() },
-  { id: "cust0008", memberId: "M-008", name: "Nana Adjei",    phone: "0244 505 771", joined: "2021-09-05", savings: 7300,  shares: 1100,  customAmount: 30,  status: "inactive", nationalId: "GHA-825160738-7", address: "17 Ho Volta Rd",        nextOfKin: "Ama Adjei · 0244 666 555", created: "2021-09-05T09:00:00.000Z", updated: now() },
+  { id: "cust0001", memberId: "M-001", name: "Adjoa Owusu",    phone: "0244 555 0101", joined: "2024-02-20", savings: 100, shares: 600,   customAmount: 50,  status: "active",   nationalId: "GHA-291837461-5", address: "5 Ring Road East, Accra",   nextOfKin: "Kwesi Owusu · 0244 111 201", created: "2026-10-15T09:00:00.000Z", updated: now() },
+  { id: "cust0002", memberId: "M-002", name: "Kwabena Osei",   phone: "0201 666 0202", joined: "2023-12-04", savings: 20,  shares: 250,   customAmount: 20,  status: "active",   nationalId: "GHA-736482910-3", address: "12 Nima Road, Accra",        nextOfKin: "Ama Osei · 0201 111 202",   created: "2026-09-18T09:00:00.000Z", updated: now() },
+  { id: "cust0003", memberId: "M-003", name: "Afua Danso",     phone: "0555 777 0303", joined: "2024-04-12", savings: 200, shares: 1200,  customAmount: "",   status: "active",   nationalId: "GHA-482910376-8", address: "23 Kaneshie Lane, Accra",   nextOfKin: "Kofi Danso · 0555 111 203", created: "2026-09-30T09:00:00.000Z", updated: now() },
+  { id: "cust0004", memberId: "M-004", name: "Kojo Antwi",     phone: "0277 888 0404", joined: "2023-09-01", savings: 0,   shares: 100,   customAmount: 10,  status: "active",   nationalId: "GHA-610293847-2", address: "8 Osu Badu Street, Accra",  nextOfKin: "Efua Antwi · 0277 111 204", created: "2026-10-12T09:00:00.000Z", updated: now() },
+  { id: "cust0005", memberId: "M-005", name: "Akosua Bonsu",   phone: "0244 999 0505", joined: "2024-06-25", savings: 100, shares: 800,   customAmount: 100, status: "active",   nationalId: "GHA-357184920-6", address: "41 Madina Zone 1, Accra",   nextOfKin: "Yaw Bonsu · 0244 111 205",  created: "2026-08-22T09:00:00.000Z", updated: now() },
+  { id: "cust0006", memberId: "M-006", name: "Kofi Dragbe",    phone: "0208 111 0606", joined: "2022-11-15", savings: 200, shares: 2500,  customAmount: "",   status: "active",   nationalId: "GHA-904756213-9", address: "2 Spintex Road, Accra",     nextOfKin: "Adjoa Dragbe · 0208 111 206", created: "2026-07-14T09:00:00.000Z", updated: now() },
+  { id: "cust0007", memberId: "M-007", name: "Esi Quartey",    phone: "0550 222 0707", joined: "2023-03-08", savings: 0,   shares: 150,   customAmount: "",   status: "inactive", nationalId: "GHA-128394057-4", address: "17 Labone Crescent, Accra", nextOfKin: "Nii Quartey · 0550 111 207", created: "2026-06-30T09:00:00.000Z", updated: now() },
+  { id: "cust0008", memberId: "M-008", name: "Sena Adjei",     phone: "0244 333 0808", joined: "2021-10-19", savings: 0,   shares: 1100,  customAmount: "",   status: "active",   nationalId: "GHA-573029168-1", address: "30 Tetteh Quarshie, Accra", nextOfKin: "Kojo Adjei · 0244 111 208", created: "2026-10-01T09:00:00.000Z", updated: now() },
 ];
 
 // Loan A — active, first installment already paid (schedule obligations tie out)
 const loanA = {
-  id: "loan0001", loanId: "L-2026-KR82M1", customerId: "cust0003", customer: "Akosua Boateng",
+  id: "loan0001", loanId: "L-2026-KR82M1", customerId: "cust0003", customer: "Afua Danso",
   amount: 5000, balance: 4709, rate: 13, term: 6, type: "flat_rate_monthly",
   purpose: "Stock for provisions shop", security: "Shop equipment",
   status: "active", disbursed: "2026-11-11T09:00:00.000Z", totalRepayable: 5650,
@@ -53,7 +53,7 @@ const loanA = {
 };
 // Loan B — active, nothing paid yet
 const loanB = {
-  id: "loan0002", loanId: "L-2026-PQ41TZ", customerId: "cust0001", customer: "Ama Serwaa",
+  id: "loan0002", loanId: "L-2026-PQ41TZ", customerId: "cust0001", customer: "Adjoa Owusu",
   amount: 2500, balance: 2800, rate: 12, term: 6, type: "flat_rate_monthly",
   purpose: "School fees", security: "Salary advance guarantee",
   status: "active", disbursed: "2026-11-20T09:00:00.000Z", totalRepayable: 2800,
@@ -61,7 +61,7 @@ const loanB = {
 };
 // Loan C — pending application (no schedule yet)
 const loanC = {
-  id: "loan0003", loanId: "L-2026-MB90AA", customerId: "cust0005", customer: "Abena Nyarko",
+  id: "loan0003", loanId: "L-2026-MB90AA", customerId: "cust0005", customer: "Akosua Bonsu",
   amount: 1200, balance: 1200, rate: 2, term: 6, type: "flat_rate_monthly",
   purpose: "Transport okada repair", security: "Bicycle + guarantor",
   status: "pending", disbursed: null, totalRepayable: null,
@@ -69,7 +69,7 @@ const loanC = {
 };
 // Loan D — closed, fully repaid
 const loanD = {
-  id: "loan0004", loanId: "L-2026-XR55QQ", customerId: "cust0002", customer: "Kwame Mensah",
+  id: "loan0004", loanId: "L-2026-XR55QQ", customerId: "cust0002", customer: "Kwabena Osei",
   amount: 1000, balance: 0, rate: 10, term: 3, type: "flat_rate_monthly",
   purpose: "Restocking", security: "None",
   status: "closed", disbursed: "2026-08-04T09:00:00.000Z", totalRepayable: 1100,
@@ -113,7 +113,7 @@ const loan_payments = [
 const guarantors = [];
 
 const employees = [
-  { id: "emp0001", empId: "E-001", name: "Kojo Antwi",   role: "Loan Officer",   dept: "Operations", phone: "0244 000 111", joined: "2024-02-01", status: "current", created: "2024-02-01T09:00:00.000Z", updated: now() },
+  { id: "emp0001", empId: "E-001", name: "Ernest Amoako", role: "Loan Officer",   dept: "Operations", phone: "0244 000 111", joined: "2024-02-01", status: "current", created: "2024-02-01T09:00:00.000Z", updated: now() },
   { id: "emp0002", empId: "E-002", name: "Adjoa Badu",   role: "Teller",         dept: "Front Desk", phone: "0201 222 333", joined: "2024-06-15", status: "current", created: "2024-06-15T09:00:00.000Z", updated: now() },
   { id: "emp0003", empId: "E-003", name: "Michael Osei", role: "Accountant",     dept: "Finance",    phone: "0555 444 555", joined: "2023-03-10", status: "current", created: "2023-03-10T09:00:00.000Z", updated: now() },
   { id: "emp0004", empId: "E-004", name: "Selina Dapaah",role: "Collection Agent", dept: "Operations", phone: "0277 666 777", joined: "2022-09-01", status: "past",    created: "2022-09-01T09:00:00.000Z", updated: now() },
@@ -127,31 +127,36 @@ const income = [
   { id: "inc0005", date: daysAgo(20), category: "Share Purchase",   description: "Transfer fees",                         amount: 75,   created: now(), updated: now() },
 ];
 const expenses = [
-  { id: "exp0001", date: daysAgo(3),  category: "Salaries",   description: "Staff salaries – November", amount: 3200, created: now(), updated: now() },
+  { id: "exp0001", date: daysAgo(3),  category: "Salaries",   description: "Staff salaries – December", amount: 3200, created: now(), updated: now() },
   { id: "exp0002", date: daysAgo(8),  category: "Utilities",  description: "Electricity + internet",    amount: 260,  created: now(), updated: now() },
   { id: "exp0003", date: daysAgo(12), category: "Rent",       description: "Office rent – November",    amount: 800,  created: now(), updated: now() },
   { id: "exp0004", date: daysAgo(18), category: "Stationery", description: "Receipt books + toner",     amount: 95,   created: now(), updated: now() },
 ];
 
-// Savings transactions — a running cycle for Ama (cust0001) and a few for others
+// Savings transactions — coherent running cycles (every balance matches its field)
 const savings_transactions = [
-  { id: "stx0001", customerId: "cust0001", customerName: "Ama Serwaa",   memberId: "M-001", type: "deposit",   amount: 50, date: daysAgo(12), description: "Weekly deposit", balanceAfter: 4770, created: now(), updated: now() },
-  { id: "stx0002", customerId: "cust0001", customerName: "Ama Serwaa",   memberId: "M-001", type: "deposit",   amount: 50, date: daysAgo(9),  description: "Weekly deposit", balanceAfter: 4820, created: now(), updated: now() },
-  { id: "stx0003", customerId: "cust0001", customerName: "Ama Serwaa",   memberId: "M-001", type: "withdrawal",amount: 100,date: daysAgo(7),  description: "Emergency",       balanceAfter: 4720, created: now(), updated: now() },
-  { id: "stx0004", customerId: "cust0001", customerName: "Ama Serwaa",   memberId: "M-001", type: "deposit",   amount: 50, date: daysAgo(3),  description: "Weekly deposit", balanceAfter: 4770, created: now(), updated: now() },
-  { id: "stx0005", customerId: "cust0001", customerName: "Ama Serwaa",   memberId: "M-001", type: "deposit",   amount: 50, date: daysAgo(1),  description: "Weekly deposit", balanceAfter: 4820, created: now(), updated: now() },
-  { id: "stx0006", customerId: "cust0002", customerName: "Kwame Mensah", memberId: "M-002", type: "deposit",   amount: 20, date: daysAgo(5),  description: "Weekly deposit", balanceAfter: 1250, created: now(), updated: now() },
-  { id: "stx0007", customerId: "cust0003", customerName: "Akosua Boateng",memberId: "M-003",type: "deposit",   amount: 100,date: daysAgo(4),  description: "Weekly deposit", balanceAfter: 9800, created: now(), updated: now() },
-  { id: "stx0008", customerId: "cust0003", customerName: "Akosua Boateng",memberId: "M-003",type: "deposit",   amount: 100,date: daysAgo(2),  description: "Weekly deposit", balanceAfter: 9900, created: now(), updated: now() },
-  { id: "stx0009", customerId: "cust0005", customerName: "Abena Nyarko", memberId: "M-005", type: "deposit",   amount: 100,date: daysAgo(6),  description: "Weekly deposit", balanceAfter: 5600, created: now(), updated: now() },
-  { id: "stx0010", customerId: "cust0006", customerName: "Kofi Asante",  memberId: "M-006", type: "deposit",   amount: 200,date: daysAgo(10), description: "Weekly deposit", balanceAfter:15200, created: now(), updated: now() },
+  // Adjoa Owusu — 4 slots × 50, then a 100 withdrawal → balance 100 (cut reserved at 50)
+  { id: "stx0001", customerId: "cust0001", customerName: "Adjoa Owusu",   memberId: "M-001", type: "deposit",    amount: 50,  date: daysAgo(20), description: "Weekly deposit",        balanceAfter: 50,  created: now(), updated: now() },
+  { id: "stx0002", customerId: "cust0001", customerName: "Adjoa Owusu",   memberId: "M-001", type: "deposit",    amount: 50,  date: daysAgo(15), description: "Weekly deposit",        balanceAfter: 100, created: now(), updated: now() },
+  { id: "stx0003", customerId: "cust0001", customerName: "Adjoa Owusu",   memberId: "M-001", type: "deposit",    amount: 50,  date: daysAgo(10), description: "Weekly deposit",        balanceAfter: 150, created: now(), updated: now() },
+  { id: "stx0004", customerId: "cust0001", customerName: "Adjoa Owusu",   memberId: "M-001", type: "deposit",    amount: 50,  date: daysAgo(5),  description: "Weekly deposit",        balanceAfter: 200, created: now(), updated: now() },
+  { id: "stx0005", customerId: "cust0001", customerName: "Adjoa Owusu",   memberId: "M-001", type: "withdrawal", amount: 100, date: daysAgo(2),  description: "Emergency school fees", balanceAfter: 100, created: now(), updated: now() },
+  // Kwabena Osei — single slot
+  { id: "stx0006", customerId: "cust0002", customerName: "Kwabena Osei",  memberId: "M-002", type: "deposit",    amount: 20,  date: daysAgo(6),  description: "Market day savings",    balanceAfter: 20,  created: now(), updated: now() },
+  // Afua Danso — two slots, no per-deposit setting (first-deposit fallback applies)
+  { id: "stx0007", customerId: "cust0003", customerName: "Afua Danso",    memberId: "M-003", type: "deposit",    amount: 100, date: daysAgo(12), description: "Weekly deposit",        balanceAfter: 100, created: now(), updated: now() },
+  { id: "stx0008", customerId: "cust0003", customerName: "Afua Danso",    memberId: "M-003", type: "deposit",    amount: 100, date: daysAgo(4),  description: "Weekly deposit",        balanceAfter: 200, created: now(), updated: now() },
+  // Akosua Bonsu — one slot
+  { id: "stx0009", customerId: "cust0005", customerName: "Akosua Bonsu",  memberId: "M-005", type: "deposit",    amount: 100, date: daysAgo(8),  description: "Weekly deposit",        balanceAfter: 100, created: now(), updated: now() },
+  // Kofi Dragbe — one slot
+  { id: "stx0010", customerId: "cust0006", customerName: "Kofi Dragbe",   memberId: "M-006", type: "deposit",    amount: 200, date: daysAgo(16), description: "Harvest savings",       balanceAfter: 200, created: now(), updated: now() },
 ];
 
 const share_transactions = [
-  { id: "shx0001", date: daysAgo(15), customerId: "cust0006", customerName: "Kofi Asante",   type: "buy",  numShares: 2, pricePerShare: 50000, totalAmount: 100000, created: now(), updated: now() },
-  { id: "shx0002", date: daysAgo(10), customerId: "cust0003", customerName: "Akosua Boateng",type: "buy",  numShares: 1, pricePerShare: 50000, totalAmount: 50000,  created: now(), updated: now() },
-  { id: "shx0003", date: daysAgo(6),  customerId: "cust0008", customerName: "Nana Adjei",    type: "sell", numShares: 1, pricePerShare: 50000, totalAmount: 50000,  created: now(), updated: now() },
-  { id: "shx0004", date: daysAgo(2),  customerId: "cust0005", customerName: "Abena Nyarko",  type: "buy",  numShares: 1, pricePerShare: 50000, totalAmount: 50000,  created: now(), updated: now() },
+  { id: "shx0001", date: daysAgo(15), customerId: "cust0006", customerName: "Kofi Dragbe",   type: "buy",  numShares: 2, pricePerShare: 50000, totalAmount: 100000, created: now(), updated: now() },
+  { id: "shx0002", date: daysAgo(10), customerId: "cust0003", customerName: "Afua Danso",    type: "buy",  numShares: 1, pricePerShare: 50000, totalAmount: 50000,  created: now(), updated: now() },
+  { id: "shx0003", date: daysAgo(6),  customerId: "cust0008", customerName: "Sena Adjei",    type: "sell", numShares: 1, pricePerShare: 50000, totalAmount: 50000,  created: now(), updated: now() },
+  { id: "shx0004", date: daysAgo(2),  customerId: "cust0005", customerName: "Akosua Bonsu",  type: "buy",  numShares: 1, pricePerShare: 50000, totalAmount: 50000,  created: now(), updated: now() },
 ];
 
 const settings = [
@@ -166,15 +171,15 @@ const settings = [
 ];
 
 const audit_logs = [
-  { id: "log0001", action: "LOAN_APPROVED",        entity: "loans",     entityId: "loan0001", details: JSON.stringify({ loanId: "L-2026-KR82M1", customer: "Akosua Boateng" }), performedBy: "Demo Admin", performedByRole: "admin",   created: new Date(Date.now() - 21 * 86400000).toISOString(), updated: now() },
-  { id: "log0002", action: "SAVINGS_DEPOSIT",      entity: "savings",   entityId: "cust0001", details: JSON.stringify({ amount: 50, customer: "Ama Serwaa" }),          performedBy: "Demo Admin", performedByRole: "admin",   created: new Date(Date.now() - 12 * 86400000).toISOString(), updated: now() },
+  { id: "log0001", action: "LOAN_APPROVED",        entity: "loans",     entityId: "loan0001", details: JSON.stringify({ loanId: "L-2026-KR82M1", customer: "Afua Danso" }), performedBy: "Demo Admin", performedByRole: "admin",   created: new Date(Date.now() - 21 * 86400000).toISOString(), updated: now() },
+  { id: "log0002", action: "SAVINGS_DEPOSIT",      entity: "savings",   entityId: "cust0001", details: JSON.stringify({ amount: 50, customer: "Adjoa Owusu" }),          performedBy: "Demo Admin", performedByRole: "admin",   created: new Date(Date.now() - 12 * 86400000).toISOString(), updated: now() },
   { id: "log0003", action: "LOAN_PAYMENT",         entity: "loans",     entityId: "loan0001", details: JSON.stringify({ amount: 941, receiptNo: "RCP-000001" }),        performedBy: "Demo Admin", performedByRole: "admin",   created: new Date(Date.now() - 1 * 86400000).toISOString(),  updated: now() },
   { id: "log0004", action: "EMPLOYEE_ADDED",       entity: "employees", entityId: "emp0002",  details: JSON.stringify({ name: "Adjoa Badu" }),                              performedBy: "Demo Admin", performedByRole: "admin",   created: new Date(Date.now() - 100 * 86400000).toISOString(), updated: now() },
-  { id: "log0005", action: "SHARES_BUY",           entity: "shares",    entityId: "shx0001",  details: JSON.stringify({ shares: 2, customer: "Kofi Asante" }),              performedBy: "Demo Admin", performedByRole: "admin",   created: new Date(Date.now() - 15 * 86400000).toISOString(), updated: now() },
+  { id: "log0005", action: "SHARES_BUY",           entity: "shares",    entityId: "shx0001",  details: JSON.stringify({ shares: 2, customer: "Kofi Dragbe" }),              performedBy: "Demo Admin", performedByRole: "admin",   created: new Date(Date.now() - 15 * 86400000).toISOString(), updated: now() },
   { id: "log0006", action: "INCOME_ADDED",         entity: "income",    entityId: "inc0001",  details: JSON.stringify({ amount: 108, category: "Loan Interest" }),          performedBy: "Demo Admin", performedByRole: "admin",   created: new Date(Date.now() - 2 * 86400000).toISOString(),  updated: now() },
   { id: "log0007", action: "EXPENSE_ADDED",        entity: "expenses",  entityId: "exp0001",  details: JSON.stringify({ amount: 3200, category: "Salaries" }),               performedBy: "Demo Admin", performedByRole: "admin",   created: new Date(Date.now() - 3 * 86400000).toISOString(),  updated: now() },
-  { id: "log0008", action: "CUSTOMER_CREATED",     entity: "customers", entityId: "cust0005", details: JSON.stringify({ name: "Abena Nyarko" }),                             performedBy: "Demo Admin", performedByRole: "admin",   created: new Date(Date.now() - 190 * 86400000).toISOString(), updated: now() },
-  { id: "log0009", action: "CUSTOMER_DEACTIVATED", entity: "customers", entityId: "cust0007", details: JSON.stringify({ name: "Esi Danso" }),                                performedBy: "Demo Admin", performedByRole: "admin",   created: new Date(Date.now() - 30 * 86400000).toISOString(), updated: now() },
+  { id: "log0008", action: "CUSTOMER_CREATED",     entity: "customers", entityId: "cust0005", details: JSON.stringify({ name: "Akosua Bonsu" }),                             performedBy: "Demo Admin", performedByRole: "admin",   created: new Date(Date.now() - 190 * 86400000).toISOString(), updated: now() },
+  { id: "log0009", action: "CUSTOMER_DEACTIVATED", entity: "customers", entityId: "cust0007", details: JSON.stringify({ name: "Esi Quartey" }),                                performedBy: "Demo Admin", performedByRole: "admin",   created: new Date(Date.now() - 30 * 86400000).toISOString(), updated: now() },
   { id: "log0010", action: "SETTINGS_UPDATED",     entity: "settings",  entityId: "set0001",  details: JSON.stringify({ field: "sharePrice" }),                             performedBy: "Demo Admin", performedByRole: "admin",   created: new Date(Date.now() - 45 * 86400000).toISOString(), updated: now() },
 ];
 

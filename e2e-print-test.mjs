@@ -168,6 +168,11 @@ try {
 
   // ── REPORTS ──
   await nav("Reports");
+  // range capability on the Reports filter (Income tab hosts the controls)
+  await page.locator('button:text-is("Income")').first().click({ timeout: 8000 });
+  await page.locator('select[aria-label="Report filter mode"]').selectOption("range");
+  await page.locator('input[aria-label="Report from date"]').fill("2020-01-01");
+  await page.locator('input[aria-label="Report to date"]').fill("2030-12-31");
   console.log("STEP: reports Print reports click");
   await page.locator('button:has-text("Print reports")').click({ timeout: 8000 });
   dialog = await openDialog();
@@ -185,6 +190,9 @@ try {
   html2.includes("/rant_logo_md.png")
     ? ok("REPORTS: savings doc keeps default logo (none set)")
     : fail("REPORTS: savings logo", "expected default logo when no savings logo set");
+  html2.includes("1 Jan 2020") && html2.includes("31 Dec 2030")
+    ? ok("REPORTS: custom range label printed", "period shows 1 Jan 2020 – 31 Dec 2030")
+    : fail("REPORTS: range label missing", html2.slice(0, 220));
   await popup2.close();
 
   // ── SAVINGS: picker opens, Escape closes ──
@@ -201,6 +209,252 @@ try {
   await page.waitForTimeout(400);
   const stillVisible = await page.locator('[role="dialog"]').isVisible().catch(() => false);
   !stillVisible ? ok("SAVINGS: Escape closes picker") : fail("SAVINGS: Escape close", "still visible");
+
+  // ── CUSTOM RANGE: ledger — presets keep a "Custom range…" option with From/To inputs ──
+  await page.locator('select[aria-label="Filter by period"]').selectOption("custom");
+  await page.locator('input[aria-label="From date"]').first().fill("2020-01-01");
+  await page.locator('input[aria-label="To date"]').first().fill("2030-12-31");
+  await page.waitForTimeout(300);
+  await page.locator('button:has-text("Print")').first().click({ timeout: 8000 });
+  dialog = await openDialog();
+  const [popupR] = await Promise.all([
+    page.waitForEvent("popup", { timeout: 12000 }),
+    dialog.locator('.pp-item:has-text("Transaction history")').click(),
+  ]);
+  await popupR.waitForLoadState("domcontentloaded", { timeout: 12000 });
+  const htmlR = await popupR.content();
+  htmlR.includes("1 Jan 2020") && htmlR.includes("31 Dec 2030")
+    ? ok("LEDGER: custom range label printed", "Period shows 1 Jan 2020 – 31 Dec 2030")
+    : fail("LEDGER: range label missing", htmlR.slice(0, 220));
+  await popupR.close();
+
+  // ── CUSTOM RANGE: member statement gets the same From/To control ──
+  await page.locator('button:text-is("Accounts")').first().click({ timeout: 8000 });
+  await page.waitForTimeout(300);
+  await page.locator(".st-member").first().click({ timeout: 8000 });
+  await page.waitForTimeout(400);
+  // member detail: switch to its Transactions sub-tab (controls live there)
+  const memberRoot = page.locator('button:has-text("Back to accounts")').locator("xpath=..");
+  await memberRoot.locator('button:text-is("Transactions")').click({ timeout: 8000 });
+  await page.waitForTimeout(300);
+  await page.locator('select[aria-label="Filter mode"]').selectOption("range");
+  await page.locator('input[aria-label="Statement from date"]').fill("2020-01-01");
+  await page.locator('input[aria-label="Statement to date"]').fill("2030-12-31");
+  await page.locator('button:has-text("Print")').first().click({ timeout: 8000 });
+  dialog = await openDialog();
+  const [popupS] = await Promise.all([
+    page.waitForEvent("popup", { timeout: 12000 }),
+    dialog.locator('.pp-item:has-text("Savings statement")').click(),
+  ]);
+  await popupS.waitForLoadState("domcontentloaded", { timeout: 12000 });
+  const htmlS = await popupS.content();
+  htmlS.includes("Statement period") && htmlS.includes("1 Jan 2020") && htmlS.includes("31 Dec 2030")
+    ? ok("STATEMENT: custom range printed", "Statement period shows the From–To range")
+    : fail("STATEMENT: range label missing", htmlS.slice(0, 220));
+  await popupS.close();
+
+  // ── EARLY FULL WITHDRAWAL (≤5 slots): cut prompt → include → income + cycle restart ──
+  await page.locator('button:has-text("Back to accounts")').click({ timeout: 8000 });
+  await page.waitForTimeout(400);
+  await page.locator('input[placeholder="Search member name or ID…"]').fill("Kojo");
+  await page.waitForTimeout(400);
+  await page.locator(".st-member").first().click({ timeout: 8000 });
+  await page.waitForTimeout(400);
+  const mRoot = page.locator('button:has-text("Back to accounts")').locator("xpath=..");
+  await mRoot.locator('button:text-is("Savings")').click({ timeout: 8000 }); // deposit grid
+  await page.waitForTimeout(300);
+
+  // deposit GHS 50 → auto-split into 5 slots of GHS 10 (Yaw's customAmount = 10)
+  await page.locator('button:has-text("+ Deposit")').first().click({ timeout: 8000 });
+  await page.locator('.modal input[type="number"]').fill("50");
+  const splitTxt = await page.locator(".split-box").innerText().catch(() => "");
+  splitTxt.includes("5 deposits")
+    ? ok("CUT: auto-split creates 5 slots", splitTxt.replace(/\s+/g, " ").slice(0, 90))
+    : fail("CUT: auto-split", splitTxt.slice(0, 140));
+  await page.locator('button:text-is("Confirm")').click();
+  await page.waitForTimeout(1000);
+
+  // full-balance withdrawal → both options with correct amounts
+  await page.locator('button:has-text("− Withdraw")').first().click({ timeout: 8000 });
+  await page.locator('.modal input[type="number"]').fill("50");
+  const [popupW] = await Promise.all([
+    page.waitForEvent("popup", { timeout: 12000 }),
+    page.locator('button:text-is("Confirm & Print")').click({ timeout: 8000 }),
+  ]);
+  const cutPrompt = page.locator('[data-testid="cut-confirm"]');
+  await cutPrompt.waitFor({ state: "visible", timeout: 8000 });
+  const cutTxt = await cutPrompt.innerText();
+  cutTxt.includes("Include the admin's cut?") &&
+  cutTxt.includes("Include cut — pay GHS 40") &&
+  cutTxt.includes("Exclude cut — pay GHS 50")
+    ? ok("CUT: prompt shows include/exclude with correct amounts", "pay GHS 40 (include) / GHS 50 (exclude)")
+    : fail("CUT: prompt content", cutTxt.replace(/\s+/g, " ").slice(0, 220));
+
+  await cutPrompt.locator('button:has-text("Include cut")').click();
+  await page.waitForTimeout(1400);
+  const rcpt = await popupW.content().catch(() => "");
+  rcpt.includes("WITHDRAWAL") && rcpt.includes("GHS 40.00")
+    ? ok("CUT: receipt shows the paid amount (GHS 40.00)", "held window filled with receipt")
+    : fail("CUT: receipt content", rcpt.slice(0, 200));
+  await popupW.close().catch(() => {});
+
+  const balTxt = await page.locator(".lh-balance").innerText().catch(() => "");
+  balTxt.trim() === "GHS 0"
+    ? ok("CUT: include → member balance emptied", balTxt.trim())
+    : fail("CUT: balance after include", JSON.stringify(balTxt));
+
+  // balance is 0 → cycle restarts: the next deposit is slot 1 of a fresh cycle
+  await page.locator('button:has-text("+ Deposit")').first().click({ timeout: 8000 });
+  await page.locator('.modal input[type="number"]').fill("10");
+  await page.locator('button:text-is("Confirm")').click();
+  await page.waitForTimeout(1000);
+  const chipTxt = await page.locator(".hero-chip", { hasText: "/31" }).innerText().catch(() => "");
+  /· 1\/31/.test(chipTxt)
+    ? ok("CUT: balance-0 restarts the cycle — next deposit is slot 1", chipTxt)
+    : fail("CUT: cycle restart", JSON.stringify(chipTxt));
+
+  // exclude path: one more deposit → full withdrawal → Exclude pays everything, posts nothing
+  await page.locator('button:has-text("+ Deposit")').first().click({ timeout: 8000 });
+  await page.locator('.modal input[type="number"]').fill("10");
+  await page.locator('button:text-is("Confirm")').click();
+  await page.waitForTimeout(1000);
+  await page.locator('button:has-text("− Withdraw")').first().click({ timeout: 8000 });
+  await page.locator('.modal input[type="number"]').fill("20");
+  await page.locator('button:text-is("Confirm")').click();
+  const exclPrompt = page.locator('[data-testid="cut-confirm"]');
+  await exclPrompt.waitFor({ state: "visible", timeout: 8000 });
+  const exclTxt = await exclPrompt.innerText();
+  exclTxt.includes("Exclude cut — pay GHS 20")
+    ? ok("CUT: exclude option offers the full amount", "Exclude cut — pay GHS 20")
+    : fail("CUT: exclude option", exclTxt.replace(/\s+/g, " ").slice(0, 200));
+  await exclPrompt.locator('button:has-text("Exclude cut")').click();
+  await page.waitForTimeout(1200);
+  const balEx = await page.locator(".lh-balance").innerText().catch(() => "");
+  balEx.trim() === "GHS 0"
+    ? ok("CUT: exclude → full amount paid, balance emptied", balEx.trim())
+    : fail("CUT: balance after exclude", JSON.stringify(balEx));
+
+  // income: exactly one Savings Admin Cut row (include added it; exclude must add none)
+  await page.locator('button:has-text("Back to accounts")').click({ timeout: 8000 });
+  await nav("Reports");
+  await page.locator('button:text-is("Income")').first().click({ timeout: 8000 });
+  await page.waitForTimeout(500);
+  const cutRows = await page.locator('td:has-text("Savings Admin Cut")').count();
+  cutRows === 1
+    ? ok("CUT: income holds exactly one Savings Admin Cut row", `rows=${cutRows}`)
+    : fail("CUT: income rows", `expected1, got ${cutRows}`);
+
+  // ── GUARD: never withdraw more than the displayed balance (Ama: shown 100, typed 200) ──
+  await nav("Savings");
+  await page.locator('input[placeholder="Search member name or ID…"]').fill("Adjoa");
+  await page.waitForTimeout(400);
+  await page.locator(".st-member").first().click({ timeout: 8000 });
+  await page.waitForTimeout(400);
+  const amaBal = await page.locator(".lh-balance").innerText().catch(() => "");
+  amaBal.trim() === "GHS 100"
+    ? ok("GUARD: displayed balance equals transaction sum", amaBal.trim())
+    : fail("GUARD: Ama balance", JSON.stringify(amaBal));
+  await page.locator('button:has-text("− Withdraw")').first().click({ timeout: 8000 });
+  await page.locator('.modal input[type="number"]').fill("200");
+  await page.locator('button:text-is("Confirm")').click();
+  const guardToast = page.getByText("Insufficient available balance", { exact: false });
+  await guardToast.waitFor({ state: "visible", timeout: 4000 });
+  const guardTxt = await guardToast.innerText();
+  guardTxt.includes("reserved for admin's cut")
+    ? ok("GUARD: over-withdrawal blocked — cut reservation applied", guardTxt.slice(0, 90))
+    : fail("GUARD: toast text", guardTxt.slice(0, 140));
+  const promptGone = (await page.locator('[data-testid="cut-confirm"]').count()) === 0;
+  const formStillOpen = (await page.locator(".modal").count()) >= 1;
+  promptGone && formStillOpen
+    ? ok("GUARD: no prompt, withdrawal form stays open, nothing recorded")
+    : fail("GUARD: state", `promptGone=${promptGone} formOpen=${formStillOpen}`);
+  await page.locator('button:text-is("Cancel")').click();
+
+  // ── FULL CYCLE: the 31st deposit feeds income, never the member's balance ──
+  await page.locator('button:has-text("Back to accounts")').click({ timeout: 8000 });
+  await page.waitForTimeout(400);
+  await page.locator('input[placeholder="Search member name or ID…"]').fill("Kojo");
+  await page.waitForTimeout(400);
+  await page.locator(".st-member").first().click({ timeout: 8000 });
+  await page.waitForTimeout(400);
+  await page.locator('button:has-text("+ Deposit")').first().click({ timeout: 8000 });
+  await page.locator('.modal input[type="number"]').fill("310");
+  await page.locator('button:text-is("Confirm")').click();
+  await page.getByText("Transaction of GHS 310 recorded").waitFor({ state: "visible", timeout: 30000 });
+  await page.waitForTimeout(400);
+  const compBal = await page.locator(".lh-balance").innerText().catch(() => "");
+  compBal.trim() === "GHS 300"
+    ? ok("CYCLE: 31 slots — 30 credit the member, the 31st is the cut", compBal.trim())
+    : fail("CYCLE: balance after completion", JSON.stringify(compBal));
+
+  // ── >5 SLOTS: a full-balance request now prompts about the cut too ──
+  await page.locator('button:has-text("+ Deposit")').first().click({ timeout: 8000 });
+  await page.locator('.modal input[type="number"]').fill("60");
+  await page.locator('button:text-is("Confirm")').click();
+  await page.getByText("Transaction of GHS 60 recorded").waitFor({ state: "visible", timeout: 20000 });
+  await page.waitForTimeout(400);
+  // Carry-forward: this cycle's Total column must open on the prior cycles'
+  // closing balance (300) + the first deposit (10) — not restart at 10.
+  const carryCell = await page.locator(".total-cell").first().innerText().catch(() => "");
+  carryCell.includes("310")
+    ? ok("CARRY: cycle Total continues from prior cycles (300 + 10 = 310)", carryCell.trim())
+    : fail("CARRY: first grid Total cell", JSON.stringify(carryCell));
+  await page.locator('button:has-text("− Withdraw")').first().click({ timeout: 8000 });
+  await page.locator('.modal input[type="number"]').fill("360");
+  await page.locator('button:text-is("Confirm")').click();
+  const bigPrompt = page.locator('[data-testid="cut-confirm"]');
+  await bigPrompt.waitFor({ state: "visible", timeout: 8000 });
+  const bigTxt = await bigPrompt.innerText();
+  bigTxt.includes("This cycle has 6 deposits") &&
+  bigTxt.includes("Include cut — pay GHS 350") &&
+  bigTxt.includes("Exclude cut — pay GHS 360")
+    ? ok("PROMPT: 6-slot full withdrawal asks about the cut", "pay GHS 350 (include) / GHS 360 (exclude)")
+    : fail("PROMPT: 6-slot content", bigTxt.replace(/\s+/g, " ").slice(0, 220));
+  await bigPrompt.locator('button:has-text("Include cut")').click();
+  await page.waitForTimeout(1400);
+  const bigBal = await page.locator(".lh-balance").innerText().catch(() => "");
+  bigBal.trim() === "GHS 0"
+    ? ok("PROMPT: include empties balance → cycle restarts", bigBal.trim())
+    : fail("PROMPT: balance after include", JSON.stringify(bigBal));
+
+  // ── the date the admin picks on the deposit form is the date on record ──
+  await page.locator('button:has-text("Back to accounts")').click({ timeout: 8000 });
+  await page.waitForTimeout(400);
+  await page.locator('input[placeholder="Search member name or ID…"]').fill("Sena");
+  await page.waitForTimeout(400);
+  await page.locator(".st-member").first().click({ timeout: 8000 });
+  await page.waitForTimeout(400);
+  await page.locator('button:has-text("+ Deposit")').first().click({ timeout: 8000 });
+  await page.locator('.modal input[type="number"]').fill("20");
+  await page.locator('.modal input[type="date"]').fill("2026-11-15");
+  await page.locator('button:text-is("Confirm")').click();
+  await page.getByText("Transaction of GHS 20 recorded").waitFor({ state: "visible", timeout: 15000 });
+  await page.waitForTimeout(400);
+  const dateCell = await page.locator('td:has-text("2026-11-15")').first().isVisible().catch(() => false);
+  dateCell
+    ? ok("DATE: picked deposit date lands on the record", "2026-11-15 shown in the grid")
+    : fail("DATE: deposit date", "picked date not on the grid");
+
+  // ── Admin Income stat = every earned cut (2 includes + 1 completion = GHS 30) ──
+  await page.locator('button:has-text("Back to accounts")').click({ timeout: 8000 });
+  await page.waitForTimeout(500);
+  const adminIncome = await page
+    .locator(".stat-card", { hasText: "Admin Income" })
+    .locator(".stat-value")
+    .innerText()
+    .catch(() => "");
+  adminIncome.trim() === "GHS 30"
+    ? ok("CONNECTED: Admin Income stat = all earned cuts", adminIncome.trim())
+    : fail("CONNECTED: Admin Income stat", JSON.stringify(adminIncome));
+
+  // ── Reports income: include + completion + include = exactly3 rows ──
+  await nav("Reports");
+  await page.locator('button:text-is("Income")').first().click({ timeout: 8000 });
+  await page.waitForTimeout(500);
+  const finalCutRows = await page.locator('td:has-text("Savings Admin Cut")').count();
+  finalCutRows === 3
+    ? ok("CONNECTED: Reports income holds every cut", `rows=${finalCutRows}`)
+    : fail("CONNECTED: income rows", `expected 3, got ${finalCutRows}`);
 
   // ── DASHBOARD: Monthly Expenses card ──
   await nav("Dashboard");

@@ -904,6 +904,9 @@ export function printGuarantorForm({ loan = {}, customer = {}, guarantors = [], 
 
 // ─── 4. MEMBER SAVINGS STATEMENT ─────────────────────────────────────────────
 export function printMemberSavingsStatement({ customer = {}, transactions = [], periodLabel = "All time", settings = {} }) {
+  // Rows arrive pre-balanced over the member's FULL history (the caller
+  // balances first, then filters) — render the given balanceAfter as-is;
+  // recomputing here would restart the running balance at 0 for every period.
   const rows = [...(transactions || [])].sort(
     (a, b) => String(b.date || "").localeCompare(String(a.date || ""))
   );
@@ -915,7 +918,7 @@ export function printMemberSavingsStatement({ customer = {}, transactions = [], 
       <td>${pmEsc(t.date || "—")}</td>
       <td>${isDep ? "Deposit" : "Withdrawal"}${t.isAdminCut || String(t.description || "").includes("[ADMIN CUT]") ? " (admin)" : ""}</td>
       <td class="num" style="color:${isDep ? "#059669" : "#dc2626"};font-weight:700;">${isDep ? "+" : "−"} ${pmMoney(t.amount)}</td>
-      <td class="num">${pmMoney(t.balanceAfter)}</td>
+      <td class="num">${t.balanceAfter != null ? pmMoney(t.balanceAfter) : "—"}</td>
       <td>${pmEsc(t.description || "—")}</td>
     </tr>`;
   }).join("");
@@ -1012,7 +1015,7 @@ export function printSavingsLedger({ transactions = [], periodLabel = "All time"
 }
 
 // ─── 6. COMPANY LOANS REPORT ─────────────────────────────────────────────────
-export function printLoansReport({ loans = [], customers = [], periodLabel = "All time", periodMonth = "", settings = {} }) {
+export function printLoansReport({ loans = [], customers = [], periodLabel = "All time", periodMonth = "", periodRange = null, settings = {} }) {
   const custById = new Map((customers || []).map((c) => [c.id, c]));
   const rows = [...(loans || [])].sort((a, b) => String(a.loanId || "").localeCompare(String(b.loanId || "")));
   const byStatus = { active: { n: 0, principal: 0, outstanding: 0 }, pending: { n: 0, principal: 0, outstanding: 0 }, closed: { n: 0, principal: 0, outstanding: 0 } };
@@ -1038,9 +1041,14 @@ export function printLoansReport({ loans = [], customers = [], periodLabel = "Al
     </tr>`;
   }).join("");
 
-  const disbursedInPeriod = periodMonth
-    ? rows.filter((l) => l.disbursed && String(l.disbursed).slice(0, 7) === periodMonth).length
-    : null;
+  const disbursedInPeriod = periodRange
+    ? rows.filter((l) => {
+        const d = l.disbursed ? String(l.disbursed).slice(0, 10) : "";
+        return d && (!periodRange.from || d >= periodRange.from) && (!periodRange.to || d <= periodRange.to);
+      }).length
+    : periodMonth
+      ? rows.filter((l) => l.disbursed && String(l.disbursed).slice(0, 7) === periodMonth).length
+      : null;
 
   const body = `
     <div class="kpis">
@@ -1092,7 +1100,14 @@ export function printLoansReport({ loans = [], customers = [], periodLabel = "Al
 }
 
 // ─── 7. COMPANY SAVINGS REPORT ───────────────────────────────────────────────
-export function printSavingsReport({ customers = [], transactions = [], periodLabel = "All time", settings = {} }) {
+export function printSavingsReport({
+  customers = [],
+  transactions = [],
+  periodLabel = "All time",
+  settings = {},
+  pool: poolArg,
+  activeSavers: activeArg,
+}) {
   const rows = [...(transactions || [])].sort(
     (a, b) => String(b.date || "").localeCompare(String(a.date || ""))
   );
@@ -1105,8 +1120,10 @@ export function printSavingsReport({ customers = [], transactions = [], periodLa
       wdr += Number(t.amount) || 0;
     }
   }
-  const pool = (customers || []).reduce((s, c) => s + (Number(c.savings) || 0), 0);
-  const activeSavers = (customers || []).filter((c) => (Number(c.savings) || 0) > 0).length;
+  // Caller may pass tx-derived totals across ALL cycles; raw customer.savings
+  // stays as the fallback for callers that don't (Reports page).
+  const pool = poolArg != null ? Number(poolArg) || 0 : (customers || []).reduce((s, c) => s + (Number(c.savings) || 0), 0);
+  const activeSavers = activeArg != null ? Number(activeArg) || 0 : (customers || []).filter((c) => (Number(c.savings) || 0) > 0).length;
   const MAX = 300;
   const shown = rows.slice(0, MAX);
   const bodyRows = shown.map((t) => {

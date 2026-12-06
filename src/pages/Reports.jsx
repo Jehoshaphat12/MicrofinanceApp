@@ -15,6 +15,9 @@ export default function Reports() {
   const { customers, loans, income, expenses, employees, settings, savingsTransactions, loading } = useApp();
   const [tab, setTab] = useState("revenue");
   const [filterMonth, setFilterMonth] = useState("");
+  const [reportMode, setReportMode] = useState("month"); // "month" | "range"
+  const [filterFrom, setFilterFrom] = useState("");
+  const [filterTo, setFilterTo] = useState("");
   const [printPicker, setPrintPicker] = useState(null);
   const isMobile = useIsMobile();
 
@@ -30,8 +33,19 @@ export default function Reports() {
   const totalLoanBook = activeLoans.reduce((s, l) => s + (l?.balance || 0), 0);
 
   // Filter by month
-  const filteredIncome = filterMonth ? incomeList.filter(i => i?.date?.startsWith(filterMonth)) : incomeList;
-  const filteredExpenses = filterMonth ? expensesList.filter(e => e?.date?.startsWith(filterMonth)) : expensesList;
+  const inRange = (d) => (!filterFrom || d >= filterFrom) && (!filterTo || d <= filterTo);
+  const filteredIncome =
+    reportMode === "range"
+      ? incomeList.filter(i => inRange(String(i?.date || "")))
+      : filterMonth
+        ? incomeList.filter(i => i?.date?.startsWith(filterMonth))
+        : incomeList;
+  const filteredExpenses =
+    reportMode === "range"
+      ? expensesList.filter(e => inRange(String(e?.date || "")))
+      : filterMonth
+        ? expensesList.filter(e => e?.date?.startsWith(filterMonth))
+        : expensesList;
   const totalIncome = filteredIncome.reduce((s, i) => s + (i?.amount || 0), 0);
   const totalExpenses = filteredExpenses.reduce((s, e) => s + (e?.amount || 0), 0);
 
@@ -44,9 +58,21 @@ export default function Reports() {
   const incomeByCategory = groupBy(filteredIncome, "category");
   const expenseByCategory = groupBy(filteredExpenses, "category");
 
-  const reportPeriodLabel = filterMonth
-    ? new Date(filterMonth + "-01T00:00:00").toLocaleDateString("en-GB", { month: "long", year: "numeric" })
-    : "All time";
+  const MONTHS_R = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const fmtDayR = (v) => { const [y, m, d] = String(v).split("-"); return `${Number(d)} ${MONTHS_R[Number(m) - 1] || ""} ${y}`; };
+  const rangeLabelR = (from, to) => {
+    if (from && to) return `${fmtDayR(from)} – ${fmtDayR(to)}`;
+    if (from) return `From ${fmtDayR(from)}`;
+    if (to) return `Until ${fmtDayR(to)}`;
+    return "All time";
+  };
+  const reportPeriodLabel =
+    reportMode === "range"
+      ? rangeLabelR(filterFrom, filterTo)
+      : filterMonth
+        ? new Date(filterMonth + "-01T00:00:00").toLocaleDateString("en-GB", { month: "long", year: "numeric" })
+        : "All time";
+  const reportFilterActive = reportMode === "range" ? !!(filterFrom || filterTo) : !!filterMonth;
   const reportPrintMenu = [
     {
       label: "Loans report (company)",
@@ -56,7 +82,8 @@ export default function Reports() {
           loans: loansList,
           customers: customersList,
           periodLabel: reportPeriodLabel,
-          periodMonth: filterMonth || "",
+          periodMonth: reportMode === "range" ? "" : filterMonth || "",
+          periodRange: reportMode === "range" && (filterFrom || filterTo) ? { from: filterFrom, to: filterTo } : null,
           settings: settings || {},
         }),
     },
@@ -93,8 +120,29 @@ export default function Reports() {
         </div>
         <div style={{ display: "flex", gap: 10 }}>
           {(tab === "income") && (
-            <input type="month" style={{ ...styles.input, width: "auto", marginBottom: 0, padding: "8px 12px" }}
-              value={filterMonth} onChange={e => setFilterMonth(e.target.value)} title="Filter by month" />
+            <>
+              <select
+                value={reportMode}
+                onChange={e => setReportMode(e.target.value)}
+                aria-label="Report filter mode"
+                style={{ ...styles.input, width: "auto", marginBottom: 0, padding: "8px 12px" }}
+              >
+                <option value="month">Month</option>
+                <option value="range">Custom range…</option>
+              </select>
+              {reportMode === "month" ? (
+                <input type="month" style={{ ...styles.input, width: "auto", marginBottom: 0, padding: "8px 12px" }}
+                  value={filterMonth} onChange={e => setFilterMonth(e.target.value)} title="Filter by month" />
+              ) : (
+                <>
+                  <input type="date" style={{ ...styles.input, width: "auto", marginBottom: 0, padding: "8px 12px" }}
+                    value={filterFrom} onChange={e => setFilterFrom(e.target.value)} aria-label="Report from date" />
+                  <span style={{ alignSelf: "center", color: "var(--text-subtle)", fontWeight: 700 }}>–</span>
+                  <input type="date" style={{ ...styles.input, width: "auto", marginBottom: 0, padding: "8px 12px" }}
+                    value={filterTo} onChange={e => setFilterTo(e.target.value)} aria-label="Report to date" />
+                </>
+              )}
+            </>
           )}
           <button
             className="btn-export"
@@ -153,7 +201,7 @@ export default function Reports() {
       {tab === "income" && (
         <div className="two-col-grid" style={{ marginTop:0 }}>
           <div style={styles.card}>
-            <h3 style={styles.cardTitle}>Income Statement{filterMonth ? ` — ${filterMonth}` : " (All Time)"}</h3>
+            <h3 style={styles.cardTitle}>Income Statement{reportFilterActive ? ` — ${reportPeriodLabel}` : " (All Time)"}</h3>
             <p style={{ fontWeight: 700, color: "#10b981", marginBottom: 8 }}>INCOME</p>
             {Object.entries(incomeByCategory).map(([cat, amt], i) => <ReportRow key={i} label={cat} value={amt} />)}
             <div style={{ borderTop: "1px solid var(--border)", marginTop: 4, paddingTop: 8, display: "flex", justifyContent: "space-between" }}>

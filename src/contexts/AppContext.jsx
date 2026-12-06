@@ -4,6 +4,7 @@ import { generateSchedule } from '../utils/loanEngine';
 import { validateInstallmentPayment, allocationFor, toPesewas, fromPesewas, sortByPeriod } from '../utils/paymentRules';
 import { fmtCur } from '../utils/formatters';
 import { logAction } from '../utils/auditLog';
+import { getCycleState, CYCLE_SIZE } from '../utils/savingsCycles';
 
 const AppContext = createContext();
 
@@ -360,18 +361,22 @@ export function AppProvider({ children }) {
 
 
     // ── Savings ───────────────────────────────────────────────────────────────────
-  const recordSavingsDeposit = async (customerId, amount, description) => {
+  const recordSavingsDeposit = async (customerId, amount, description, date) => {
     try {
-      const c = customers.find(x => x.id === customerId);
+      // Fresh read per chunk: the auto-split loop runs several saves inside one
+      // submit, and the React state closure would otherwise re-use a stale balance.
+      const c = ((await pb.getCustomers()).data || []).find(x => x.id === customerId);
       if (!c) return { success: false, error: 'Customer not found' };
 
-      // Calculate if this is the 31st deposit
-      const custTx = savingsTransactions.filter(t => t.customerId === customerId && t.type === 'deposit');
-      const depCount = custTx.length;
-      const isAdminCut = (depCount + 1) % 31 === 0;
+      // Which slot is this deposit in the member's current cycle?
+      // (fresh fetch: React state can lag mid multi-slot auto-split)
+      const txList = (await pb.getSavingsTransactions()).data || [];
+      const cyc = getCycleState(txList.filter(t => t.customerId === customerId));
+      const isAdminCut = cyc.slotsInCycle === CYCLE_SIZE - 1; // this deposit is slot #31
 
-      // If it's the 31st deposit, it does NOT go to the client's savings
-      const newBal = isAdminCut ? Number(c.savings || 0) : Number(c.savings || 0) + Number(amount);
+      // If it's the 31st deposit, it does NOT go to the client's savings.
+      // Balance is derived from transactions — the same number every screen shows.
+      const newBal = isAdminCut ? cyc.txBalance : cyc.txBalance + Number(amount);
       
       if (!isAdminCut) {
         const r = await pb.updateCustomer(customerId, { savings: newBal });
@@ -386,7 +391,7 @@ export function AppProvider({ children }) {
         type: 'deposit', 
         amount: Number(amount), 
         description: isAdminCut ? (description ? `[ADMIN CUT] ${description}` : 'Admin Cut') : (description || 'Savings deposit'), 
-        date: new Date().toISOString().split('T')[0], 
+        date: date || new Date().toISOString().split('T')[0],
         balanceAfter: newBal, 
         performedBy: user?.id ?? '', 
         performedByName: user?.name ?? user?.username ?? 'Unknown' 
@@ -398,7 +403,7 @@ export function AppProvider({ children }) {
           category: 'Savings Admin Cut',
           amount: Number(amount),
           description: `31st deposit cut - ${c.name} (${c.memberId})`,
-          date: new Date().toISOString().split('T')[0]
+          date: date || new Date().toISOString().split('T')[0]
         });
       }
 
@@ -412,32 +417,60 @@ export function AppProvider({ children }) {
     } catch (e) { return { success: false, error: e.message }; }
   };
 
-  const recordSavingsWithdrawal = async (customerId, amount, description) => {
+  const recordSavingsWithdrawal = async (customerId, amount, description, date, opts = {}) => {
     try {
       const c = customers.find(x => x.id === customerId);
       if (!c) return { success: false, error: 'Customer not found' };
 
-      // Calculate reserved admin cut
-      const custTx = savingsTransactions.filter(t => t.customerId === customerId && t.type === 'deposit');
-      const depCount = custTx.length;
-      const isCycleComplete = depCount === 0 || depCount % 31 === 0;
-      const reserved = isCycleComplete ? 0 : Number(c.customAmount || 0);
-      
-      const available = Math.max(0, Number(c.savings || 0) - reserved);
+      // Cycle-aware cut: one slot — configured amount, else the cycle's first actual deposit
+      const txList = (await pb.getSavingsTransactions()).data || [];
+      const cyc = getCycleState(txList.filter(t => t.customerId === customerId));
+      // Validate against the transaction-derived balance — the exact number the hero
+      // shows. The raw savings field can drift on imported/legacy data; the screen
+      // must never disagree with what is actually withdrawable.
+      const balance = cyc.txBalance;
+      const cut = cyc.inCycle ? (Number(c.customAmount) > 0 ? Number(c.customAmount) : (cyc.firstDep || 0)) : 0;
+      const available = Math.max(0, balance - cut);
+      const typed = Number(amount);
+      const isFullBalance = balance > 0 && Math.abs(typed - balance) < 0.001;
+      // ANY full-balance request on an open cycle asks the admin about the cut
+      const promptable = isFullBalance && cyc.inCycle && cut > 0;
 
-      if (Number(amount) > available) {
-        return { success: false, error: `Insufficient available balance. ${fmtCur(reserved)} is reserved for admin's cut until the 31st deposit.` };
+      // Early full withdrawal on a short cycle (≤5 slots): the admin decides about the cut
+      if (promptable && opts.includeCut == null) {
+        return { success: false, needsCutConfirm: true, cut, balance, payout: balance - cut, slotsInCycle: cyc.slotsInCycle };
       }
 
-      const newBal = Number(c.savings || 0) - Number(amount);
-      const r = await pb.updateCustomer(customerId, { savings: newBal });
-      if (!r.success) return r;
+      // Anything above the available balance stays protected
+      // (6–30 slot full withdrawals keep being blocked by the reservation)
+      if (typed > available + 0.001 && !(promptable && opts.includeCut != null)) {
+        return { success: false, error: `Insufficient available balance. ${fmtCur(cut)} is reserved for admin's cut until the 31st deposit.` };
+      }
 
       const user = pb.getCurrentUser();
-      await pb.createSavingsTransaction({ customerId, customerName: c.name, memberId: c.memberId, type: 'withdrawal', amount: Number(amount), description: description || 'Savings withdrawal', date: new Date().toISOString().split('T')[0], balanceAfter: newBal, performedBy: user?.id ?? '', performedByName: user?.name ?? user?.username ?? 'Unknown' });
+      const txDate = date || new Date().toISOString().split('T')[0];
+      const newBal = Math.max(0, balance - typed);
+
+      // Include: pay balance − cut, sweep the cut out of savings into income (balance → 0 → cycle restarts)
+      if (promptable && opts.includeCut === true) {
+        const payout = balance - cut;
+        const r = await pb.updateCustomer(customerId, { savings: 0 });
+        if (!r.success) return r;
+        await pb.createSavingsTransaction({ customerId, customerName: c.name, memberId: c.memberId, type: 'withdrawal', amount: payout, description: description || 'Savings withdrawal', date: txDate, balanceAfter: cut, performedBy: user?.id ?? '', performedByName: user?.name ?? user?.username ?? 'Unknown' });
+        await pb.createSavingsTransaction({ customerId, customerName: c.name, memberId: c.memberId, type: 'withdrawal', amount: cut, description: '[ADMIN CUT] Early exit cut — included by admin', date: txDate, balanceAfter: 0, performedBy: user?.id ?? '', performedByName: user?.name ?? user?.username ?? 'Unknown' });
+        await pb.createIncome({ category: 'Savings Admin Cut', amount: cut, description: `Early exit cut - ${c.name} (${c.memberId})`, date: txDate });
+        setCustomers(p => p.map(x => x.id === customerId ? { ...x, savings: 0 } : x));
+        await logAction('SAVINGS_WITHDRAWAL', 'savings_transactions', customerId, { amount: typed, payout, adminCut: cut, includeCut: true, newBalance: 0, customer: c?.name });
+        await loadAllData({ silent: true });
+        return { success: true, newBalance: 0, cutApplied: cut, payout };
+      }
+
+      // Normal path: partials, between-cycle withdrawals, and exclude-cut full withdrawals
+      const r = await pb.updateCustomer(customerId, { savings: newBal });
+      if (!r.success) return r;
+      await pb.createSavingsTransaction({ customerId, customerName: c.name, memberId: c.memberId, type: 'withdrawal', amount: typed, description: description || 'Savings withdrawal', date: txDate, balanceAfter: newBal, performedBy: user?.id ?? '', performedByName: user?.name ?? user?.username ?? 'Unknown' });
       setCustomers(p => p.map(x => x.id === customerId ? { ...x, savings: newBal } : x));
-      
-      await logAction('SAVINGS_WITHDRAWAL', 'savings_transactions', customerId, { amount, newBalance: newBal, customer: c?.name });
+      await logAction('SAVINGS_WITHDRAWAL', 'savings_transactions', customerId, { amount: typed, newBalance: newBal, adminCutIncluded: promptable ? false : undefined, customer: c?.name });
       await loadAllData({ silent: true });
       return { success: true, newBalance: newBal };
     } catch (e) { return { success: false, error: e.message }; }
@@ -449,6 +482,13 @@ export function AppProvider({ children }) {
       const c = customers.find(x => x.id === customerId);
       if (!c) return { success: false, error: 'Customer not found' };
 
+      // Admin-cut rows are tied to income records — editing them would desync the books
+      const beforeTx = (await pb.getSavingsTransactions()).data || [];
+      const target = beforeTx.find(t => t.id === txId);
+      if (target && String(target.description || '').startsWith('[ADMIN CUT]')) {
+        return { success: false, error: "Admin cut transactions can't be edited — they are tied to income records." };
+      }
+
       // 1. Update the transaction record
       const txRes = await pb.updateSavingsTransaction(txId, { 
         amount: Number(newAmount), 
@@ -456,10 +496,10 @@ export function AppProvider({ children }) {
       });
       if (!txRes.success) return txRes;
 
-      // 2. Adjust the customer's balance by the difference
-      const diff = Number(newAmount) - Number(oldAmount);
-      const newBal = Number(c.savings || 0) + diff;
-      
+      // 2. Re-derive the balance from transactions so the field can never drift
+      const afterTx = (await pb.getSavingsTransactions()).data || [];
+      const newBal = getCycleState(afterTx.filter(t => t.customerId === customerId)).txBalance;
+
       const custRes = await pb.updateCustomer(customerId, { savings: newBal });
       if (!custRes.success) return custRes;
 

@@ -1166,6 +1166,7 @@ import { fmtCur, fmtDate, formatTxDateLabel } from "../utils/formatters";
 import { LoadingSpinner } from "../App";
 import { exportExcel, beginPrint, printSavingsReceipt, printSavingsLedger, printSavingsReport, printMemberSavingsStatement } from "../utils/exportExcel";
 import PrintPicker from "../components/common/PrintPicker.jsx";
+import { withRunningBalance } from "../utils/savingsCycles";
 import { can } from "../utils/permissions";
 import './savingsStyle.css'
 import { getPhotoUrl } from "../components/common/PhotoUpload.jsx";
@@ -1191,6 +1192,7 @@ const PERIOD_OPTIONS = [
   { value: "last_month", label: "Last month" },
   { value: "this_year", label: "This year" },
   { value: "last_year", label: "Last year" },
+  { value: "custom", label: "Custom range…" },
 ];
 
 function periodRange(p) {
@@ -1209,6 +1211,19 @@ function periodRange(p) {
 }
 
 const periodLabelFor = (p) => (PERIOD_OPTIONS.find((o) => o.value === p) || PERIOD_OPTIONS[0]).label;
+
+const MONTH_ABBR = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const fmtDay = (s) => {
+  const [y, m, d] = String(s).split("-");
+  return `${Number(d)} ${MONTH_ABBR[Number(m) - 1] || ""} ${y}`;
+};
+/** Label for an arbitrary From–To range (empty ends stay open). */
+const rangeLabel = (from, to) => {
+  if (from && to) return `${fmtDay(from)} – ${fmtDay(to)}`;
+  if (from) return `From ${fmtDay(from)}`;
+  if (to) return `Until ${fmtDay(to)}`;
+  return "All time";
+};
 
 function getCycles(customerTx) {
   const allTx = [...customerTx].sort((a, b) =>
@@ -1230,6 +1245,12 @@ function getCycles(customerTx) {
       }
     } else {
       currentWiths.push(tx);
+      // Balance emptied → the cycle closes; the next deposit starts a fresh one
+      if (tx.balanceAfter != null && Number(tx.balanceAfter) <= 0 && currentDeps.length > 0) {
+        cycles.push({ deposits: [...currentDeps], withdrawals: [...currentWiths] });
+        currentDeps = [];
+        currentWiths = [];
+      }
     }
   });
 
@@ -1243,7 +1264,12 @@ function getCycles(customerTx) {
     cy.clientTotal = cy.deposits.slice(0, CLIENT_KEEP).reduce((s, d) => s + d.amount, 0) 
                    - cy.withdrawals.reduce((s, w) => s + w.amount, 0);
     cy.adminDeposit = cy.deposits[CLIENT_KEEP] || null;
-    cy.adminTotal = cy.adminDeposit ? cy.adminDeposit.amount : 0;
+    // Earned cut = completed-cycle deposit + any early-exit [ADMIN CUT] sweep in this cycle
+    cy.adminTotal =
+      (cy.adminDeposit ? cy.adminDeposit.amount : 0) +
+      cy.withdrawals
+        .filter((w) => String(w.description || "").startsWith("[ADMIN CUT]"))
+        .reduce((s, w) => s + (Number(w.amount) || 0), 0);
   });
 
   return cycles;
@@ -1265,13 +1291,19 @@ export default function Savings({ showToast }) {
   const [search, setSearch] = useState("");
   const [txSearch, setTxSearch] = useState("");
   const [txPeriod, setTxPeriod] = useState("all");
+  const [txRangeFrom, setTxRangeFrom] = useState("");
+  const [txRangeTo, setTxRangeTo] = useState("");
   const [stmtMonth, setStmtMonth] = useState("");
   const [stmtYear, setStmtYear] = useState("");
+  const [stmtMode, setStmtMode] = useState("month"); // "month" | "range"
+  const [stmtFrom, setStmtFrom] = useState("");
+  const [stmtTo, setStmtTo] = useState("");
   const [printPicker, setPrintPicker] = useState(null);
   const [memberTab, setMemberTab] = useState("grid");
   const [tab, setTab] = useState("accounts");
   const [activeModal, setActiveModal] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [cutConfirm, setCutConfirm] = useState(null); // early full-withdrawal cut prompt
   const [viewCustomer, setViewCustomer] = useState(null);
   const [activeCycleIdx, setActiveCycleIdx] = useState(null);
   
@@ -1318,7 +1350,8 @@ export default function Savings({ showToast }) {
       totalClient += cy.clientTotal;
       totalAdmin += cy.adminTotal;
     });
-    if (cycles.length > 0 && cycles[cycles.length - 1].clientTotal > 0) activeSavers++;
+    // Active = actual total balance across ALL cycles is above zero
+    if (cycles.reduce((s, cy) => s + cy.clientTotal, 0) > 0) activeSavers++;
     
     getCustTx(c.id).forEach((t) => {
       if (t.type === "deposit") {
@@ -1345,22 +1378,16 @@ export default function Savings({ showToast }) {
 
   let globalTxs = [];
   allCust.forEach((c) => {
-    const sortedTx = getCustTx(c.id).sort((a, b) => new Date(a.created) - new Date(b.created));
-    let balance = 0;
-    let depCount = 0;
-    sortedTx.forEach((tx) => {
-      if (tx.type === "deposit") {
-        depCount++;
-        if (depCount % CYCLE_SIZE !== 0) balance += tx.amount;
-      } else {
-        balance -= tx.amount;
-      }
-      globalTxs.push({ ...tx, customerName: c.name, memberId: c.memberId, balanceAfter: balance });
+    // One source of truth: same cycle maths as the hero/grid, cumulative across
+    // all cycles (the old hand-rolled loop never reset its slot counter on a
+    // full-withdrawal restart, so cut slots — and balances — drifted).
+    withRunningBalance(getCustTx(c.id)).forEach((tx) => {
+      globalTxs.push({ ...tx, customerName: c.name, memberId: c.memberId });
     });
   });
   globalTxs.sort((a, b) => new Date(b.created) - new Date(a.created));
 
-  const txPeriodRange = periodRange(txPeriod);
+  const txPeriodRange = txPeriod === "custom" ? { from: txRangeFrom, to: txRangeTo } : periodRange(txPeriod);
   const filteredGlobalTx = globalTxs.filter((t) => {
     const d = t.date || "";
     if (txPeriodRange.from && d < txPeriodRange.from) return false;
@@ -1371,7 +1398,7 @@ export default function Savings({ showToast }) {
       (t.description || "").toLowerCase().includes(txSearch.toLowerCase())
     );
   });
-  const txPeriodLabel = periodLabelFor(txPeriod);
+  const txPeriodLabel = txPeriod === "custom" ? rangeLabel(txRangeFrom, txRangeTo) : periodLabelFor(txPeriod);
   const companySavingsMenu = [
     {
       label: "Transaction history (period)",
@@ -1381,7 +1408,16 @@ export default function Savings({ showToast }) {
     {
       label: "Savings report (company)",
       icon: "chart",
-      onClick: () => printSavingsReport({ customers: allCust, transactions: filteredGlobalTx, periodLabel: txPeriodLabel, settings: settings || {} }),
+      onClick: () =>
+        printSavingsReport({
+          customers: allCust,
+          transactions: filteredGlobalTx,
+          periodLabel: txPeriodLabel,
+          settings: settings || {},
+          // tx-derived totals (all cycles), not the raw savings field
+          pool: totalClient,
+          activeSavers: activeSavers,
+        }),
     },
   ];
 
@@ -1443,6 +1479,12 @@ export default function Savings({ showToast }) {
       }
     } else {
       const res = await recordSavingsWithdrawal(c.id, amount, form.description, form.date);
+      if (res.needsCutConfirm) {
+        // Hold the receipt window (if any) and ask the admin about the cut before saving
+        setSubmitting(false);
+        setCutConfirm({ ...res, customer: c, amount, description: form.description, date: form.date, printWin, shouldPrint });
+        return;
+      }
       if (res.success) {
         finalNewBalance = res.newBalance;
       } else {
@@ -1461,6 +1503,7 @@ export default function Savings({ showToast }) {
           institutionAddress: settings?.address || "",
           institutionPhone: settings?.phone || "",
           logo: settings?.savingsPrintLogo || "",
+          win: printWin,
           isDeposit,
           member: {
             name: c.name,
@@ -1475,6 +1518,47 @@ export default function Savings({ showToast }) {
       showToast(`Transaction of ${fmtCur(amount)} recorded!`);
       setActiveModal(null);
     }
+  };
+
+  const confirmCut = async (includeCut) => {
+    const p = cutConfirm;
+    if (!p) return;
+    setCutConfirm(null);
+    setSubmitting(true);
+    const res = await recordSavingsWithdrawal(p.customer.id, p.amount, p.description, p.date, { includeCut });
+    setSubmitting(false);
+    if (!res.success) {
+      if (p.printWin) { try { p.printWin.close(); } catch { /* window already closed */ } }
+      showToast(res.error, "error");
+      return;
+    }
+    if (p.shouldPrint && p.printWin) {
+      printSavingsReceipt({
+        institutionName: settings?.savingsPrintName || settings?.institutionName || "Microfinance",
+        institutionAddress: settings?.address || "",
+        institutionPhone: settings?.phone || "",
+        logo: settings?.savingsPrintLogo || "",
+        win: p.printWin,
+        isDeposit: false,
+        member: { name: p.customer.name, memberId: p.customer.memberId },
+        amount: includeCut ? res.payout : p.amount,
+        newBalance: res.newBalance,
+        description: includeCut
+          ? `${p.description || "Savings withdrawal"} (admin cut ${fmtCur(res.cutApplied)} included)`
+          : p.description,
+        date: fmtDate(p.date || new Date().toLocaleDateString()),
+      });
+    }
+    showToast(includeCut
+      ? `Withdrawal of ${fmtCur(res.payout)} recorded — ${fmtCur(res.cutApplied)} added to admin income`
+      : `Transaction of ${fmtCur(p.amount)} recorded!`);
+    setActiveModal(null);
+  };
+
+  const cancelCutConfirm = () => {
+    const p = cutConfirm;
+    if (p?.printWin) { try { p.printWin.close(); } catch { /* window already closed */ } }
+    setCutConfirm(null);
   };
 
   const handleSaveEditTx = async () => {
@@ -1528,26 +1612,37 @@ export default function Savings({ showToast }) {
 
   // ── Member statement (filter by month/year, printable) ──────────────────
   const memberTxAll = viewCustomer ? getCustTx(viewCustomer.id) : [];
-  const stmtTx = memberTxAll.filter(
-    (t) =>
-      (!stmtMonth || String(t.date || "").slice(5, 7) === stmtMonth) &&
-      (!stmtYear || String(t.date || "").slice(0, 4) === stmtYear)
-  );
+  // Balance across ALL of the member's history first, then keep the period's
+  // rows — filtering first would restart the running balance at 0 every period.
+  const stmtTx = withRunningBalance(memberTxAll).filter((t) => {
+    const d = String(t.date || "");
+    if (stmtMode === "range") {
+      if (stmtFrom && d < stmtFrom) return false;
+      if (stmtTo && d > stmtTo) return false;
+      return true;
+    }
+    return (!stmtMonth || d.slice(5, 7) === stmtMonth) && (!stmtYear || d.slice(0, 4) === stmtYear);
+  });
   const stmtYears = [...new Set(memberTxAll.map((t) => String(t.date || "").slice(0, 4)).filter(Boolean))]
     .sort()
     .reverse();
   const stmtDep = stmtTx.reduce((s, t) => s + (t.type === "deposit" ? Number(t.amount) || 0 : 0), 0);
   const stmtWdr = stmtTx.reduce((s, t) => s + (t.type !== "deposit" ? Number(t.amount) || 0 : 0), 0);
   const stmtPeriodLabel =
-    (stmtMonth ? ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(stmtMonth) - 1] + " " : "") +
-      (stmtYear || "") || "All time";
+    stmtMode === "range"
+      ? rangeLabel(stmtFrom, stmtTo)
+      : ((stmtMonth ? ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(stmtMonth) - 1] + " " : "") +
+          (stmtYear || "")) || "All time";
   const memberStmtMenu = [
     {
       label: "Savings statement",
       icon: "file-text",
       onClick: () =>
         printMemberSavingsStatement({
-          customer: viewCustomer || {},
+          // Actual total balance (all cycles), never the raw per-cycle field
+          customer: viewCustomer
+            ? { ...viewCustomer, savings: ledgerCycles.reduce((s, cy) => s + cy.clientTotal, 0) }
+            : {},
           transactions: stmtTx,
           periodLabel: stmtPeriodLabel,
           settings: {
@@ -1579,7 +1674,10 @@ export default function Savings({ showToast }) {
       ...cycle.withdrawals.map(w => ({ ...w, isDep: false }))
     ].sort((a, b) => (a.date || "").localeCompare(b.date || "") || (a.created || "").localeCompare(b.created || ""));
 
+    // Carry-forward: this cycle opens with everything prior cycles left the member
+    // for, so the Total column always shows the real balance — never a 0 restart.
     let running = 0;
+    for (let i = 0; i < idx; i++) running += cycles[i].clientTotal;
     let depCount = 0;
     const rows = [];
 
@@ -1817,6 +1915,17 @@ export default function Savings({ showToast }) {
                   <option key={o.value} value={o.value}>{o.label}</option>
                 ))}
               </select>
+              {txPeriod === "custom" && (
+                <>
+                  <input type="date" className="period-select" value={txRangeFrom}
+                    onChange={(e) => { setTxRangeFrom(e.target.value); setActiveTxDate(null); }}
+                    aria-label="From date" />
+                  <span style={{ color: "var(--text-subtle)", fontWeight: 700 }}>–</span>
+                  <input type="date" className="period-select" value={txRangeTo}
+                    onChange={(e) => { setTxRangeTo(e.target.value); setActiveTxDate(null); }}
+                    aria-label="To date" />
+                </>
+              )}
               <button
                 className="btn-export"
                 onClick={() => setPrintPicker({ title: "Print savings documents", items: companySavingsMenu })}
@@ -2030,6 +2139,20 @@ export default function Savings({ showToast }) {
             <div className="stmt-head">
               <h4>Transaction History</h4>
               <div className="stmt-controls">
+                <select value={stmtMode} onChange={(e) => setStmtMode(e.target.value)} aria-label="Filter mode">
+                  <option value="month">Month &amp; year</option>
+                  <option value="range">Custom range…</option>
+                </select>
+                {stmtMode === "range" ? (
+                  <>
+                    <input type="date" className="period-select" value={stmtFrom}
+                      onChange={(e) => setStmtFrom(e.target.value)} aria-label="Statement from date" />
+                    <span style={{ color: "var(--text-subtle)", fontWeight: 700 }}>–</span>
+                    <input type="date" className="period-select" value={stmtTo}
+                      onChange={(e) => setStmtTo(e.target.value)} aria-label="Statement to date" />
+                  </>
+                ) : (
+                <>
                 <select value={stmtMonth} onChange={(e) => setStmtMonth(e.target.value)} aria-label="Filter by month">
                   <option value="">All months</option>
                   {["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12"].map((m, i) => (
@@ -2044,6 +2167,8 @@ export default function Savings({ showToast }) {
                     <option key={y} value={y}>{y}</option>
                   ))}
                 </select>
+                </>
+                )}
                 <button
                   className="btn-export"
                   onClick={() => setPrintPicker({ title: "Print statement", items: memberStmtMenu })}
@@ -2191,6 +2316,41 @@ export default function Savings({ showToast }) {
                 disabled={submitting}
               >
                 {submitting ? "..." : "Confirm & Print"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Admin's cut confirmation — early full withdrawal (≤5 slots) */}
+      {cutConfirm && (
+        <div className="overlay" style={{ zIndex: 1300 }}>
+          <div className="modal" data-testid="cut-confirm" role="alertdialog" aria-modal="true" aria-labelledby="cutConfirmTitle" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head">
+              <h2 id="cutConfirmTitle" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <Icon name="minus" size={18} />
+                Include the admin's cut?
+              </h2>
+            </div>
+            <p style={{ color: "var(--text-secondary)", fontSize: 14, lineHeight: 1.55, margin: "6px 0 16px" }}>
+              This cycle has {cutConfirm.slotsInCycle} deposit{cutConfirm.slotsInCycle === 1 ? "" : "s"} and the member is
+              withdrawing their full balance of <strong>{fmtCur(cutConfirm.balance)}</strong>. The admin's cut is{" "}
+              <strong>{fmtCur(cutConfirm.cut)}</strong> — include it in this withdrawal?
+            </p>
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              <button className="btn-confirm" onClick={() => confirmCut(true)} disabled={submitting}>
+                {submitting ? "..." : `Include cut — pay ${fmtCur(cutConfirm.payout)}`}
+              </button>
+              <button className="btn-cancel" onClick={() => confirmCut(false)} disabled={submitting}>
+                {submitting ? "..." : `Exclude cut — pay ${fmtCur(cutConfirm.balance)}`}
+              </button>
+              <button
+                className="btn-cancel"
+                style={{ background: "transparent", color: "var(--text-subtle)", border: "1px solid var(--border)" }}
+                onClick={cancelCutConfirm}
+                disabled={submitting}
+              >
+                Cancel
               </button>
             </div>
           </div>
