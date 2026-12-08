@@ -17,11 +17,9 @@ export function getCycleState(txList) {
       if (!isCutSlot) txBalance += Number(tx.amount) || 0;
       slots++;
     } else {
+      // A full withdrawal empties the balance but does NOT restart the cycle —
+      // slots keep counting so the next deposit continues at the next slot.
       txBalance -= Number(tx.amount) || 0;
-      if (tx.balanceAfter != null && Number(tx.balanceAfter) <= 0) {
-        slots = 0; // full withdrawal → cycle restarts
-        firstDep = null;
-      }
     }
   }
   const slotsInCycle = slots % CYCLE_SIZE;
@@ -47,7 +45,6 @@ export function withRunningBalance(txList) {
       return { ...tx, balanceAfter: bal };
     }
     bal -= Number(tx.amount) || 0;
-    if (tx.balanceAfter != null && Number(tx.balanceAfter) <= 0) slots = 0;
     return { ...tx, balanceAfter: bal };
   });
 }

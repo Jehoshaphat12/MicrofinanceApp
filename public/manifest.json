@@ -1,10 +1,10 @@
 {
-  "name": "Rant Services Investments",
-  "short_name": "Rant Services",
-  "description": "Microfinance Management System by Rant Services",
+  "name": "Kovon Enterprise",
+  "short_name": "Kovon",
+  "description": "Savings & Micro-Credit Management System",
   "icons": [
-    { "src": "/rant_logo_2.png", "sizes": "384x384", "type": "image/png" },
-    { "src": "/rant_logo_new.ico", "sizes": "any", "type": "image/x-icon" }
+    { "src": "/kovon-app-icon.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/kovon.ico", "sizes": "any", "type": "image/x-icon" }
   ],
   "start_url": "./",
   "display": "standalone",

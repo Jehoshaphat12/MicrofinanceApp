@@ -20,7 +20,7 @@ export function useIsMobile(bp = 768) {
 
 /** Solid avatar palette (no gradients) — shared by avatars across pages. */
 export const AVATAR_COLORS = [
-  "#2d76ff", // blue
+  "#178361", // blue
   "#7c3aed", // violet
   "#0ea5e9", // sky
   "#059669", // emerald

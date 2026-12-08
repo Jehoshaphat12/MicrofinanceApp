@@ -33,12 +33,11 @@ export default function Sidebar({ open, asOverlay, page, setPage, onLogout, user
       {/* Logo */}
       <div style={styles.sidebarHeader}>
         <span style={{ display: "flex", alignItems: "center", flexShrink: 0 }}>
-          <img src="/rant_logo_2.png" alt="Rant Services Investments" style={{ width: 30, height: 30, objectFit: "contain" }} />
+          <img src="/kovon-susu-mark.png" alt="Kovon" style={{ width: 30, height: 30, objectFit: "contain", borderRadius: 7 }} />
         </span>
         {showLabel && (
           <span style={{ display: "flex", alignItems: "center", marginLeft: 10, overflow: "hidden" }}>
-            <span style={{ color: "#fff", fontWeight: 700, fontSize: 22, letterSpacing: -1, whiteSpace: "nowrap" }}>Rant</span>
-            <span style={{ color: "#2d76ff", fontWeight: 700, fontSize: 22, whiteSpace: "nowrap" }}>Services</span>
+            <span style={{ color: "#fff", fontWeight: 700, fontSize: 22, letterSpacing: -1, whiteSpace: "nowrap" }}>Kovon</span>
           </span>
         )}
       </div>
@@ -55,8 +54,8 @@ export default function Sidebar({ open, asOverlay, page, setPage, onLogout, user
               style={{
                 ...styles.navItem,
                 background:   active ? "rgba(8, 86, 255, 0.12)" : "transparent",
-                color:        active ? "#2d76ff" : "#94a3b8",
-                borderRight:  active ? "3px solid #2d76ff" : "3px solid transparent",
+                color:        active ? "#178361" : "#94a3b8",
+                borderRight:  active ? "3px solid #178361" : "3px solid transparent",
                 justifyContent: showLabel ? "flex-start" : "center",
               }}
             >
@@ -78,8 +77,8 @@ export default function Sidebar({ open, asOverlay, page, setPage, onLogout, user
           <span style={{
             display: "inline-block",
             marginTop: 3,
-            background: "#2d76ff22",
-            color: "#2d76ff",
+            background: "#17836122",
+            color: "#178361",
             padding: "1px 8px",
             borderRadius: 5,
             fontSize: 11,

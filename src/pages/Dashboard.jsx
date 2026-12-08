@@ -73,7 +73,12 @@ export default function Dashboard({ setPage }) {
 
   const customersList = customers || [];
   const loansList     = loans      || [];
-  const incomeList    = income     || [];
+  // Same non-revenue exclusions as Reports & Accounting: these categories are
+  // duplicate records of flows already counted elsewhere (repayment cash,
+  // savings deposits) — including them would double-count income.
+  const incomeList    = (income || []).filter(
+    (i) => i?.category !== "Loan Repayment" && i?.category !== "Savings Deposit"
+  );
   const expensesList  = expenses   || [];
   const savingsTxList = savingsTransactions || [];
 
@@ -104,8 +109,8 @@ export default function Dashboard({ setPage }) {
   const monthName = now.toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
 
   const stats = [
-    { label: "Total Members", page: "customers", value: customersList.filter(c => c?.status === "active").length, sub: `${customersList.length} registered`, color: "#3b82f6", icon: "customers" },
-    { label: "Loan Portfolio", page: "loans", value: fmtCur(totalLoanBook), sub: `${activeLoans.length} active loans`, color: "#2d76ff", icon: "loans" },
+    { label: "Total Members", page: "customers", value: customersList.filter(c => c?.status === "active").length, sub: `${customersList.length} registered`, color: "#178361", icon: "customers" },
+    { label: "Loan Portfolio", page: "loans", value: fmtCur(totalLoanBook), sub: `${activeLoans.length} active loans`, color: "#178361", icon: "loans" },
     { label: "Total Savings", page: "savings", value: fmtCur(totalSavings), sub: "All members", color: "#10b981", icon: "savings" },
     {
       label: "Deposits Today", page: "savings", value: fmtCur(depositsToday),
@@ -187,8 +192,8 @@ export default function Dashboard({ setPage }) {
                 </tr>
               </thead>
               <tbody>
-                {loansList.slice(0, 4).map(l => (
-                  <tr key={l?.id || Math.random()} style={styles.tr}>
+                {loansList.slice(0, 4).map((l, i) => (
+                  <tr key={l?.id ?? `dash-loan-${i}`} style={styles.tr}>
                     <td style={styles.td}>{l?.customer || "N/A"}</td>
                     <td style={styles.td}>{fmtCur(l?.amount || 0)}</td>
                     <td style={styles.td}><StatusBadge status={l?.status || "unknown"} /></td>
@@ -203,7 +208,7 @@ export default function Dashboard({ setPage }) {
           <h3 style={styles.cardTitle}>Financial Summary</h3>
           <div style={{ padding: "8px 0" }}>
             {[
-              { label: "Total Assets (Loans)",      value: totalLoanBook,                         color: "#2d76ff" },
+              { label: "Total Assets (Loans)",      value: totalLoanBook,                         color: "#178361" },
               { label: "Total Savings (Liability)",  value: totalSavings,                          color: "#10b981" },
               // { label: "Share Capital",              value: totalShares,                           color: "#8b5cf6" },
               { label: "Net Income",                 value: totalIncome - totalExpenses,           color: totalIncome > totalExpenses ? "#10b981" : "#ef4444" },

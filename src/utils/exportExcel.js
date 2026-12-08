@@ -3,6 +3,7 @@
  */
 
 import { getPhotoUrl } from "../components/common/PhotoUpload";
+import { revenueReport, todayStr } from "./revenueAnalytics";
 
 // ─── Excel / CSV ──────────────────────────────────────────────────────────────
 
@@ -121,7 +122,7 @@ function showInAppDocument(html) {
     b.textContent = text;
     b.style.cssText =
       "border:none;border-radius:8px;padding:8px 16px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;" +
-      (primary ? "background:#2d76ff;color:#fff;" : "background:#334155;color:#fff;");
+      (primary ? "background:#178361;color:#fff;" : "background:#334155;color:#fff;");
     return b;
   };
 
@@ -378,7 +379,7 @@ export function printLoanApplicationForm(opts) {
           : ""}">
 
         ${guarantors.length > 1
-          ? `<div style="font-size:12px;font-weight:800;color:#2d76ff;margin-bottom:10px;">
+          ? `<div style="font-size:12px;font-weight:800;color:#178361;margin-bottom:10px;">
                GUARANTOR ${i + 1}</div>`
           : ""}
 
@@ -443,7 +444,7 @@ export function printLoanApplicationForm(opts) {
     padding-bottom:14px;border-bottom:3px solid #0f172a;margin-bottom:6px;">
     <div>
       <div style="font-size:28px;font-weight:900;color:#0f172a;letter-spacing:-1.5px;">
-        <span><img src="${logo || "/rant_logo_sm.png"}" style=" width: 35px; height: auto; margin-right:10px"/></span>${institutionName}
+        <span><img src="${logo || "/kovon-susu-mark.png"}" style=" width: 35px; height: auto; margin-right:10px"/></span>${institutionName}
       </div>
       <div style="font-size:14px;color:#374151;font-weight:700;margin-top:2px;">
         Microfinance Management System
@@ -562,7 +563,7 @@ export function printReceipt(receipt) {
     body{font-family:${FF};background:#fff;padding:24px;max-width:420px;margin:0 auto;}
     .card{border:1px solid #e5e7eb;border-radius:12px;padding:28px;}
     .logo{text-align:center;font-size:22px;font-weight:900;color:#0f172a;margin-bottom:2px;}
-    .logo span{color:#2d76ff;}
+    .logo span{color:#178361;}
     .inst{text-align:center;color:#6b7280;font-size:13px;margin-bottom:14px;}
     .doctitle{background:#0f172a;color:#fff;text-align:center;padding:9px;
       border-radius:8px;font-weight:700;font-size:14px;margin-bottom:14px;}
@@ -576,7 +577,7 @@ export function printReceipt(receipt) {
     @media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact;}}
   </style></head><body>
   <div class="card">
-    <div class="logo"><span><img src="${logo || "/rant_logo_md.png"}" style=" width: 35px; height: auto; margin-right:10px"/></span>${institutionName}</div>
+    <div class="logo"><span><img src="${logo || "/kovon-susu-mark.png"}" style=" width: 35px; height: auto; margin-right:10px"/></span>${institutionName}</div>
     <div class="inst">Microfinance Management System</div>
     <div class="doctitle">${title}</div>
     <table>${rows}</table>
@@ -659,7 +660,7 @@ function docShell({ title, subtitle = "", institutionName, institutionAddress, i
 </style></head><body>
 <div class="hd">
   <div class="brand">
-    <img src="${logo || "/rant_logo_md.png"}" alt="" onerror="this.style.display='none'"/>
+    <img src="${logo || "/kovon-susu-mark.png"}" alt="" onerror="this.style.display='none'"/>
     <div>
       <div class="bname">${pmEsc(institutionName || "Microfinance")}</div>
       <div class="bsub">${subLine}</div>
@@ -1057,7 +1058,7 @@ export function printLoansReport({ loans = [], customers = [], periodLabel = "Al
       <div class="kpi"><div class="l">Pending</div><div class="v" style="color:#f59e0b;">${byStatus.pending.n}</div></div>
       <div class="kpi"><div class="l">Closed</div><div class="v" style="color:#64748b;">${byStatus.closed.n}</div></div>
       <div class="kpi"><div class="l">Principal disbursed</div><div class="v">${pmMoney(principal)}</div></div>
-      <div class="kpi"><div class="l">Outstanding book</div><div class="v" style="color:#2563eb;">${pmMoney(outstanding)}</div></div>
+      <div class="kpi"><div class="l">Outstanding book</div><div class="v" style="color:#0f6b4f;">${pmMoney(outstanding)}</div></div>
       ${disbursedInPeriod != null ? `<div class="kpi"><div class="l">Disbursed in ${pmEsc(periodLabel)}</div><div class="v">${disbursedInPeriod}</div></div>` : ""}
     </div>
     <div class="sec">Portfolio by status</div>
@@ -1091,7 +1092,7 @@ export function printLoansReport({ loans = [], customers = [], periodLabel = "Al
     title: "Loans Report",
     logo: settings.loansPrintLogo || "",
     subtitle: `As of ${new Date().toISOString().slice(0, 10)} · ${periodLabel}`,
-    institutionName: settings.institutionName,
+    institutionName: settings.loansPrintName || settings.institutionName,
     institutionAddress: settings.address,
     institutionPhone: settings.phone,
     body,
@@ -1142,7 +1143,7 @@ export function printSavingsReport({
     <div class="kpis">
       <div class="kpi"><div class="l">Client savings pool</div><div class="v" style="color:#059669;">${pmMoney(pool)}</div></div>
       <div class="kpi"><div class="l">Members</div><div class="v">${(customers || []).length}</div></div>
-      <div class="kpi"><div class="l">Active savers</div><div class="v" style="color:#2563eb;">${activeSavers}</div></div>
+      <div class="kpi"><div class="l">Active savers</div><div class="v" style="color:#0f6b4f;">${activeSavers}</div></div>
       <div class="kpi"><div class="l">Deposits · ${pmEsc(periodLabel)}</div><div class="v" style="color:#059669;">${pmMoney(dep)}</div></div>
       <div class="kpi"><div class="l">Withdrawals · ${pmEsc(periodLabel)}</div><div class="v" style="color:#dc2626;">${pmMoney(wdr)}</div></div>
       <div class="kpi"><div class="l">Net change · ${pmEsc(periodLabel)}</div><div class="v">${pmMoney(dep - wdr)}</div></div>
@@ -1165,10 +1166,193 @@ export function printSavingsReport({
     title: "Savings Report",
     logo: settings.savingsPrintLogo || "",
     subtitle: `As of ${new Date().toISOString().slice(0, 10)} · ${periodLabel}`,
-    institutionName: settings.institutionName,
+    institutionName: settings.savingsPrintName || settings.institutionName,
     institutionAddress: settings.address,
     institutionPhone: settings.phone,
     body,
     footerNote: "Company savings report — figures in GHS.",
   }), 600, 860);
+}
+
+// ─── COMPANY INCOME REPORT ─────────────────────────────────────────────────
+export function printIncomeReport({ income = [], expenses = [], periodLabel = "All time", settings = {} }) {
+  const groupTotals = (arr) => {
+    const m = new Map();
+    for (const e of arr) {
+      const k = e?.category || "Other";
+      const cur = m.get(k) || { amount: 0, entries: 0 };
+      cur.amount += Number(e?.amount) || 0;
+      cur.entries += 1;
+      m.set(k, cur);
+    }
+    return [...m.entries()].map(([name, v]) => ({ name, ...v })).sort((a, b) => b.amount - a.amount);
+  };
+  const inc = groupTotals(income);
+  const exp = groupTotals(expenses);
+  const totalIncome = income.reduce((s, e) => s + (Number(e?.amount) || 0), 0);
+  const totalExpenses = expenses.reduce((s, e) => s + (Number(e?.amount) || 0), 0);
+  const net = totalIncome - totalExpenses;
+
+  const catTable = (rows, kind) =>
+    rows.length === 0
+      ? `<p class="muted">No ${kind === "income" ? "income" : "expense"} entries in this period.</p>`
+      : `<table>
+        <thead><tr><th>Category</th><th class="num">Entries</th><th class="num">Amount</th></tr></thead>
+        <tbody>${rows
+          .map(
+            (r) => `<tr>
+          <td>${pmEsc(r.name)}</td>
+          <td class="num">${r.entries}</td>
+          <td class="num" style="color:${kind === "income" ? "#059669" : "#dc2626"};font-weight:700;">${kind === "income" ? "" : "− "}${pmMoney(r.amount)}</td>
+        </tr>`
+          )
+          .join("")}</tbody>
+      </table>`;
+
+  const ledger = [
+    ...income.map((e) => ({ ...e, _t: "Income" })),
+    ...expenses.map((e) => ({ ...e, _t: "Expense" })),
+  ].sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+  const MAX = 300;
+  const ledgerRows = ledger
+    .slice(0, MAX)
+    .map(
+      (e) => `<tr>
+      <td>${pmEsc(e.date || "—")}</td>
+      <td>${e._t}</td>
+      <td>${pmEsc(e.category || "Other")}</td>
+      <td>${pmEsc(e.description || "—")}</td>
+      <td class="num" style="color:${e._t === "Income" ? "#059669" : "#dc2626"};font-weight:700;">${e._t === "Income" ? "+" : "−"} ${pmMoney(e.amount)}</td>
+    </tr>`
+    )
+    .join("");
+
+  const body = `
+    <div class="kpis">
+      <div class="kpi"><div class="l">Total income</div><div class="v" style="color:#059669;">${pmMoney(totalIncome)}</div></div>
+      <div class="kpi"><div class="l">Total expenses</div><div class="v" style="color:#dc2626;">${pmMoney(totalExpenses)}</div></div>
+      <div class="kpi"><div class="l">Net surplus</div><div class="v" style="color:${net >= 0 ? "#059669" : "#dc2626"};">${pmMoney(net)}</div></div>
+    </div>
+    <div class="sec">Income by category</div>
+    ${catTable(inc, "income")}
+    <div class="sec">Expenses by category</div>
+    ${catTable(exp, "expense")}
+    <div class="sec">Ledger · ${pmEsc(periodLabel)}${ledger.length > MAX ? ` (first ${MAX} of ${ledger.length})` : ""}</div>
+    ${
+      ledger.length === 0
+        ? `<p class="muted">No entries in this period.</p>`
+        : `<table>
+      <thead><tr><th>Date</th><th>Type</th><th>Category</th><th>Description</th><th class="num">Amount</th></tr></thead>
+      <tbody>${ledgerRows}</tbody>
+    </table>`
+    }
+    <div class="sigs3">
+      ${sigBlock("Prepared by", "Officer")}
+      ${sigBlock("Certified by", "Branch manager")}
+      ${sigBlock("Authorised signatory", "Company")}
+    </div>`;
+
+  openPrint(
+    docShell({
+      title: "Income Statement",
+      subtitle: `Period · ${periodLabel}`,
+      institutionName: settings.institutionName,
+      institutionAddress: settings.address,
+      institutionPhone: settings.phone,
+      logo: "",
+      body,
+      footerNote: "Company income report — figures in GHS.",
+    }),
+    600,
+    860
+  );
+}
+
+// ─── COMPANY REVENUE REPORT ────────────────────────────────────────────────
+export function printRevenueReport({ income = [], settings = {}, source = "all" }) {
+  const asOf = todayStr();
+  const rep = revenueReport(income, { source }, asOf);
+  const srcLabels = { all: "All income sources", savings: "Savings income", loans: "Loans income", fees: "Fees income" };
+  const k = rep.kpis;
+  const mom = k.month_comparison;
+  const year = rep.selected.year;
+  const maxMonth = Math.max(1, ...rep.monthly.map((m) => Number(m.amount) || 0));
+
+  const monthRows = rep.monthly
+    .map((m) => {
+      const pct = Math.max(2, Math.round(((Number(m.amount) || 0) / maxMonth) * 100));
+      return `<tr${m.isFuture ? ` style="opacity:.45"` : ""}>
+      <td>${pmEsc(m.labelLong || m.label)} ${year}</td>
+      <td class="num">${m.entries}</td>
+      <td class="num" style="font-weight:700;">${m.isFuture && !m.amount ? "—" : pmMoney(m.amount)}</td>
+      <td><div style="background:#e5e7eb;height:8px;border-radius:4px;width:110px;"><div style="background:#178361;height:8px;border-radius:4px;width:${pct}%;"></div></div></td>
+    </tr>`;
+    })
+    .join("");
+
+  const yearTotalP = rep.categories.reduce((s, c) => s + (Number(c.amountP) || 0), 0);
+  const catRows = rep.categories
+    .map(
+      (c) => `<tr>
+      <td>${pmEsc(c.name)}</td>
+      <td class="num">${c.entries}</td>
+      <td class="num" style="font-weight:700;">${pmMoney(c.amount)}</td>
+      <td class="num">${yearTotalP ? (((Number(c.amountP) || 0) * 100) / yearTotalP).toFixed(1) : "0.0"}%</td>
+    </tr>`
+    )
+    .join("");
+
+  const cmp = rep.comparison;
+  const cmpPct = cmp.percent == null ? "—" : `${cmp.percent > 0 ? "+" : ""}${cmp.percent}%`;
+
+  const body = `
+    <div class="kpis">
+      <div class="kpi"><div class="l">${pmEsc(k.current_month.label)}</div><div class="v" style="color:#178361;">${pmMoney(k.current_month.amount)}</div>
+        <div class="l" style="margin-top:4px;">vs ${pmEsc(k.last_month.label)}: ${mom.percent == null ? "—" : `${mom.percent > 0 ? "+" : ""}${mom.percent}%`}</div></div>
+      <div class="kpi"><div class="l">Last month</div><div class="v">${pmMoney(k.last_month.amount)}</div></div>
+      <div class="kpi"><div class="l">Year to date ${k.current_ytd.year}</div><div class="v">${pmMoney(k.current_ytd.amount)}</div></div>
+    </div>
+    <div class="sec">Revenue by month — ${year}</div>
+    <table>
+      <thead><tr><th>Month</th><th class="num">Entries</th><th class="num">Amount</th><th>Trend</th></tr></thead>
+      <tbody>${monthRows}</tbody>
+    </table>
+    <div class="sec">Revenue by category — ${year}</div>
+    ${
+      rep.categories.length === 0
+        ? `<p class="muted">No revenue recorded in ${year}.</p>`
+        : `<table>
+      <thead><tr><th>Category</th><th class="num">Entries</th><th class="num">Amount</th><th class="num">Share</th></tr></thead>
+      <tbody>${catRows}</tbody>
+    </table>`
+    }
+    <div class="sec">Year-on-year</div>
+    <table>
+      <thead><tr><th>Period</th><th class="num">Total</th></tr></thead>
+      <tbody>
+        <tr><td>${year}${rep.selected.isYtd ? " (year to date)" : ""}</td><td class="num" style="font-weight:700;">${pmMoney(rep.selected.amount)}</td></tr>
+        <tr><td>${rep.compare.year}${rep.compare.isYtd ? " (year to date)" : ""}</td><td class="num">${pmMoney(rep.compare.amount)}</td></tr>
+        <tr><td><strong>Change</strong></td><td class="num" style="color:${(cmp.deltaP || 0) >= 0 ? "#059669" : "#dc2626"};font-weight:700;">${cmpPct} (${pmMoney(cmp.delta)})</td></tr>
+      </tbody>
+    </table>
+    <div class="sigs3">
+      ${sigBlock("Prepared by", "Officer")}
+      ${sigBlock("Certified by", "Branch manager")}
+      ${sigBlock("Authorised signatory", "Company")}
+    </div>`;
+
+  openPrint(
+    docShell({
+      title: "Revenue Report",
+      subtitle: `As of ${asOf} · ${srcLabels[rep.source] || srcLabels.all} · Financial year January–December`,
+      institutionName: settings.institutionName,
+      institutionAddress: settings.address,
+      institutionPhone: settings.phone,
+      logo: "",
+      body,
+      footerNote: "Company revenue report — figures in GHS.",
+    }),
+    600,
+    860
+  );
 }

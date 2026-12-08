@@ -51,7 +51,7 @@ export default function BottomNav({ page, setPage }) {
               background: "none",
               border: "none",
               cursor: "pointer",
-              color: active ? "#2d76ff" : "#64748b",
+              color: active ? "#178361" : "#64748b",
               borderTop: active ? "2px solid transparent" : "2px solid transparent",
               padding: "6px 0",
               transition: "color 0.15s",

@@ -5,15 +5,15 @@ import Icon from "../components/common/Icon";
 import { styles } from "../utils/styles";
 
 const ACTION_META = {
-  LOAN_APPROVED:          { color: "#2d76ff", label: "Loan Approved"         },
+  LOAN_APPROVED:          { color: "#178361", label: "Loan Approved"         },
   LOAN_REJECTED:          { color: "#ef4444", label: "Loan Rejected"         },
   LOAN_PAYMENT:           { color: "#10b981", label: "Loan Payment"          },
-  CUSTOMER_CREATED:       { color: "#3b82f6", label: "Customer Created"      },
+  CUSTOMER_CREATED:       { color: "#178361", label: "Customer Created"      },
   CUSTOMER_DEACTIVATED:   { color: "#f59e0b", label: "Customer Deactivated"  },
   CUSTOMER_REACTIVATED:   { color: "#06b6d4", label: "Customer Reactivated"  },
   SAVINGS_DEPOSIT:        { color: "#10b981", label: "Savings Deposit"       },
   SAVINGS_WITHDRAWAL:     { color: "#ef4444", label: "Savings Withdrawal"    },
-  EMPLOYEE_ADDED:         { color: "#3b82f6", label: "Employee Added"        },
+  EMPLOYEE_ADDED:         { color: "#178361", label: "Employee Added"        },
   EMPLOYEE_DISMISSED:     { color: "#ef4444", label: "Employee Dismissed"    },
   INCOME_ADDED:           { color: "#10b981", label: "Income Added"          },
   EXPENSE_ADDED:          { color: "#ef4444", label: "Expense Added"         },

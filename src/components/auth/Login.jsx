@@ -8,12 +8,10 @@ export default function Login({ form, setForm, onLogin }) {
         <div style={styles.loginLogo}>
           <div className="login-logo-wrap" style={{ display: "flex", alignItems: "center" }}>
           <span style={styles.loginLogoMango}>
-            <img src="/rant_logo_2.png" alt="Rant Services Investments" style={{ marginRight: 10, width: 50, height: "auto" }} />
+            <img src="/kovon-susu-mark.png" alt="Kovon" style={{ marginRight: 10, width: 50, height: 50, objectFit: "contain", borderRadius: 10 }} />
           </span>
-          <span style={styles.loginLogoMango}>Rant</span>
-          <span style={styles.loginLogoO}>Services</span>
+          <span style={styles.loginLogoMango}>Kovon</span>
           </div>
-          <span style={{fontSize: 14, letterSpacing: 8, fontWeight: 500}}>Investments</span>
         </div>
 
         <p style={styles.loginSubtitle}>Microfinance Management System</p>
@@ -55,11 +53,7 @@ export default function Login({ form, setForm, onLogin }) {
           Sign In
         </button>
 
-        <p style={{ color: "#6b7280", fontSize: 13, marginTop: 16, textAlign: "center" }}>
-          Default: demo@rant.com / password
-        </p>
-
-        <p style={{ color: "#9ca3af", fontSize: 12, marginTop: 10, textAlign: "center", letterSpacing: 0.4 }}>
+        <p style={{ color: "#9ca3af", fontSize: 12, marginTop: 16, textAlign: "center", letterSpacing: 0.4 }}>
           Built by <strong style={{ color: "#6b7280", fontWeight: 700 }}>Rant Services</strong>
         </p>
       </div>

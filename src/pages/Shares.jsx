@@ -52,7 +52,7 @@ export default function Shares({ showToast }) {
       <div className="stats-grid" style={{ marginBottom:24 }}>
         {[
           { label: "Share Price", value: fmtCur(sharePrice), color: "#8b5cf6" },
-          { label: "Total Share Capital", value: fmtCur(totalShares), color: "#2d76ff" },
+          { label: "Total Share Capital", value: fmtCur(totalShares), color: "#178361" },
           { label: "Total Shareholders", value: shareholders.length, color: "#10b981" },
         ].map((s, i) => (
           <div key={i} style={styles.statCard}>

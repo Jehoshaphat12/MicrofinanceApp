@@ -598,8 +598,8 @@ import { avatarColor } from "../utils/mobile.js";
 //       <div className="stats-grid" style={{ marginBottom: 24 }}>
 //         {[
 //           { label: "Total Savings Pool", value: fmtCur(totalSavings), color: "#10b981" },
-//           { label: "Active Savers", value: activeCust.filter((c) => (c.savings || 0) > 0).length, color: "#3b82f6" },
-//           { label: "Total Deposits (all)", value: fmtCur(totalDeposits), color: "#2d76ff" },
+//           { label: "Active Savers", value: activeCust.filter((c) => (c.savings || 0) > 0).length, color: "#178361" },
+//           { label: "Total Deposits (all)", value: fmtCur(totalDeposits), color: "#178361" },
 //           { label: "Total Withdrawals", value: fmtCur(totalWithdrawals), color: "#ef4444" },
 //         ].map((s, i) => (
 //           <div key={i} style={styles.statCard}>
@@ -1244,13 +1244,8 @@ function getCycles(customerTx) {
         currentWiths = [];
       }
     } else {
+      // A full withdrawal does NOT close the cycle — only 31 deposits do.
       currentWiths.push(tx);
-      // Balance emptied → the cycle closes; the next deposit starts a fresh one
-      if (tx.balanceAfter != null && Number(tx.balanceAfter) <= 0 && currentDeps.length > 0) {
-        cycles.push({ deposits: [...currentDeps], withdrawals: [...currentWiths] });
-        currentDeps = [];
-        currentWiths = [];
-      }
     }
   });
 
@@ -1379,8 +1374,8 @@ export default function Savings({ showToast }) {
   let globalTxs = [];
   allCust.forEach((c) => {
     // One source of truth: same cycle maths as the hero/grid, cumulative across
-    // all cycles (the old hand-rolled loop never reset its slot counter on a
-    // full-withdrawal restart, so cut slots — and balances — drifted).
+    // all cycles (the old hand-rolled loop used different slot rules, so
+    // cut slots — and balances — drifted).
     withRunningBalance(getCustTx(c.id)).forEach((tx) => {
       globalTxs.push({ ...tx, customerName: c.name, memberId: c.memberId });
     });
@@ -1760,7 +1755,7 @@ export default function Savings({ showToast }) {
           <div className="stats-grid">
             <div className="stat-card"><div><div className="stat-label">Client Savings Pool</div><div className="stat-value" style={{ color: "#10b981" }}>{fmtCur(totalClient)}</div></div></div>
             <div className="stat-card"><div><div className="stat-label">Admin Income</div><div className="stat-value" style={{ color: "#f59e0b" }}>{fmtCur(totalAdmin)}</div></div></div>
-            <div className="stat-card"><div><div className="stat-label">Active Savers</div><div className="stat-value" style={{ color: "#3b82f6" }}>{activeSavers}</div></div></div>
+            <div className="stat-card"><div><div className="stat-label">Active Savers</div><div className="stat-value" style={{ color: "#178361" }}>{activeSavers}</div></div></div>
             <div className="stat-card">
               <div><div className="stat-label">Deposits Today</div><div className="stat-value" style={{ color: "#8b5cf6" }}>{fmtCur(todayDeposits)}</div></div>
               <div className="stat-sub" dangerouslySetInnerHTML={{ __html: diffHtml }} />
@@ -2322,34 +2317,34 @@ export default function Savings({ showToast }) {
         </div>
       )}
 
-      {/* Admin's cut confirmation — early full withdrawal (≤5 slots) */}
+      {/* Admin's cut confirmation — full-balance withdrawal while a cycle is open */}
       {cutConfirm && (
         <div className="overlay" style={{ zIndex: 1300 }}>
           <div className="modal" data-testid="cut-confirm" role="alertdialog" aria-modal="true" aria-labelledby="cutConfirmTitle" onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
               <h2 id="cutConfirmTitle" style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <Icon name="minus" size={18} />
-                Include the admin's cut?
+                Withdraw full balance?
               </h2>
             </div>
-            <p style={{ color: "var(--text-secondary)", fontSize: 14, lineHeight: 1.55, margin: "6px 0 16px" }}>
-              This cycle has {cutConfirm.slotsInCycle} deposit{cutConfirm.slotsInCycle === 1 ? "" : "s"} and the member is
-              withdrawing their full balance of <strong>{fmtCur(cutConfirm.balance)}</strong>. The admin's cut is{" "}
-              <strong>{fmtCur(cutConfirm.cut)}</strong> — include it in this withdrawal?
-            </p>
-            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-              <button className="btn-confirm" onClick={() => confirmCut(true)} disabled={submitting}>
-                {submitting ? "..." : `Include cut — pay ${fmtCur(cutConfirm.payout)}`}
+            <div className="cut-facts">
+              <div className="cut-fact">
+                <div className="l">Full balance</div>
+                <div className="v">{fmtCur(cutConfirm.balance)}</div>
+              </div>
+              <div className="cut-fact">
+                <div className="l">Admin's cut</div>
+                <div className="v cut">{fmtCur(cutConfirm.cut)}</div>
+              </div>
+            </div>
+            <div className="cut-actions">
+              <button className="cut-btn cut-btn-primary" data-testid="cut-include" onClick={() => confirmCut(true)} disabled={submitting}>
+                {submitting ? "..." : `Deduct admin's cut — pay ${fmtCur(cutConfirm.payout)}`}
               </button>
-              <button className="btn-cancel" onClick={() => confirmCut(false)} disabled={submitting}>
-                {submitting ? "..." : `Exclude cut — pay ${fmtCur(cutConfirm.balance)}`}
+              <button className="cut-btn cut-btn-secondary" data-testid="cut-exclude" onClick={() => confirmCut(false)} disabled={submitting}>
+                {submitting ? "..." : `Don't deduct admin's cut — pay ${fmtCur(cutConfirm.balance)}`}
               </button>
-              <button
-                className="btn-cancel"
-                style={{ background: "transparent", color: "var(--text-subtle)", border: "1px solid var(--border)" }}
-                onClick={cancelCutConfirm}
-                disabled={submitting}
-              >
+              <button className="cut-btn cut-btn-ghost" onClick={cancelCutConfirm} disabled={submitting}>
                 Cancel
               </button>
             </div>

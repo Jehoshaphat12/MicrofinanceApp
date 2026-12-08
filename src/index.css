@@ -103,7 +103,7 @@ button {
   padding: 0;
 }
 button:hover { filter: brightness(0.95); }
-button:focus-visible { outline: 2px solid #2d76ff; outline-offset: 2px; }
+button:focus-visible { outline: 2px solid #178361; outline-offset: 2px; }
 
 /* ── Scrollbar ────────────────────────────────────────────────── */
 ::-webkit-scrollbar { width: 6px; height: 6px; }
@@ -113,7 +113,7 @@ button:focus-visible { outline: 2px solid #2d76ff; outline-offset: 2px; }
 
 /* ── Focus ring ───────────────────────────────────────────────── */
 input:focus-visible, select:focus-visible, textarea:focus-visible {
-  outline: 2px solid #2d76ff;
+  outline: 2px solid #178361;
   outline-offset: 1px;
 }
 

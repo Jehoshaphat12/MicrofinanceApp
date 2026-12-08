@@ -2,7 +2,7 @@ import { styles } from "../../utils/styles";
 
 export default function ConfirmDialog({ message, onConfirm, onCancel }) {
   return (
-    <div style={styles.overlay} onClick={onCancel}>
+    <div style={styles.overlay} onClick={onCancel} data-testid="confirm-dialog">
       <div
         style={{ ...styles.modal, maxWidth: 380 }}
         onClick={e => e.stopPropagation()}

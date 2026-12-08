@@ -14,7 +14,12 @@ const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 } })
 const page = await ctx.newPage();
 page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
 page.on("console", (m) => {
-  if (m.type() === "error") errors.push("console: " + m.text());
+  if (m.type() !== "error") return;
+  const url = (typeof m.location === "function" && m.location()?.url) || "";
+  // The broken-photo probe deliberately requests a file the mock 404s —
+  // that request failing IS the fallback path under test, not an app error.
+  if (url.includes("missing.svg")) return;
+  errors.push("console: " + m.text());
 });
 
 const nav = async (label) => {
@@ -41,28 +46,36 @@ try {
   await page.click('button:has-text("Sign In")');
   await page.waitForSelector("text=Loan Portfolio", { timeout: 15000 });
   ok("login → dashboard");
+  try {
+    await page.getByText("Kovon", { exact: true }).first().waitFor({ state: "visible", timeout: 5000 });
+    ok("BRAND: sidebar shows Kovon");
+  } catch { fail("BRAND: sidebar", "Kovon not visible"); }
 
   // ── SETTINGS: per-name logo upload flow ──
   console.log("STEP: settings → custom name + logo upload");
   await nav("Settings");
   await page.waitForTimeout(500);
-  // negative: no button while print name is blank
+  // Kovon seed ships both print names configured → both logo buttons visible
   let logoBtns = await page.locator("button").filter({ hasText: /(?:Set|Change) (?:loan|savings) logo/ }).count();
-  logoBtns === 0
-    ? ok("SETTINGS: no logo button on ANY field while names are blank")
-    : fail("SETTINGS: premature logo button", `found ${logoBtns} (must be 0 on all fields)`);
+  logoBtns === 2
+    ? ok("KOVON: loan & savings logo buttons shown (print names configured)")
+    : fail("KOVON: logo buttons", `expected 2, got ${logoBtns}`);
 
+  // per-field gating: clearing the loans name hides ONLY its button
   const loansNameInput = page.locator('label:text-is("Loans Printout Name") + input');
-  await loansNameInput.fill("Rant Credit Union");
+  await loansNameInput.fill("");
+  await page.waitForTimeout(300);
+  const loanBtnsCleared = await page.locator('button:has-text("loan logo")').count();
+  const savingsBtnsCleared = await page.locator('button:has-text("savings logo")').count();
+  loanBtnsCleared === 0 && savingsBtnsCleared > 0
+    ? ok("SETTINGS: clearing a print name hides only its own logo button")
+    : fail("SETTINGS: per-field gating", `loan=${loanBtnsCleared} savings=${savingsBtnsCleared}`);
+  await loansNameInput.fill("Kovon Micro-Credit Enterprise");
   await page.waitForTimeout(300);
   logoBtns = await page.locator('button:has-text("loan logo")').count();
   logoBtns > 0
-    ? ok("SETTINGS: logo button appears for custom name")
-    : fail("SETTINGS: logo button", "not shown after custom name");
-  const savingsBtns = await page.locator('button:has-text("savings logo")').count();
-  savingsBtns === 0
-    ? ok("SETTINGS: no savings-logo button while savings name still blank")
-    : fail("SETTINGS: stray savings logo button", `found ${savingsBtns}`);
+    ? ok("SETTINGS: loan logo button returns when name is set")
+    : fail("SETTINGS: logo button", "not shown after name set");
 
   // open modal, upload a tiny PNG, preview, confirm
   await page.locator('button:has-text("loan logo")').first().click();
@@ -85,7 +98,9 @@ try {
   await page.locator('button:has-text("Save")').first().click();
   await page.waitForTimeout(900);
   await page.reload({ waitUntil: "domcontentloaded" });
-  await page.waitForTimeout(1000);
+  // splash holds the login screen for ~2s — wait until EITHER the login form
+  // (session gone) or the sidebar (session persisted) exists, then branch
+  await page.waitForSelector('input[placeholder="Username"], button:has-text("Activity Log")', { timeout: 15000 }).catch(() => {});
   if (await page.locator('input[placeholder="Username"]').count()) {
     await page.fill('input[placeholder="Username"]', "demo@rant.com");
     await page.fill('input[placeholder="Password"]', "password");
@@ -135,6 +150,9 @@ try {
   /schedule|instal|balance|Loan ID/i.test(html) && !/Loan Portfolio/.test(html.slice(0, 800))
     ? ok("LOANS: payment schedule document", `title="${await popup.title()}" len=${html.length}`)
     : fail("LOANS: document content", html.slice(0, 300));
+  html.includes("Kovon Micro-Credit Enterprise")
+    ? ok("LOANS: schedule printed under Kovon Micro-Credit name")
+    : fail("LOANS: print name", "Kovon Micro-Credit Enterprise missing from schedule");
   html.includes("data:image/png;base64")
     ? ok("LOANS: document embeds the uploaded logo")
     : fail("LOANS: document logo", "data-URL logo not found in print html");
@@ -163,8 +181,361 @@ try {
   weeklyOpt > 0
     ? ok("LOANS: form offers Per week rate basis")
     : fail("LOANS: Per week option", "not found in any select");
-  await page.mouse.click(8, 8); // backdrop closes the new-loan overlay
+  await page.locator('button:text-is("Cancel")').first().click({ timeout: 8000 }); // form page: Cancel (untouched → silent)
+  await page.waitForTimeout(400);
+  (await page.locator('[data-testid="loan-form-page"]').count()) === 0 &&
+  (await page.locator('button:has-text("New Loan")').first().isVisible().catch(() => false))
+    ? ok("LOANS: Cancel returns to the loans list")
+    : fail("LOANS: cancel from form", "form page still visible / list not restored");
+
+  // ── PROCESSING FEE: Settings default → loan → confirm at approval → income ──
+  console.log("STEP: processing fee → settings default");
+  await nav("Settings");
+  await page.locator('button:text-is("Financial")').click({ timeout: 8000 });
+  await page.waitForTimeout(300);
+  await page.locator('label:has-text("Processing Fee (GHS)") + input').fill("50", { timeout: 8000 });
+  await page.locator('label:has-text("Owner\'s Capital (GHS)") + input').fill("5000", { timeout: 8000 });
+  await page.locator('button:has-text("Save")').first().click({ timeout: 8000 });
+  try {
+    await page.getByText("Settings saved!", { exact: false }).waitFor({ state: "visible", timeout: 5000 });
+    ok("FEE: settings default saved");
+  } catch {
+    fail("FEE: settings save", "toast 'Settings saved!' not shown");
+  }
+
+  console.log("STEP: processing fee → flat loan → confirm dialog → income");
+  await nav("Loans");
+  await page.locator('button:has-text("New Loan")').first().click({ timeout: 8000 });
+  await page.waitForTimeout(600);
+  const feeType1 = await page.locator('label:has-text("Processing fee") + div select').inputValue();
+  const feeVal1 = await page.locator('input[placeholder="0 = no fee"]').inputValue();
+  const feePrev1 = await page.locator('text=Fee at approval').innerText().catch(() => "");
+  feeType1 === "flat" && feeVal1 === "50" && feePrev1.includes("GHS 50")
+    ? ok("FEE: form prefills Settings default, preview GHS 50")
+    : fail("FEE: fee prefill", `type=${feeType1} value=${feeVal1} preview=${feePrev1}`);
+  await page.locator(".m-select-input").click();
+  await page.locator(".m-select-input").fill("Kofi", { timeout: 8000 });
+  await page.waitForTimeout(400);
+  await page.locator('.m-select-item:has-text("Kofi")').first().click({ timeout: 8000 });
+  await page.locator('input[placeholder="e.g. 5000"]').fill("1000");
+  await page.locator('input[placeholder="Default: 18%"]').fill("10");
+  await page.locator('input[placeholder="e.g. 12 months"]').fill("6");
+
+  // ★ Flat quote equality: identical terms must quote identically weekly & monthly
+  await page.locator('input[placeholder="e.g. 5000"]').fill("2000");
+  await page.locator('input[placeholder="e.g. 12 months"]').fill("4");
+  await page.locator('select:has(option[value="flat_rate_monthly"])').selectOption("flat_rate_monthly");
+  await page.locator('select:has(option[value="per_month"])').selectOption("per_month");
+  const readQuote = async () =>
+    (await page.locator('text=/Total repayable:/').allInnerTexts().catch(() => [])).find(t => t.includes("GHS")) || "";
+  try {
+    await page.waitForFunction(() => document.body.innerText.includes("2,800"), null, { timeout: 6000 });
+    const monthlyQuote = await readQuote();
+    await page.locator('select:has(option[value="flat_rate_weekly"])').selectOption("flat_rate_weekly");
+    await page.locator('select:has(option[value="per_week"])').selectOption("per_week");
+    await page.waitForFunction(() => document.body.innerText.includes("Weekly repayment"), null, { timeout: 6000 });
+    const weeklyQuote = await readQuote();
+    monthlyQuote.includes("2,800") && weeklyQuote.includes("2,800")
+      ? ok("QUOTE: flat weekly and monthly both quote 2,800 (2,000 / 4 periods / 10%)")
+      : fail("QUOTE: flat quote equality", `monthly="${monthlyQuote}" weekly="${weeklyQuote}"`);
+  } catch {
+    fail("QUOTE: flat quote equality", "preview never showed GHS 2,800");
+  }
+  // restore the fee-loan parameters: 1,000 / 10% / 6 periods, flat monthly whole-term
+  await page.locator('input[placeholder="e.g. 5000"]').fill("1000");
+  await page.locator('input[placeholder="e.g. 12 months"]').fill("6");
+  await page.locator('select:has(option[value="flat_rate_monthly"])').selectOption("flat_rate_monthly");
+  await page.locator('select:has(option[value="whole_term"])').selectOption("whole_term");
+
+  await page.locator('button:has-text("Submit Application")').click({ timeout: 8000 });
+  try {
+    await page.getByText("Loan application submitted!", { exact: false }).waitFor({ state: "visible", timeout: 5000 });
+    ok("FEE: flat loan created");
+  } catch {
+    fail("FEE: flat loan creation", "toast not shown");
+  }
+  await page.locator('input[placeholder="Search member or loan ID…"]').fill("Kofi", { timeout: 8000 });
+  await page.waitForTimeout(300);
+
+  // ── pending Loan Details: right figures + schedule preview before approval ──
+  await page.locator('table button:has-text("Details")').first().click({ timeout: 8000 });
+  await page.waitForTimeout(600);
+  const rowVal = (label) =>
+    page
+      .locator(`span:text-is("${label}")`)
+      .first()
+      .locator("xpath=following-sibling::span[1]")
+      .innerText()
+      .catch(() => "");
+  const calcRow = await rowVal("Type & calculation");
+  const rateRow = await rowVal("Interest rate");
+  const termRow = await rowVal("Term");
+  calcRow.includes("Flat Rate – Monthly") &&
+  calcRow.includes("Whole loan term") &&
+  rateRow.trim() === "10%" &&
+  termRow.includes("6")
+    ? ok("PENDING: detail shows type+calculation, rate and term")
+    : fail("PENDING: detail rows", `calc="${calcRow}" rate="${rateRow}" term="${termRow}"`);
+  const totalRow = await rowVal("Total repayable");
+  const repaidRow = await rowVal("Repaid");
+  const progressRow = await rowVal("Progress");
+  totalRow.includes("1,100") && repaidRow === "Not started" && progressRow === "Not started"
+    ? ok("PENDING: figures tell the truth — total as quoted, nothing repaid yet")
+    : fail("PENDING: pending figures", `total="${totalRow}" repaid="${repaidRow}" progress="${progressRow}"`);
+  await page.locator('button:has-text("Load Repayment Schedule")').click({ timeout: 8000 });
+  try {
+    await page.getByText("nothing is booked yet", { exact: false }).waitFor({ state: "visible", timeout: 6000 });
+    ok("PENDING: schedule preview loads before approval");
+  } catch {
+    fail("PENDING: schedule preview", "banner not shown after Load");
+  }
+  const prevRows = await page.locator('table:has-text("Due Date") tbody tr').count();
+  prevRows === 6
+    ? ok("PENDING: preview lists every period (6 rows)")
+    : fail("PENDING: preview rows", `expected 6, got ${prevRows}`);
+  await page.mouse.click(8, 8); // close the detail modal
+  await page.waitForTimeout(400);
+
+  await page.locator('table button:has-text("Approve")').first().click({ timeout: 8000 });
+  const feeDlg = page.locator('[data-testid="fee-confirm"]');
+  try {
+    await feeDlg.waitFor({ state: "visible", timeout: 6000 });
+    const dlgTxt = await feeDlg.innerText();
+    dlgTxt.includes("GHS 50")
+      ? ok("FEE: approval dialog shows GHS 50")
+      : fail("FEE: dialog amount", dlgTxt.replace(/\s+/g, " ").slice(0, 160));
+    await feeDlg.locator('button:has-text("Confirm")').click();
+    try {
+      await page.getByText("Loan approved! Processing fee GHS 50 recorded as income.", { exact: false })
+        .waitFor({ state: "visible", timeout: 6000 });
+      ok("FEE: confirm records GHS 50 income, loan approved");
+    } catch {
+      fail("FEE: confirm approve", "fee approval toast not shown");
+    }
+  } catch {
+    fail("FEE: fee-confirm dialog", "did not appear for the flat-fee loan");
+  }
+
+  // detail modal shows the fee as collected
+  await page.locator('button:has-text("Active")').first().click({ timeout: 8000 });
+  await page.waitForTimeout(400);
+  await page.locator('table button:has-text("Details")').first().click({ timeout: 8000 });
+  await page.waitForTimeout(600);
+  const detFeeTxt = await page
+    .locator('span:has-text("Processing fee")').first()
+    .locator('xpath=following-sibling::span[1]')
+    .innerText().catch(() => "");
+  detFeeTxt.includes("GHS 50") && detFeeTxt.includes("collected")
+    ? ok("FEE: loan detail shows fee collected")
+    : fail("FEE: detail fee row", detFeeTxt || "row not found");
+  await page.mouse.click(8, 8); // close detail modal
+  await page.waitForTimeout(400);
+
+  console.log("STEP: processing fee → percent override per loan");
+  await page.locator('button:has-text("New Loan")').first().click({ timeout: 8000 });
+  await page.waitForTimeout(600);
+  await page.locator('label:has-text("Processing fee") + div select').selectOption("percent");
+  await page.locator('input[placeholder="0 = no fee"]').fill("2");
+  await page.locator(".m-select-input").click();
+  await page.locator(".m-select-input").fill("Kofi", { timeout: 8000 });
+  await page.waitForTimeout(400);
+  await page.locator('.m-select-item:has-text("Kofi")').first().click({ timeout: 8000 });
+  await page.locator('input[placeholder="e.g. 5000"]').fill("1000");
+  await page.locator('input[placeholder="Default: 18%"]').fill("10");
+  await page.locator('input[placeholder="e.g. 12 months"]').fill("6");
+  await page.waitForTimeout(300);
+  const feePrev2 = await page.locator('text=Fee at approval').innerText().catch(() => "");
+  feePrev2.includes("GHS 20")
+    ? ok("FEE: percent override previews GHS 20 (2% × 1000)")
+    : fail("FEE: percent preview", feePrev2);
+  await page.locator('button:has-text("Submit Application")').click({ timeout: 8000 });
+  await page.waitForTimeout(1000);
+  await page.locator('input[placeholder="Search member or loan ID…"]').fill("Kofi", { timeout: 8000 });
+  await page.waitForTimeout(300);
+  await page.locator('table button:has-text("Approve")').first().click({ timeout: 8000 });
+  try {
+    await feeDlg.waitFor({ state: "visible", timeout: 6000 });
+    const dlgTxt2 = await feeDlg.innerText();
+    dlgTxt2.includes("GHS 20")
+      ? ok("FEE: percent approval dialog shows GHS 20")
+      : fail("FEE: percent dialog amount", dlgTxt2.replace(/\s+/g, " ").slice(0, 160));
+    await feeDlg.locator('button:has-text("Confirm")').click();
+    // gate: wait for this approval to finish before the zero-fee loan
+    await page.getByText("Loan approved! Processing fee GHS 20 recorded as income.", { exact: false })
+      .waitFor({ state: "visible", timeout: 6000 }).catch(() => {});
+  } catch {
+    fail("FEE: percent fee-confirm dialog", "did not appear for the percent-fee loan");
+  }
+
+  console.log("STEP: processing fee → zero-fee loan approves with no dialog");
+  await page.locator('button:has-text("New Loan")').first().click({ timeout: 8000 });
+  await page.waitForTimeout(600);
+  await page.locator('input[placeholder="0 = no fee"]').fill("0");
+  await page.locator(".m-select-input").click();
+  await page.locator(".m-select-input").fill("Kofi", { timeout: 8000 });
+  await page.waitForTimeout(400);
+  await page.locator('.m-select-item:has-text("Kofi")').first().click({ timeout: 8000 });
+  await page.locator('input[placeholder="e.g. 5000"]').fill("1000");
+  await page.locator('input[placeholder="Default: 18%"]').fill("10");
+  await page.locator('input[placeholder="e.g. 12 months"]').fill("6");
+  await page.locator('button:has-text("Submit Application")').click({ timeout: 8000 });
+  await page.waitForTimeout(1000);
+  await page.locator('input[placeholder="Search member or loan ID…"]').fill("Kofi", { timeout: 8000 });
+  await page.waitForTimeout(300);
+  // clear every prior toast so the poll below only sees this approval's toast
+  await page.getByText("Loan application submitted!", { exact: false }).first()
+    .waitFor({ state: "detached", timeout: 6000 }).catch(() => {});
+  await page.getByText("Loan approved", { exact: false }).first()
+    .waitFor({ state: "detached", timeout: 6000 }).catch(() => {});
+  const pendingApproveBtns = await page.locator('table button:has-text("Approve")').count();
+  await page.locator('table button:has-text("Approve")').first().click({ timeout: 8000 });
+  // poll the toast (unique z-index:9999) — captures success OR error text
+  const toastEl = page.locator('div[style*="z-index: 9999"]');
+  let toastNow = "";
+  const zDeadline = Date.now() + 6500;
+  while (Date.now() < zDeadline) {
+    toastNow = await toastEl.innerText().catch(() => "");
+    if (toastNow.trim().length > 0) break;
+    await page.waitForTimeout(250);
+  }
+  const dlgCount3 = await feeDlg.count();
+  const approvedDirect = toastNow.includes("Loan approved! Schedule generated.");
+  approvedDirect && dlgCount3 === 0
+    ? ok("FEE: zero-fee loan approves with NO dialog")
+    : fail("FEE: zero-fee approve", `pendingBtns=${pendingApproveBtns} dialogs=${dlgCount3} toast="${toastNow.slice(0, 140)}"`);
+
+  console.log("STEP: processing fee → income rows in Reports");
+  await nav("Reports");
+  await page.locator("button").filter({ hasText: /^Income$/ }).first().click({ timeout: 8000 });
+  await page.waitForTimeout(800);
+  // Scope to TODAY's rows: the two approvals book with today's date, while the
+  // seeded active-loan fees are historical (November) and must not be counted.
+  const todayStr = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+  const feeRows = await page
+    .locator("tr")
+    .filter({ hasText: "Loan Processing Fee" })
+    .filter({ hasText: todayStr })
+    .count();
+  feeRows === 2
+    ? ok("FEE: income holds 2 Loan Processing Fee rows")
+    : fail("FEE: fee income rows", `expected 2 today-dated rows, got ${feeRows} (today=${todayStr})`);
+  const feeRowTexts = await page.locator('tr:has-text("Loan Processing Fee")').allInnerTexts().catch(() => []);
+  const hasFlatAmt = feeRowTexts.some((t) => t.includes("GHS 50"));
+  const hasPctAmt = feeRowTexts.some((t) => t.includes("GHS 20"));
+  hasFlatAmt && hasPctAmt
+    ? ok("FEE: fee amounts recorded (GHS 50 + GHS 20)")
+    : fail("FEE: fee amounts", feeRowTexts.join(" | ").slice(0, 200));
+
+  // ── EDIT PENDING: applications stay editable until approval ──
+  console.log("STEP: edit pending application");
+  await nav("Loans");
+  await page.locator('input[placeholder="Search member or loan ID…"]').fill("", { timeout: 8000 });
+  await page.locator('button:has-text("Pending")').first().click({ timeout: 8000 });
+  await page.waitForTimeout(400);
+  const editRow = page.locator('tr:has-text("L-2026-MB90AA")');
+  await editRow.locator('button:text-is("Edit")').first().click({ timeout: 8000 });
   await page.waitForTimeout(500);
+  const editTitle = await page.locator("h2").filter({ hasText: "Edit Loan Application" }).count();
+  const prefilledAmt = await page.locator('input[placeholder="e.g. 5000"]').inputValue().catch(() => "");
+  editTitle > 0 && prefilledAmt === "1200"
+    ? ok("EDIT: edit form opens prefilled", `amount ${prefilledAmt}`)
+    : fail("EDIT: open prefilled", `title=${editTitle} amount="${prefilledAmt}"`);
+  await page.locator('input[placeholder="e.g. 5000"]').fill("1500");
+  await page.locator('button:has-text("Save Changes")').click({ timeout: 8000 });
+  try {
+    await page.getByText("Loan application updated!", { exact: false }).waitFor({ state: "visible", timeout: 5000 });
+    ok("EDIT: pending application saved");
+  } catch {
+    fail("EDIT: save", "toast 'Loan application updated!' not shown");
+  }
+  await page.waitForTimeout(400);
+  const editedRowText = await editRow.innerText().catch(() => "");
+  // the table row carries the new principal…
+  editedRowText.includes("1,500")
+    ? ok("EDIT: table row shows the new principal (GHS 1,500)", editedRowText.replace(/\s+/g, " ").slice(0, 120))
+    : fail("EDIT: row principal", editedRowText.replace(/\s+/g, " ").slice(0, 160));
+  // …and the detail modal must quote the recomputed total (1500 + 2% × 6 = 1680)
+  await editRow.locator('button:has-text("Details")').first().click({ timeout: 8000 });
+  await page.waitForTimeout(500);
+  const totalAfterEdit = await rowVal("Total repayable");
+  totalAfterEdit.includes("1,680")
+    ? ok("EDIT: detail quotes the updated total (GHS 1,680)")
+    : fail("EDIT: updated total", `total="${totalAfterEdit}"`);
+  await page.locator('button:text-is("Close")').first().click({ timeout: 8000 }).catch(() => {});
+
+  // ── FORM PAGE: full-screen loans form — navigation, validation, discard ──
+  console.log("STEP: loans form page → nav, validation, discard");
+  await nav("Loans");
+  await page.locator('button:has-text("New Loan")').first().click({ timeout: 8000 });
+  await page.waitForTimeout(500);
+  const formOpen = await page.locator('[data-testid="loan-form-page"]').count();
+  const listHidden = (await page.locator('button:has-text("New Loan")').count()) === 0;
+  formOpen === 1 && listHidden
+    ? ok("FORM: opens as a dedicated page, list replaced")
+    : fail("FORM: page open", `form=${formOpen} newListBtnHidden=${listHidden}`);
+  // validation: empty submit keeps the form open and explains what's missing
+  await page.locator('button:has-text("Submit Application")').click({ timeout: 8000 });
+  try {
+    await page.getByText("Select member and enter amount", { exact: false }).first().waitFor({ state: "visible", timeout: 4000 });
+    ok("FORM: validation blocks empty submit");
+  } catch {
+    fail("FORM: validation", "missing-field toast not shown");
+  }
+  // dirty → Back asks before discarding; dialog Cancel keeps the form
+  await page.locator('input[placeholder="e.g. 5000"]').fill("999");
+  await page.locator('button:has-text("← Back")').click({ timeout: 8000 });
+  try {
+    await page.getByText("Discard this application?", { exact: false }).waitFor({ state: "visible", timeout: 4000 });
+    ok("FORM: dirty Back shows discard confirmation");
+  } catch {
+    fail("FORM: discard prompt", "confirm dialog not shown");
+  }
+  await page.locator('[data-testid="confirm-dialog"] button:text-is("Cancel")').click({ timeout: 8000 });
+  await page.waitForTimeout(300);
+  (await page.locator('[data-testid="loan-form-page"]').count()) === 1
+    ? ok("FORM: dialog Cancel keeps the form open")
+    : fail("FORM: dialog cancel", "form closed unexpectedly");
+  // Back again → Confirm discards and the list comes back
+  await page.locator('button:has-text("← Back")').click({ timeout: 8000 });
+  await page.locator('[data-testid="confirm-dialog"] button:text-is("Confirm")').click({ timeout: 8000 });
+  await page.waitForTimeout(400);
+  (await page.locator('[data-testid="loan-form-page"]').count()) === 0 &&
+  (await page.locator('button:has-text("New Loan")').first().isVisible().catch(() => false))
+    ? ok("FORM: Confirm discards and returns to the list")
+    : fail("FORM: discard", "did not return to the loans list");
+
+  // ── PICKER PHOTOS: member picker shows photos with clean fallbacks ──
+  console.log("STEP: member picker → photos + fallbacks");
+  await page.locator('button:has-text("New Loan")').first().click({ timeout: 8000 });
+  await page.waitForTimeout(400);
+  await page.locator(".m-select-input").click();
+  await page.waitForTimeout(600);
+  const adjoaImg = page.locator('.m-select-item:has-text("Adjoa Owusu") img');
+  const photoLoaded = await adjoaImg.first().evaluate((img) => img.complete && img.naturalWidth > 0).catch(() => false);
+  photoLoaded
+    ? ok("PICKER: member photo loads (seed.svg via file API)")
+    : fail("PICKER: member photo", "Adjoa's photo img missing or not loaded");
+  // missing file → onError → coloured initials instead of a broken image
+  try {
+    await page.waitForFunction(() => {
+      const item = [...document.querySelectorAll(".m-select-item")].find((el) => el.textContent.includes("Kwabena Osei"));
+      return item && !item.querySelector("img");
+    }, null, { timeout: 5000 });
+    ok("PICKER: broken photo falls back to initials");
+  } catch {
+    fail("PICKER: broken-photo fallback", "img never fell back to initials");
+  }
+  // member with no photo on file → initials from the start
+  const kojoImg = await page.locator('.m-select-item:has-text("Kojo Antwi") img').count();
+  kojoImg === 0
+    ? ok("PICKER: no-photo member shows initials")
+    : fail("PICKER: no-photo fallback", `unexpected img count ${kojoImg}`);
+  // pristine form → Cancel closes silently (no prompt)
+  await page.locator('button:text-is("Cancel")').first().click({ timeout: 8000 });
+  await page.waitForTimeout(300);
+  (await page.locator('[data-testid="loan-form-page"]').count()) === 0
+    ? ok("FORM: untouched form cancels silently")
+    : fail("FORM: silent cancel", "form still open");
 
   // ── REPORTS ──
   await nav("Reports");
@@ -187,13 +558,79 @@ try {
   /savings|ledger|statement|member/i.test(html2) && !/Revenue, month by month/.test(html2.slice(0, 1200))
     ? ok("REPORTS: savings report document", `title="${await popup2.title()}" len=${html2.length}`)
     : fail("REPORTS: document content", html2.slice(0, 300));
-  html2.includes("/rant_logo_md.png")
-    ? ok("REPORTS: savings doc keeps default logo (none set)")
-    : fail("REPORTS: savings logo", "expected default logo when no savings logo set");
+  html2.includes("Kovon Susu Enterprise") && html2.includes("data:image/png;base64")
+    ? ok("REPORTS: savings doc carries Kovon Susu branding")
+    : fail("REPORTS: savings branding", "Susu name or logo missing from savings report");
   html2.includes("1 Jan 2020") && html2.includes("31 Dec 2030")
     ? ok("REPORTS: custom range label printed", "period shows 1 Jan 2020 – 31 Dec 2030")
     : fail("REPORTS: range label missing", html2.slice(0, 220));
   await popup2.close();
+
+  // print menu covers income + revenue documents
+  await page.locator('button:has-text("Print reports")').click({ timeout: 8000 });
+  dialog = await openDialog();
+  const hasIncomeDoc = await dialog.locator('.pp-item:has-text("Income report")').count();
+  const hasRevenueDoc = await dialog.locator('.pp-item:has-text("Revenue report")').count();
+  hasIncomeDoc === 1 && hasRevenueDoc === 1
+    ? ok("REPORTS: print menu offers income & revenue reports")
+    : fail("REPORTS: print menu", `income=${hasIncomeDoc} revenue=${hasRevenueDoc}`);
+
+  const [popup3] = await Promise.all([
+    page.waitForEvent("popup", { timeout: 12000 }),
+    dialog.locator('.pp-item:has-text("Income report")').click(),
+  ]);
+  await popup3.waitForLoadState("domcontentloaded", { timeout: 12000 });
+  const html3 = await popup3.content();
+  (await popup3.title()) === "Income Statement" && html3.includes("Kovon Enterprise") && html3.includes("Net surplus")
+    ? ok("REPORTS: income report document", `len=${html3.length}`)
+    : fail("REPORTS: income doc", `title=${await popup3.title()} len=${html3.length}`);
+  await popup3.close();
+
+  await page.locator('button:has-text("Print reports")').click({ timeout: 8000 });
+  dialog = await openDialog();
+  const [popup4] = await Promise.all([
+    page.waitForEvent("popup", { timeout: 12000 }),
+    dialog.locator('.pp-item:has-text("Revenue report")').click(),
+  ]);
+  await popup4.waitForLoadState("domcontentloaded", { timeout: 12000 });
+  const html4 = await popup4.content();
+  (await popup4.title()) === "Revenue Report" && html4.includes("Revenue by month") && html4.includes("January")
+    ? ok("REPORTS: revenue report document", `len=${html4.length}`)
+    : fail("REPORTS: revenue doc", `title=${await popup4.title()} len=${html4.length}`);
+  await popup4.close();
+
+  // CSV export covers every scope
+  await page.locator('button:has-text("Export CSV")').click({ timeout: 8000 });
+  dialog = await openDialog();
+  n = await dialog.locator(".pp-item").count();
+  n === 5 ? ok("REPORTS: CSV menu covers all 5 scopes") : fail("REPORTS: CSV menu", `got ${n} (want 5)`);
+  const [dl] = await Promise.all([
+    page.waitForEvent("download", { timeout: 10000 }),
+    dialog.locator('.pp-item:has-text("Income statement")').click(),
+  ]);
+  dl.suggestedFilename().endsWith(".csv")
+    ? ok("REPORTS: CSV download", dl.suggestedFilename())
+    : fail("REPORTS: CSV download", dl.suggestedFilename());
+
+  // ── BALANCE SHEET: derived statements must genuinely balance ──
+  console.log("STEP: balance sheet → books balance");
+  await page.locator('button:text-is("Balance")').click({ timeout: 8000 });
+  await page.waitForTimeout(500);
+  try {
+    await page.getByText("Books balance", { exact: false }).first().waitFor({ state: "visible", timeout: 6000 });
+    ok("BALANCE: balance sheet shows 'Books balance'");
+  } catch {
+    fail("BALANCE: books-balance check", "banner not shown");
+  }
+  const bsRow = (label) =>
+    page.locator(`span:text-is("${label}")`).first().locator("xpath=following-sibling::span[1]").innerText().catch(() => "");
+  const bsCash = await bsRow("Cash & bank");
+  const bsRecv = await bsRow("Loans receivable");
+  const bsSav = await bsRow("Members' savings");
+  const bsCap = await bsRow("Owner's capital");
+  bsCash.includes("GHS") && bsRecv.includes("GHS") && bsSav.includes("GHS") && bsCap.includes("5,000")
+    ? ok("BALANCE: assets, liabilities and capital rows present", `capital ${bsCap}`)
+    : fail("BALANCE: sheet rows", `cash="${bsCash}" recv="${bsRecv}" sav="${bsSav}" cap="${bsCap}"`);
 
   // ── SAVINGS: picker opens, Escape closes ──
   await nav("Savings");
@@ -253,7 +690,7 @@ try {
     : fail("STATEMENT: range label missing", htmlS.slice(0, 220));
   await popupS.close();
 
-  // ── EARLY FULL WITHDRAWAL (≤5 slots): cut prompt → include → income + cycle restart ──
+  // ── FULL WITHDRAWAL: cut prompt → include → income; balance empties, cycle continues ──
   await page.locator('button:has-text("Back to accounts")').click({ timeout: 8000 });
   await page.waitForTimeout(400);
   await page.locator('input[placeholder="Search member name or ID…"]').fill("Kojo");
@@ -284,13 +721,13 @@ try {
   const cutPrompt = page.locator('[data-testid="cut-confirm"]');
   await cutPrompt.waitFor({ state: "visible", timeout: 8000 });
   const cutTxt = await cutPrompt.innerText();
-  cutTxt.includes("Include the admin's cut?") &&
-  cutTxt.includes("Include cut — pay GHS 40") &&
-  cutTxt.includes("Exclude cut — pay GHS 50")
-    ? ok("CUT: prompt shows include/exclude with correct amounts", "pay GHS 40 (include) / GHS 50 (exclude)")
+  cutTxt.includes("Withdraw full balance?") &&
+  cutTxt.includes("Deduct admin's cut — pay GHS 40") &&
+  cutTxt.includes("Don't deduct admin's cut — pay GHS 50")
+    ? ok("CUT: prompt offers deduct / don't-deduct with correct amounts", "pay GHS 40 (deduct) / GHS 50 (don't)")
     : fail("CUT: prompt content", cutTxt.replace(/\s+/g, " ").slice(0, 220));
 
-  await cutPrompt.locator('button:has-text("Include cut")').click();
+  await cutPrompt.locator('[data-testid="cut-include"]').click();
   await page.waitForTimeout(1400);
   const rcpt = await popupW.content().catch(() => "");
   rcpt.includes("WITHDRAWAL") && rcpt.includes("GHS 40.00")
@@ -303,15 +740,15 @@ try {
     ? ok("CUT: include → member balance emptied", balTxt.trim())
     : fail("CUT: balance after include", JSON.stringify(balTxt));
 
-  // balance is 0 → cycle restarts: the next deposit is slot 1 of a fresh cycle
+  // balance is 0 but the cycle stays open: the next deposit continues at slot 6
   await page.locator('button:has-text("+ Deposit")').first().click({ timeout: 8000 });
   await page.locator('.modal input[type="number"]').fill("10");
   await page.locator('button:text-is("Confirm")').click();
   await page.waitForTimeout(1000);
   const chipTxt = await page.locator(".hero-chip", { hasText: "/31" }).innerText().catch(() => "");
-  /· 1\/31/.test(chipTxt)
-    ? ok("CUT: balance-0 restarts the cycle — next deposit is slot 1", chipTxt)
-    : fail("CUT: cycle restart", JSON.stringify(chipTxt));
+  /· 6\/31/.test(chipTxt)
+    ? ok("CUT: balance-0 keeps the cycle open — next deposit is slot 6", chipTxt)
+    : fail("CUT: cycle continuation", JSON.stringify(chipTxt));
 
   // exclude path: one more deposit → full withdrawal → Exclude pays everything, posts nothing
   await page.locator('button:has-text("+ Deposit")').first().click({ timeout: 8000 });
@@ -324,10 +761,10 @@ try {
   const exclPrompt = page.locator('[data-testid="cut-confirm"]');
   await exclPrompt.waitFor({ state: "visible", timeout: 8000 });
   const exclTxt = await exclPrompt.innerText();
-  exclTxt.includes("Exclude cut — pay GHS 20")
-    ? ok("CUT: exclude option offers the full amount", "Exclude cut — pay GHS 20")
+  exclTxt.includes("Don't deduct admin's cut — pay GHS 20")
+    ? ok("CUT: don't-deduct option offers the full amount", "pay GHS 20 (full balance)")
     : fail("CUT: exclude option", exclTxt.replace(/\s+/g, " ").slice(0, 200));
-  await exclPrompt.locator('button:has-text("Exclude cut")').click();
+  await exclPrompt.locator('[data-testid="cut-exclude"]').click();
   await page.waitForTimeout(1200);
   const balEx = await page.locator(".lh-balance").innerText().catch(() => "");
   balEx.trim() === "GHS 0"
@@ -393,11 +830,11 @@ try {
   await page.locator('button:text-is("Confirm")').click();
   await page.getByText("Transaction of GHS 60 recorded").waitFor({ state: "visible", timeout: 20000 });
   await page.waitForTimeout(400);
-  // Carry-forward: this cycle's Total column must open on the prior cycles'
-  // closing balance (300) + the first deposit (10) — not restart at 10.
+  // Carry-forward: this cycle's Total column must open on cycle 1's client
+  // total (230) + the first deposit (10) — not restart at 10.
   const carryCell = await page.locator(".total-cell").first().innerText().catch(() => "");
-  carryCell.includes("310")
-    ? ok("CARRY: cycle Total continues from prior cycles (300 + 10 = 310)", carryCell.trim())
+  carryCell.includes("240")
+    ? ok("CARRY: cycle Total continues from prior cycles (230 + 10 = 240)", carryCell.trim())
     : fail("CARRY: first grid Total cell", JSON.stringify(carryCell));
   await page.locator('button:has-text("− Withdraw")').first().click({ timeout: 8000 });
   await page.locator('.modal input[type="number"]').fill("360");
@@ -405,16 +842,16 @@ try {
   const bigPrompt = page.locator('[data-testid="cut-confirm"]');
   await bigPrompt.waitFor({ state: "visible", timeout: 8000 });
   const bigTxt = await bigPrompt.innerText();
-  bigTxt.includes("This cycle has 6 deposits") &&
-  bigTxt.includes("Include cut — pay GHS 350") &&
-  bigTxt.includes("Exclude cut — pay GHS 360")
-    ? ok("PROMPT: 6-slot full withdrawal asks about the cut", "pay GHS 350 (include) / GHS 360 (exclude)")
-    : fail("PROMPT: 6-slot content", bigTxt.replace(/\s+/g, " ").slice(0, 220));
-  await bigPrompt.locator('button:has-text("Include cut")').click();
+  bigTxt.includes("Withdraw full balance?") &&
+  bigTxt.includes("Deduct admin's cut — pay GHS 350") &&
+  bigTxt.includes("Don't deduct admin's cut — pay GHS 360")
+    ? ok("PROMPT: full withdrawal asks about the cut", "pay GHS 350 (deduct) / GHS 360 (don't)")
+    : fail("PROMPT: content", bigTxt.replace(/\s+/g, " ").slice(0, 220));
+  await bigPrompt.locator('[data-testid="cut-include"]').click();
   await page.waitForTimeout(1400);
   const bigBal = await page.locator(".lh-balance").innerText().catch(() => "");
   bigBal.trim() === "GHS 0"
-    ? ok("PROMPT: include empties balance → cycle restarts", bigBal.trim())
+    ? ok("PROMPT: include empties balance (cycle stays open)", bigBal.trim())
     : fail("PROMPT: balance after include", JSON.stringify(bigBal));
 
   // ── the date the admin picks on the deposit form is the date on record ──
@@ -455,6 +892,22 @@ try {
   finalCutRows === 3
     ? ok("CONNECTED: Reports income holds every cut", `rows=${finalCutRows}`)
     : fail("CONNECTED: income rows", `expected 3, got ${finalCutRows}`);
+
+  // ── ACCOUNTING: balances view is the default tab and it balances ──
+  console.log("STEP: accounting → accounts balances");
+  await nav("Accounting");
+  try {
+    await page.getByText("Books balance", { exact: false }).first().waitFor({ state: "visible", timeout: 6000 });
+    ok("ACCOUNTING: accounts tab shows books-balance check");
+  } catch {
+    fail("ACCOUNTING: books-balance banner", "not shown (default tab not accounts?)");
+  }
+  const acCap = await bsRow("Owner's capital");
+  const acCash = await bsRow("Cash & bank");
+  const acRet = await bsRow("Retained earnings");
+  acCap.includes("5,000") && acCash.includes("GHS") && acRet.includes("GHS")
+    ? ok("ACCOUNTING: capital, cash and retained rows derived", `capital ${acCap}`)
+    : fail("ACCOUNTING: account rows", `cap="${acCap}" cash="${acCash}" ret="${acRet}"`);
 
   // ── DASHBOARD: Monthly Expenses card ──
   await nav("Dashboard");

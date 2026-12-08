@@ -20,10 +20,17 @@ export function Avatar({ name, id, photoUrl, size = 44, dot = false, style }) {
     .filter(Boolean)
     .join(" ");
   const base = { width: size, height: size, fontSize: Math.round(size * 0.36), ...style };
-  if (photoUrl) {
+  // Remember a URL that failed so a broken/missing image falls back to the
+  // coloured initials instead of the browser's broken-image glyph.
+  const [failedSrc, setFailedSrc] = useState(null);
+  if (photoUrl && failedSrc !== photoUrl) {
     return (
       <span className={cls} style={{ ...base, padding: 0 }}>
-        <img src={photoUrl} alt={name || "avatar"} />
+        <img
+          src={photoUrl}
+          alt={name || "avatar"}
+          onError={() => setFailedSrc(photoUrl)}
+        />
       </span>
     );
   }

@@ -45,7 +45,7 @@ export default function PhotoUpload({ currentPhotoUrl, onChange, size = 100, lab
           width: size,
           height: size,
           borderRadius: "50%",
-          border: dragging ? "2px dashed #2d76ff" : "2px dashed #d1d5db",
+          border: dragging ? "2px dashed #178361" : "2px dashed #d1d5db",
           cursor: "pointer",
           overflow: "hidden",
           background: dragging ? "#fef3c7" : "#f8fafc",

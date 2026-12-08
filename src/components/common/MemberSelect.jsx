@@ -1,6 +1,10 @@
 import { useState, useMemo, useRef, useEffect } from "react";
 import Icon from "./Icon.jsx";
 import { Avatar } from "./MobileUI.jsx";
+import { getPhotoUrl } from "./PhotoUpload.jsx";
+
+/** Member photo URL for the customers collection (null when no photo on file). */
+const memberPhoto = (c) => getPhotoUrl({ ...c, collectionId: "customers" });
 
 /**
  * MemberSelect — searchable member picker (type-ahead dropdown).
@@ -62,7 +66,17 @@ export default function MemberSelect({
   return (
     <div className="m-select" ref={wrapRef}>
       <div className={`m-select-control${open ? " open" : ""}${disabled ? " disabled" : ""}`}>
-        <Icon name="search" size={15} />
+        {selected && !open ? (
+          <Avatar
+            name={selected.name}
+            id={selected.id}
+            photoUrl={memberPhoto(selected)}
+            size={22}
+            style={{ flex: "none" }}
+          />
+        ) : (
+          <Icon name="search" size={15} />
+        )}
         <input
           ref={inputRef}
           className="m-select-input"
@@ -82,7 +96,15 @@ export default function MemberSelect({
             setOpen(true);
           }}
           onKeyDown={(e) => {
-            if (e.key === "Escape") setOpen(false);
+            if (e.key === "Escape") {
+              // Only swallow Escape while the dropdown is open (closing it);
+              // otherwise let it bubble (e.g. the loans form's Back-on-Escape).
+              if (open) {
+                e.stopPropagation();
+                setOpen(false);
+              }
+              return;
+            }
             if (e.key === "Enter" && open && filtered.length > 0) {
               e.preventDefault();
               pick(filtered[0].id);
@@ -122,7 +144,7 @@ export default function MemberSelect({
                 onMouseDown={(e) => e.preventDefault()} // keep input focus
                 onClick={() => pick(c.id)}
               >
-                <Avatar name={c.name} id={c.id} size={30} />
+                <Avatar name={c.name} id={c.id} photoUrl={memberPhoto(c)} size={30} />
                 <span className="m-select-main">
                   <span className="m-select-name">{c.name}</span>
                   <span className="m-select-meta">

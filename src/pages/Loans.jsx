@@ -9,10 +9,18 @@ import { LoadingSpinner } from "../App";
 import { LOAN_TYPES, RATE_BASES, generateSchedule } from "../utils/loanEngine";
 import MemberSelect from "../components/common/MemberSelect.jsx";
 import { exportExcel, beginPrint, printReceipt, printLoanApplicationForm, printLoanSchedule, printLoanPaymentHistory, printGuarantorForm } from "../utils/exportExcel";
+import { feeOf, feeLabel } from "../utils/processingFee";
 import PrintPicker from "../components/common/PrintPicker.jsx";
 import pb from "../services/pocketbase";
 import PhotoUpload, { getPhotoUrl } from "../components/common/PhotoUpload.jsx";
 import ConfirmDialog from "../components/common/ConfirmDialog.jsx";
+import { logAction } from "../utils/auditLog";
+
+// Loan IDs are minted outside the component: the React purity lint rule
+// rejects Date.now inside component functions even when the call only ever
+// runs from the submit handler, so the generator lives at module scope.
+const makeLoanId = () =>
+  `L-${new Date().getFullYear()}-${Date.now().toString(36).toUpperCase().slice(-6)}`;
 
 // Responsive table container style (allows horizontal scroll on mobile)
 const tableContainerStyle = {
@@ -28,7 +36,10 @@ const totalDue = (l) => {
   const stored = Number(l?.totalRepayable);
   if (stored > 0) return stored;
   if (l && Number(l.amount) > 0 && Number(l.term) > 0) {
-    const r = generateSchedule({ ...l, disbursed: l.disbursed || new Date().toISOString() });
+    // Anchor to the loan's own timeline (disbursed → created → now) so the
+    // figure never drifts from the schedule preview built on the same anchor.
+    const anchor = l.disbursed || l.created || new Date().toISOString();
+    const r = generateSchedule({ ...l, disbursed: anchor });
     if (r.totalRepayable > 0) return round2(r.totalRepayable);
   }
   return Number(l?.amount) || 0;
@@ -42,6 +53,7 @@ const progressOf = (l) => {
 function ScheduleTable({ loanId, loan, showToast, onPaymentDone }) {
   const [schedule, setSchedule] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [preview, setPreview] = useState(false); // pending → projected schedule, nothing booked
   const [payModal, setPayModal] = useState(null);
   const [paying, setPaying] = useState(false);
   const { recordLoanPayment, closeLoan, settings, updateLoan } = useApp();
@@ -57,6 +69,30 @@ function ScheduleTable({ loanId, loan, showToast, onPaymentDone }) {
   const load = async () => {
     setLoading(true);
     try {
+      // Pending loan → build the projected schedule client-side from the same
+      // quote the application form showed. Nothing is written to the server;
+      // approval books the final schedule (due dates from the disbursement day).
+      if (loan.status === "pending") {
+        const q = generateSchedule({
+          ...loan,
+          disbursed: loan.created || new Date().toISOString(),
+        });
+        setPreview(true);
+        if (q.schedule.length) {
+          let running = q.totalRepayable;
+          setSchedule(
+            q.schedule.map((s, i) => {
+              running =
+                i === q.schedule.length - 1 ? 0 : round2(running - Number(s.installment));
+              return { ...s, balance: running };
+            })
+          );
+        } else {
+          setSchedule([]);
+        }
+        return;
+      }
+      setPreview(false);
       // Self-heal: backfills periods lost to earlier bugs and repairs the loan's
       // totals/balance so what you see is the schedule the member really owes.
       const { items, patch } = await healLoanSchedule(loan);
@@ -144,7 +180,9 @@ function ScheduleTable({ loanId, loan, showToast, onPaymentDone }) {
   if (schedule.length === 0)
     return (
       <p style={{ color: "var(--text-subtle)", padding: 12 }}>
-        No schedule yet. Approve loan to auto-generate.
+        {preview
+          ? "Could not build the schedule preview — check the amount, rate and term."
+          : "No schedule yet. Approve loan to auto-generate."}
       </p>
     );
 
@@ -194,37 +232,56 @@ function ScheduleTable({ loanId, loan, showToast, onPaymentDone }) {
           </button>
         </div>
       )}
-      <div style={{ display: "flex", gap: 10, marginBottom: 10 }}>
-        <span
+      {preview && (
+        <div
           style={{
-            background: "#d1fae5",
-            color: "#065f46",
-            padding: "2px 10px",
-            borderRadius: 20,
-            fontSize: 12,
-            fontWeight: 600,
+            background: "#eff6ff",
+            border: "1px solid #bfdbfe",
+            borderRadius: 10,
+            padding: "10px 14px",
+            marginBottom: 10,
+            fontSize: 13,
+            color: "#1e40af",
           }}
         >
-          {paid} paid
-        </span>
-        {od > 0 && (
+          Preview — built from the application quote; nothing is booked yet. On
+          approval the final schedule is written to the server and due dates
+          count from the disbursement day.
+        </div>
+      )}
+      {!preview && (
+        <div style={{ display: "flex", gap: 10, marginBottom: 10 }}>
           <span
             style={{
-              background: "#fee2e2",
-              color: "#991b1b",
+              background: "#d1fae5",
+              color: "#065f46",
               padding: "2px 10px",
               borderRadius: 20,
               fontSize: 12,
               fontWeight: 600,
             }}
           >
-            {od} overdue
+            {paid} paid
           </span>
-        )}
-        <span style={{ color: "var(--text-subtle)", fontSize: 12 }}>
-          {schedule.length - paid} remaining
-        </span>
-      </div>
+          {od > 0 && (
+            <span
+              style={{
+                background: "#fee2e2",
+                color: "#991b1b",
+                padding: "2px 10px",
+                borderRadius: 20,
+                fontSize: 12,
+                fontWeight: 600,
+              }}
+            >
+              {od} overdue
+            </span>
+          )}
+          <span style={{ color: "var(--text-subtle)", fontSize: 12 }}>
+            {schedule.length - paid} remaining
+          </span>
+        </div>
+      )}
 
       <div style={tableContainerStyle}>
         <table style={{ ...styles.table, fontSize: 13, minWidth: "800px" }}>
@@ -248,10 +305,10 @@ function ScheduleTable({ loanId, loan, showToast, onPaymentDone }) {
           </thead>
           <tbody>
             {schedule.map((s) => {
-              const isOd = s.status === "pending" && s.dueDate < today;
+              const isOd = !preview && s.status === "pending" && s.dueDate < today;
               return (
                 <tr
-                  key={s.id}
+                  key={s.id || `preview-${s.period}`}
                   style={{
                     ...styles.tr,
                     background:
@@ -308,7 +365,7 @@ function ScheduleTable({ loanId, loan, showToast, onPaymentDone }) {
                         textTransform: "capitalize",
                       }}
                     >
-                      {isOd ? "overdue" : s.status}
+                      {preview ? "scheduled" : isOd ? "overdue" : s.status}
                     </span>
                   </td>
                   <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
@@ -316,8 +373,8 @@ function ScheduleTable({ loanId, loan, showToast, onPaymentDone }) {
                       <button
                         style={{
                           ...styles.btnSm,
-                          background: "#dbeafe",
-                          color: "#1d4ed8",
+                          background: "#d1fae5",
+                          color: "#065f46",
                           padding: "2px 8px",
                           fontSize: 12,
                         }}
@@ -518,8 +575,6 @@ function GuarantorsPanel({ loanId }) {
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState(EMPTY_G);
   const [photoFile, setPhotoFile] = useState(null);
-  const [photoPreview, setPhotoPreview] = useState(null);
-  const photoRef = useRef(null);
   const [confirm, setConfirm] = useState(null);
 
   const set = (k, v) => setForm((p) => ({ ...p, [k]: v }));
@@ -540,9 +595,6 @@ function GuarantorsPanel({ loanId }) {
 
   const handlePhotoChange = (file) => {
     setPhotoFile(file);
-    if (!file) {
-      setPhotoPreview(null);
-    }
   };
 
   const add = async () => {
@@ -564,7 +616,6 @@ function GuarantorsPanel({ loanId }) {
     await load();
     setForm(EMPTY_G);
     setPhotoFile(null);
-    setPhotoPreview(null);
     setShowForm(false);
     setAdding(false);
   };
@@ -602,7 +653,7 @@ function GuarantorsPanel({ loanId }) {
           Guarantors ({guarantors.length})
         </h4>
         <button
-          style={{ ...styles.btnSm, background: "#dbeafe", color: "#1d4ed8" }}
+          style={{ ...styles.btnSm, background: "#d1fae5", color: "#065f46" }}
           onClick={() => setShowForm((f) => !f)}
         >
           {showForm ? "Cancel" : "+ Add Guarantor"}
@@ -642,7 +693,7 @@ function GuarantorsPanel({ loanId }) {
               style={{
                 width: 42,
                 height: 50,
-                background: "linear-gradient(135deg,#3b82f6,#8b5cf6)",
+                background: "linear-gradient(135deg,#1a9471,#136a4f)",
                 borderRadius: 6,
                 display: "flex",
                 alignItems: "center",
@@ -721,7 +772,7 @@ function GuarantorsPanel({ loanId }) {
             style={{
               fontSize: 13,
               fontWeight: 700,
-              color: "#1d4ed8",
+              color: "#065f46",
               margin: "0 0 12px",
             }}
           >
@@ -791,7 +842,6 @@ function GuarantorsPanel({ loanId }) {
               onClick={() => {
                 setShowForm(false);
                 setForm(EMPTY_G);
-                setPhotoPreview(null);
               }}
             >
               Cancel
@@ -811,13 +861,14 @@ function GuarantorsPanel({ loanId }) {
 }
 
 // ─── Main Loans Page ───────────────────────────────────────────────────────────
-export default function Loans({ setModal, showToast }) {
-  const { loans, customers, settings, approveLoan, rejectLoan, addLoan, loading } =
+export default function Loans({ showToast }) {
+  const { loans, customers, settings, approveLoan, rejectLoan, addLoan, updateLoan, loading } =
     useApp();
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState("active");
   const [detailModalLoan, setDetailModalLoan] = useState(null); // full‑screen detail modal
   const [showNewLoan, setShowNewLoan] = useState(false);
+  const [editingLoan, setEditingLoan] = useState(null); // pending application being edited
   const [loanForm, setLoanForm] = useState({
     type: "flat_rate_monthly",
     rateBasis: "whole_term",
@@ -827,13 +878,18 @@ export default function Loans({ setModal, showToast }) {
     purpose: "",
     security: "",
     customerId: "",
+    feeType: "flat",
+    feeValue: "0",
   });
+  const [feeConfirmId, setFeeConfirmId] = useState(null); // pending fee-confirm approval
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const [refresh, setRefresh] = useState(0);
   const [payRefresh, setPayRefresh] = useState(0);
   const [printPicker, setPrintPicker] = useState(null);
   const [isMobile, setIsMobile] = useState(false);
+  const [discardConfirm, setDiscardConfirm] = useState(false); // unsaved-changes prompt
+  const formSnapshotRef = useRef(null); // pristine form JSON for dirty detection
 
   // Responsive detection for full‑screen modal
   useEffect(() => {
@@ -843,12 +899,34 @@ export default function Loans({ setModal, showToast }) {
     return () => window.removeEventListener("resize", checkMobile);
   }, []);
 
+  // Back-on-Escape while the full-page loan form is open (member dropdown
+  // swallows its own Escape while open; native selects are left alone).
+  useEffect(() => {
+    if (!showNewLoan) return;
+    const onKey = (e) => {
+      if (e.key !== "Escape" || e.target?.tagName === "SELECT") return;
+      const dirty =
+        formSnapshotRef.current != null &&
+        JSON.stringify(loanForm) !== formSnapshotRef.current;
+      if (dirty) setDiscardConfirm(true);
+      else {
+        setShowNewLoan(false);
+        setEditingLoan(null);
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [showNewLoan, loanForm]);
+
   if (loading) return <LoadingSpinner />;
 
   const loansList = Array.from(new Map((loans || []).map((l) => [l.id, l])).values());
   const detailLoan = detailModalLoan
   ? loansList.find((l) => l.id === detailModalLoan.id) || detailModalLoan
   : null;
+  const feeConfirmLoan = feeConfirmId
+    ? loansList.find((l) => l.id === feeConfirmId) || null
+    : null;
   const custList = (customers || []).filter((c) => c?.status === "active");
   const filtered = loansList.filter(
     (l) =>
@@ -865,10 +943,29 @@ export default function Loans({ setModal, showToast }) {
     .filter((l) => l?.status === "pending")
     .reduce((s, l) => s + (l?.amount || 0), 0);
 
-  const handleApprove = async (id) => {
-    const r = await approveLoan(id);
+  const handleApprove = (id) => {
+    const loan = loansList.find((l) => l.id === id);
+    // A loan with a fee always goes through the fee-confirm dialog first;
+    // fee = 0 approves directly, exactly as before the feature existed.
+    if (feeOf(loan) > 0) {
+      setFeeConfirmId(id);
+      return;
+    }
+    runApprove(id, false);
+  };
+
+  const runApprove = async (id, feeConfirmed) => {
+    const loan = loansList.find((l) => l.id === id);
+    const fee = feeOf(loan);
+    const r = await approveLoan(id, { feeConfirmed });
     if (r.success) {
-      showToast("Loan approved! Schedule generated.");
+      showToast(
+        fee > 0
+          ? `Loan approved! Processing fee ${fmtCur(fee)} recorded as income.`
+          : "Loan approved! Schedule generated."
+      );
+      if (r.feeIncomeError)
+        showToast(`Fee income could not be recorded: ${r.feeIncomeError}`, "error");
       setRefresh((n) => n + 1);
     } else showToast(r.error || "Failed", "error");
   };
@@ -884,24 +981,122 @@ export default function Loans({ setModal, showToast }) {
       return showToast("Select member and enter amount", "error");
     if (Number(loanForm.amount) <= 0 || Number(loanForm.amount) % 1 !== 0)
       return showToast("Principal must be a whole cedi amount (e.g. 5000)", "error");
+    const feeValue = Number(loanForm.feeValue ?? 0);
+    if (!Number.isFinite(feeValue) || feeValue < 0)
+      return showToast("Processing fee cannot be negative", "error");
+    if (loanForm.feeType === "percent" && feeValue > 100)
+      return showToast("Processing fee % cannot exceed 100", "error");
+    // Rate: empty → institution default; a typed value must be 0–100
+    // (a typed 0% must stay 0% — it used to silently become the default).
+    const defaultRate = Number(settings?.loanInterestRate) || 18;
+    let rate;
+    if (loanForm.rate === "" || loanForm.rate == null) rate = defaultRate;
+    else {
+      rate = Number(loanForm.rate);
+      if (!Number.isFinite(rate) || rate < 0 || rate > 100)
+        return showToast("Rate must be a number between 0 and 100", "error");
+    }
+    // Term: empty → 12 periods; a typed value must be a whole number ≥ 1
+    const term =
+      loanForm.term === "" || loanForm.term == null ? 12 : Number(loanForm.term);
+    if (!Number.isInteger(term) || term < 1)
+      return showToast("Term must be a whole number of periods (e.g. 6)", "error");
+
+    // ── EDIT PATH: save changes to a still-pending application ──
+    if (editingLoan) {
+      const live = loans.find((x) => x.id === editingLoan.id);
+      if (!live || live.status !== "pending")
+        return showToast("This loan is no longer pending — edits are only allowed before approval.", "error");
+      if (submittingRef.current) return;
+      submittingRef.current = true;
+      const custE = custList.find((c) => c.id === loanForm.customerId);
+      setSubmitting(true);
+      // Anchor the quote to the application's own timeline so the stored total
+      // always equals the schedule preview the detail view rebuilds.
+      const anchorE = live.disbursed || live.created || new Date().toISOString();
+      const snapE = generateSchedule({
+        amount: Number(loanForm.amount),
+        rate,
+        term,
+        type: loanForm.type,
+        rateBasis: loanForm.rateBasis || "whole_term",
+        calcVersion: 4,
+        disbursed: anchorE,
+      });
+      const snapTotalE = snapE.schedule.length
+        ? round2(snapE.totalRepayable)
+        : Number(loanForm.amount);
+      const patch = {
+        customerId: loanForm.customerId,
+        customer: custE?.name || live.customer,
+        amount: Number(loanForm.amount),
+        balance: Number(loanForm.amount), // pending convention: owed = principal
+        rate,
+        rateBasis: loanForm.rateBasis || "whole_term",
+        calcVersion: 4,
+        term,
+        type: loanForm.type,
+        purpose: loanForm.purpose,
+        security: loanForm.security,
+        feeType: loanForm.feeType === "percent" ? "percent" : "flat",
+        feeValue,
+        totalRepayable: snapTotalE,
+      };
+      const rU = await updateLoan(live.id, patch);
+      submittingRef.current = false;
+      setSubmitting(false);
+      if (rU.success) {
+        await logAction("LOAN_UPDATED", "loans", live.id, {
+          loanId: live.loanId,
+          customer: patch.customer,
+          amountFrom: live.amount, amountTo: patch.amount,
+          rateFrom: live.rate, rateTo: rate,
+          termFrom: live.term, termTo: term,
+          typeFrom: live.type, typeTo: patch.type,
+          totalRepayable: snapTotalE,
+        });
+        showToast("Loan application updated!");
+        closeNewLoan();
+      } else showToast(rU.error || "Failed to update", "error");
+      return;
+    }
+
+    // Snapshot the exact quote this form is showing, so the pending Loan
+    // Details can never display a different total repayable than the admin
+    // saw here (approval later overwrites it with the booked schedule total).
+    const snap = generateSchedule({
+      amount: Number(loanForm.amount),
+      rate,
+      term,
+      type: loanForm.type,
+      rateBasis: loanForm.rateBasis || "whole_term",
+      calcVersion: 4,
+      disbursed: new Date().toISOString(),
+    });
+    const snapTotal = snap.schedule.length
+      ? round2(snap.totalRepayable)
+      : Number(loanForm.amount);
     if (submittingRef.current) return;
     submittingRef.current = true;
     const cust = custList.find((c) => c.id === loanForm.customerId);
     setSubmitting(true);
-    const newId = `L-${new Date().getFullYear()}-${Date.now().toString(36).toUpperCase().slice(-6)}`;
+    const newId = makeLoanId();
     const r = await addLoan({
       loanId: newId,
       customerId: loanForm.customerId,
       customer: cust.name,
       amount: Number(loanForm.amount),
       balance: Number(loanForm.amount),
-      rate: Number(loanForm.rate) || (settings?.loanInterestRate || 18),
+      rate,
       rateBasis: loanForm.rateBasis || "whole_term",
       calcVersion: 4,
-      term: Number(loanForm.term) || 12,
+      term,
       type: loanForm.type,
       purpose: loanForm.purpose,
       security: loanForm.security,
+      feeType: loanForm.feeType === "percent" ? "percent" : "flat",
+      feeValue,
+      totalRepayable: snapTotal,
       status: "pending",
       disbursed: null,
     });
@@ -909,7 +1104,7 @@ export default function Loans({ setModal, showToast }) {
     setSubmitting(false);
     if (r.success) {
       showToast("Loan application submitted!");
-      setShowNewLoan(false);
+      closeNewLoan();
       setLoanForm({
         type: "flat_rate_monthly",
         rateBasis: "whole_term",
@@ -919,9 +1114,78 @@ export default function Loans({ setModal, showToast }) {
         purpose: "",
         security: "",
         customerId: "",
+        feeType: "flat",
+        feeValue: "0",
       });
       setTab("pending");
     } else showToast(r.error || "Failed", "error");
+  };
+
+  // Seed the fee fields from the Settings default every time the form opens,
+  // so an admin change to Settings shows up on the next application.
+  // The pristine form — built fresh on every open so a cancelled edit can
+  // never leak its values into the next New Loan session.
+  const pristineLoanForm = () => ({
+    type: "flat_rate_monthly",
+    rateBasis: "whole_term",
+    rate: "",
+    term: "",
+    amount: "",
+    purpose: "",
+    security: "",
+    customerId: "",
+    feeType: settings?.processingFeeType === "percent" ? "percent" : "flat",
+    feeValue: String(Number(settings?.processingFeeValue ?? 0)),
+  });
+
+  const openNewLoan = () => {
+    const fresh = pristineLoanForm();
+    formSnapshotRef.current = JSON.stringify(fresh);
+    setLoanForm(fresh);
+    setEditingLoan(null);
+    setDiscardConfirm(false);
+    setShowNewLoan(true);
+  };
+
+  const closeNewLoan = () => {
+    setShowNewLoan(false);
+    setEditingLoan(null);
+    setDiscardConfirm(false);
+  };
+
+  // Back / Cancel: silent when nothing was typed, confirm when there are
+  // unsaved changes ("confirm only when dirty" — agreed behaviour).
+  const requestCloseForm = () => {
+    const dirty =
+      formSnapshotRef.current != null &&
+      JSON.stringify(loanForm) !== formSnapshotRef.current;
+    if (dirty) setDiscardConfirm(true);
+    else closeNewLoan();
+  };
+
+  // ── Edit a pending application: the same form, prefilled with the loan's own
+  // figures (not the Settings fee default). Only pending loans qualify — once
+  // approved, nothing about the application may change. ──
+  const openEditLoan = (l) => {
+    if (l?.status !== "pending") return;
+    setDetailModalLoan(null); // never leave a stale schedule preview behind
+    const prefill = {
+      type: l.type || "flat_rate_monthly",
+      rateBasis: l.rateBasis || "whole_term",
+      rate: l.rate == null ? "" : String(l.rate),
+      term: l.term == null ? "" : String(l.term),
+      amount: l.amount == null ? "" : String(l.amount),
+      purpose: l.purpose || "",
+      security: l.security || "",
+      customerId: l.customerId || "",
+      feeType: l.feeType === "percent" ? "percent" : "flat",
+      feeValue: String(Number(l.feeValue ?? 0)),
+    };
+    formSnapshotRef.current = JSON.stringify(prefill);
+    setLoanForm(prefill);
+    setEditingLoan(l);
+    setDiscardConfirm(false);
+    setShowNewLoan(true);
   };
 
   const handlePrintForm = async (loan) => {
@@ -1085,6 +1349,9 @@ export default function Loans({ setModal, showToast }) {
         items={printPicker?.items || []}
         onClose={() => setPrintPicker(null)}
       />
+      {/* The loans list is replaced entirely while the full-page form is open */}
+      {!showNewLoan && (
+      <>
       {getCount("pending") > 0 && (
         <div style={{ ...styles.alert, marginBottom: 20 }}>
           <Icon name="alert" size={16} />
@@ -1098,8 +1365,8 @@ export default function Loans({ setModal, showToast }) {
 
       <div className="stats-grid" style={{ marginBottom: 24 }}>
         {[
-          { label: "Active Loan Book", value: fmtCur(totalActive), color: "#2d76ff" },
-          { label: "Active Loans", value: getCount("active"), color: "#3b82f6" },
+          { label: "Active Loan Book", value: fmtCur(totalActive), color: "#178361" },
+          { label: "Active Loans", value: getCount("active"), color: "#178361" },
           { label: "Pending Approval", value: getCount("pending"), color: "#ef4444" },
           { label: "Closed Loans", value: getCount("closed"), color: "#10b981" },
         ].map((s, i) => (
@@ -1124,7 +1391,7 @@ export default function Loans({ setModal, showToast }) {
           <button style={styles.btnSecondary} onClick={handleExport}>
             <Icon name="download" size={14} /> Export Excel
           </button>
-          <button style={styles.btnPrimary} onClick={() => setShowNewLoan(true)}>
+          <button style={styles.btnPrimary} onClick={openNewLoan}>
             <Icon name="plus" size={16} /> New Loan
           </button>
         </div>
@@ -1200,6 +1467,7 @@ export default function Loans({ setModal, showToast }) {
                     </p>
                     <p style={{ margin: "2px 0 0", fontSize: 12, color: "#94a3b8" }}>
                       {loanTypeLabel} · {l.rate}% · {l.term}{l.type?.includes("weekly") ? "wk" : "mo"}
+                      {feeOf(l) > 0 && <> · Fee {fmtCur(feeOf(l))}</>}
                     </p>
                   </div>
                 </div>
@@ -1222,7 +1490,7 @@ export default function Loans({ setModal, showToast }) {
                     <p style={{ margin: 0, fontSize: 11, color: "var(--text-subtle)", fontWeight: 600, textTransform: "uppercase", letterSpacing: 0.3 }}>
                       Balance
                     </p>
-                    <p style={{ margin: "3px 0 0", fontSize: 15, fontWeight: 800, color: "#2d76ff" }}>
+                    <p style={{ margin: "3px 0 0", fontSize: 15, fontWeight: 800, color: "#178361" }}>
                       {fmtCur(l.balance)}
                     </p>
                   </div>
@@ -1238,7 +1506,7 @@ export default function Loans({ setModal, showToast }) {
                     <div style={{ background: "var(--bg-secondary)", borderRadius: 6, height: 6, overflow: "hidden" }}>
                       <div style={{
                         width: `${progress}%`, height: "100%",
-                        background: progress >= 75 ? "#10b981" : progress >= 40 ? "#2d76ff" : "#3b82f6",
+                        background: progress >= 75 ? "#10b981" : progress >= 40 ? "#178361" : "#178361",
                         borderRadius: 6, transition: "width 0.3s",
                       }} />
                     </div>
@@ -1256,6 +1524,12 @@ export default function Loans({ setModal, showToast }) {
                 >
                   {l.status === "pending" && (
                     <>
+                      <button
+                        style={{ ...styles.btnSm }}
+                        onClick={() => openEditLoan(l)}
+                      >
+                        Edit
+                      </button>
                       <button
                         style={{ ...styles.btnSm, background: "#d1fae5", color: "#065f46", flex: 1, justifyContent: "center" }}
                         onClick={() => handleApprove(l.id)}
@@ -1327,7 +1601,7 @@ export default function Loans({ setModal, showToast }) {
                       </td>
                       <td style={{ ...styles.td, whiteSpace: "nowrap" }}>{fmtCur(l.amount)}</td>
                       <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
-                        <span style={{ color: "#2d76ff", fontWeight: 700 }}>{fmtCur(l.balance)}</span>
+                        <span style={{ color: "#178361", fontWeight: 700 }}>{fmtCur(l.balance)}</span>
                       </td>
                       <td style={{ ...styles.td, whiteSpace: "nowrap" }}>{l.rate}%</td>
                       <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
@@ -1339,6 +1613,12 @@ export default function Loans({ setModal, showToast }) {
                       <td style={{ ...styles.td, whiteSpace: "normal", minWidth: "220px" }}>
                         {l.status === "pending" && (
                           <>
+                            <button
+                              style={{ ...styles.btnSm }}
+                              onClick={() => openEditLoan(l)}
+                            >
+                              Edit
+                            </button>
                             <button
                               style={{ ...styles.btnSm, background: "#d1fae5", color: "#065f46" }}
                               onClick={() => handleApprove(l.id)}
@@ -1370,6 +1650,8 @@ export default function Loans({ setModal, showToast }) {
             </table>
           </div>
         </div>
+      )}
+      </>
       )}
 
       {/* ── FULL‑SCREEN LOAN DETAIL MODAL ── */}
@@ -1432,14 +1714,55 @@ export default function Loans({ setModal, showToast }) {
                 </h4>
                 {[
                   ["Member", detailLoan.customer],
-                  ["Type", LOAN_TYPES.find((t) => t.value === detailLoan.type)?.label || detailLoan.type],
+                  [
+                    "Type & calculation",
+                    `${LOAN_TYPES.find((t) => t.value === detailLoan.type)?.label || detailLoan.type} · ${
+                      RATE_BASES.find((b) => b.value === (detailLoan.rateBasis || "whole_term"))?.label ||
+                      "Whole loan term"
+                    }`,
+                  ],
+                  [
+                    "Interest rate",
+                    detailLoan.rate != null && detailLoan.rate !== ""
+                      ? `${detailLoan.rate}%`
+                      : "—",
+                  ],
+                  [
+                    "Term",
+                    Number(detailLoan.term) > 0
+                      ? `${detailLoan.term} ${
+                          String(detailLoan.type || "").includes("weekly") ? "weekly" : "monthly"
+                        } periods`
+                      : "—",
+                  ],
                   ["Purpose", detailLoan.purpose || "—"],
                   ["Security", detailLoan.security || "—"],
+                  ["Applied", fmtDate(detailLoan.created) || "—"],
                   ["Disbursed", fmtDate(detailLoan.disbursed) || "Pending"],
                   ["Total repayable", fmtCur(totalDue(detailLoan))],
-                  ["Repaid", fmtCur(Math.max(0, totalDue(detailLoan) - (detailLoan.balance || 0)))],
+                  [
+                    "Repaid",
+                    detailLoan.status === "pending"
+                      ? "Not started"
+                      : fmtCur(Math.max(0, totalDue(detailLoan) - (detailLoan.balance || 0))),
+                  ],
                   ["Balance owed", fmtCur(detailLoan.balance || 0)],
-                  ["Progress", `${progressOf(detailLoan)}%`],
+                  [
+                    "Processing fee",
+                    feeOf(detailLoan) > 0
+                      ? `${fmtCur(feeOf(detailLoan))} · ${
+                          detailLoan.feeType === "percent"
+                            ? `${detailLoan.feeValue}%`
+                            : "flat"
+                        }${detailLoan.feeCollected ? " · collected" : " · due at approval"}`
+                      : "None",
+                  ],
+                  [
+                    "Progress",
+                    detailLoan.status === "pending"
+                      ? "Not started"
+                      : `${progressOf(detailLoan)}%`,
+                  ],
                 ].map(([k, v]) => (
                   <div
                     key={k}
@@ -1455,24 +1778,26 @@ export default function Loans({ setModal, showToast }) {
                     <span style={{ fontWeight: 600 }}>{v}</span>
                   </div>
                 ))}
-                <div
-                  style={{
-                    marginTop: 12,
-                    background: "var(--bg-secondary)",
-                    borderRadius: 8,
-                    height: 8,
-                    overflow: "hidden",
-                  }}
-                >
+                {detailLoan.status !== "pending" && (
                   <div
                     style={{
-                      width: `${progressOf(detailLoan)}%`,
-                      height: "100%",
-                      background: "#10b981",
+                      marginTop: 12,
+                      background: "var(--bg-secondary)",
                       borderRadius: 8,
+                      height: 8,
+                      overflow: "hidden",
                     }}
-                  />
-                </div>
+                  >
+                    <div
+                      style={{
+                        width: `${progressOf(detailLoan)}%`,
+                        height: "100%",
+                        background: "#10b981",
+                        borderRadius: 8,
+                      }}
+                    />
+                  </div>
+                )}
                 <div style={{ marginTop: 14, display: "flex", justifyContent: "center" }}>
                   <button
                     className="btn-export"
@@ -1500,7 +1825,7 @@ export default function Loans({ setModal, showToast }) {
                 Repayment Schedule
               </h4>
               <ScheduleTable
-                key={refresh}
+                key={`${refresh}-${detailLoan.status}`}
                 loanId={detailLoan.id}
                 loan={detailLoan}
                 showToast={showToast}
@@ -1532,20 +1857,100 @@ export default function Loans({ setModal, showToast }) {
         </div>
       )}
 
-      {/* ── NEW LOAN MODAL ── */}
-      {showNewLoan && (
-        <div style={styles.overlay} onClick={() => setShowNewLoan(false)}>
+      {/* Unsaved-changes prompt for Back / Cancel / Escape on the loan form */}
+      {discardConfirm && (
+        <ConfirmDialog
+          message="Discard this application? Your entered details will be lost."
+          onConfirm={() => { setDiscardConfirm(false); closeNewLoan(); }}
+          onCancel={() => setDiscardConfirm(false)}
+        />
+      )}
+
+      {/* ── Fee-confirm dialog: approval of a loan with a processing fee
+             always confirms collection here; income posts on confirm ── */}
+      {feeConfirmLoan && (
+        <div style={styles.overlay} onClick={() => setFeeConfirmId(null)}>
           <div
-            style={{ ...styles.modal, maxWidth: 580 }}
+            style={{ ...styles.modal, maxWidth: 440 }}
             onClick={(e) => e.stopPropagation()}
+            data-testid="fee-confirm"
           >
-            <button
-              style={styles.modalClose}
-              onClick={() => setShowNewLoan(false)}
+            <h2 style={styles.modalTitle}>Confirm processing fee</h2>
+            <p style={{ margin: "0 0 2px", fontSize: 14, color: "var(--text-secondary)" }}>
+              {feeConfirmLoan.customer} · <strong>{feeConfirmLoan.loanId}</strong>
+            </p>
+            <div
+              style={{
+                background: "var(--bg-app)",
+                border: "1px solid var(--border)",
+                borderRadius: 12,
+                padding: "14px 16px",
+                margin: "14px 0",
+                textAlign: "center",
+              }}
             >
-              <Icon name="x" size={18} />
+              <div
+                style={{
+                  fontSize: 11,
+                  fontWeight: 700,
+                  textTransform: "uppercase",
+                  letterSpacing: 0.5,
+                  color: "var(--text-subtle)",
+                }}
+              >
+                Processing fee
+              </div>
+              <div style={{ fontSize: 26, fontWeight: 800, color: "#b45309", marginTop: 4 }}>
+                {fmtCur(feeOf(feeConfirmLoan))}
+              </div>
+              <div style={{ fontSize: 12, color: "var(--text-subtle)", marginTop: 2 }}>
+                {feeConfirmLoan.feeType === "percent"
+                  ? `${feeConfirmLoan.feeValue}% of ${fmtCur(feeConfirmLoan.amount)} principal`
+                  : "Flat fee"}{" "}
+                · paid separately, on top of the loan
+              </div>
+            </div>
+            <p
+              style={{
+                margin: "0 0 16px",
+                fontSize: 13,
+                color: "var(--text-secondary)",
+                lineHeight: 1.5,
+              }}
+            >
+              Confirm the fee has been collected from the member — it will be
+              recorded as company income when the loan is approved.
+            </p>
+            <div style={styles.modalActions}>
+              <button style={styles.btnSecondary} onClick={() => setFeeConfirmId(null)}>
+                Cancel
+              </button>
+              <button
+                style={styles.btnPrimary}
+                onClick={() => {
+                  const id = feeConfirmId;
+                  setFeeConfirmId(null);
+                  runApprove(id, true);
+                }}
+              >
+                Confirm &amp; approve
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showNewLoan && (
+        <div data-testid="loan-form-page" style={{ maxWidth: 860 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 18 }}>
+            <button style={styles.btnSecondary} onClick={requestCloseForm}>
+              ← Back
             </button>
-            <h2 style={styles.modalTitle}>New Loan Application</h2>
+            <h2 style={{ ...styles.modalTitle, margin: 0 }}>
+              {editingLoan ? "Edit Loan Application" : "New Loan Application"}
+            </h2>
+          </div>
+          <div style={{ ...styles.modal, maxWidth: "100%", maxHeight: "none", overflow: "visible" }}>
 
             <div
               style={{
@@ -1655,6 +2060,59 @@ export default function Loans({ setModal, showToast }) {
                   />
                 </div>
               ))}
+
+              {/* ── Processing fee (paid separately; posts to income when the
+                    admin confirms collection at approval) ── */}
+              <div style={{ marginBottom: 14, gridColumn: "1/-1" }}>
+                <label style={styles.label}>
+                  Processing fee (collected separately at approval)
+                </label>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <select
+                    style={{ ...styles.input, flex: "0 0 55%" }}
+                    value={loanForm.feeType || "flat"}
+                    onChange={(e) =>
+                      setLoanForm((p) => ({ ...p, feeType: e.target.value }))
+                    }
+                  >
+                    <option value="flat">Flat amount (GHS)</option>
+                    <option value="percent">Percentage of principal (%)</option>
+                  </select>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    style={{ ...styles.input, flex: 1 }}
+                    placeholder="0 = no fee"
+                    value={loanForm.feeValue ?? ""}
+                    onChange={(e) =>
+                      setLoanForm((p) => ({ ...p, feeValue: e.target.value }))
+                    }
+                  />
+                </div>
+                <div
+                  style={{
+                    fontSize: 12,
+                    fontWeight: 600,
+                    marginTop: 6,
+                    color:
+                      feeOf({ amount: Number(loanForm.amount) || 0, feeType: loanForm.feeType, feeValue: loanForm.feeValue }) > 0
+                        ? "#b45309"
+                        : "var(--text-subtle)",
+                  }}
+                >
+                  {(() => {
+                    const fee = feeOf({
+                      amount: Number(loanForm.amount) || 0,
+                      feeType: loanForm.feeType,
+                      feeValue: loanForm.feeValue,
+                    });
+                    return fee > 0
+                      ? `Fee at approval: ${fmtCur(fee)} · ${feeLabel({ feeType: loanForm.feeType, feeValue: loanForm.feeValue })} — paid separately, on top of the loan`
+                      : "No processing fee on this loan";
+                  })()}
+                </div>
+              </div>
             </div>
 
             {previewError && (
@@ -1718,7 +2176,7 @@ export default function Loans({ setModal, showToast }) {
             <div style={styles.modalActions}>
               <button
                 style={styles.btnSecondary}
-                onClick={() => setShowNewLoan(false)}
+                onClick={requestCloseForm}
               >
                 Cancel
               </button>
@@ -1727,7 +2185,9 @@ export default function Loans({ setModal, showToast }) {
                 onClick={handleNewLoan}
                 disabled={submitting}
               >
-                {submitting ? "Submitting…" : "Submit Application"}
+                {submitting
+                  ? editingLoan ? "Saving…" : "Submitting…"
+                  : editingLoan ? "Save Changes" : "Submit Application"}
               </button>
             </div>
           </div>

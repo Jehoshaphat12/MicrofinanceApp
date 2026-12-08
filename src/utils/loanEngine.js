@@ -7,8 +7,15 @@
  *  - Flat (default): total interest is contracted up front —
  *        whole term : principal × rate  (rounded half-up to a whole cedi)
  *        per month  : principal × rate × 12/365 × term_days
+ *        per week   : principal × rate × term_days/7
  *        per year   : principal × rate × term_days/365
- *    then principal and interest are split INDEPENDENTLY into equal whole-cedi
+ *    EXCEPT frequency-matched quotes (monthly loan × per month, weekly loan ×
+ *    per week): those use the EXACT period count — principal × rate × term,
+ *    the schedule's own row count — so the same terms quote identically on
+ *    weekly and monthly (2,000 / 4 periods / 10% → 2,800 either way) and a
+ *    whole-period quote never drifts with the calendar. Mismatched combos
+ *    (e.g. a monthly loan quoted per week) keep the day-count form above.
+ *    Then principal and interest are split INDEPENDENTLY into equal whole-cedi
  *    shares; the final row receives the exact remaining principal/interest so
  *    the schedule always ties to the quoted totals.
  *  - Reducing balance: equal-payment solver over the actual day intervals
@@ -115,10 +122,23 @@ function generateV4(loan) {
   if (!isReducing) {
     // ── Flat: contract the total interest up front ──
     let totalIntP;
-    if (rateBasis === "per_week")       totalIntP = halfUpCedi(principalP * r * (termDays / 7));   // rate % per week × exact weeks
-    else if (rateBasis === "per_month") totalIntP = halfUpCedi(principalP * r * (12 / 365) * termDays);
-    else if (rateBasis === "per_year")  totalIntP = halfUpCedi(principalP * r * (termDays / 365));
-    else                                totalIntP = halfUpCedi(principalP * r); // whole term
+    if (rateBasis === "per_week") {
+      // Frequency-matched flat quotes use the EXACT period count (P·r·term — the
+      // same `term` rows the schedule generates): identical terms quote the same
+      // total on weekly and monthly (2,000 / 4 periods / 10% → 2,800 either way).
+      // A monthly loan quoted per week keeps the day-count form.
+      totalIntP = type === "flat_rate_weekly"
+        ? halfUpCedi(principalP * r * Math.max(1, Number(term) || 1))
+        : halfUpCedi(principalP * r * (termDays / 7));   // rate % per week × exact weeks
+    } else if (rateBasis === "per_month") {
+      totalIntP = type === "flat_rate_monthly"
+        ? halfUpCedi(principalP * r * Math.max(1, Number(term) || 1))
+        : halfUpCedi(principalP * r * (12 / 365) * termDays);
+    } else if (rateBasis === "per_year") {
+      totalIntP = halfUpCedi(principalP * r * (termDays / 365));
+    } else {
+      totalIntP = halfUpCedi(principalP * r); // whole term
+    }
 
     // Principal and interest split INDEPENDENTLY into equal whole-cedi shares;
     // the final row receives the exact remaining amounts.

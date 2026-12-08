@@ -7,7 +7,7 @@
    ═══════════════════════════════════════════════════════════════ */
 
 :root {
-  --m-blue: #2d76ff;
+  --m-blue: #178361;
   --m-red: #ef4444;
   --m-green: #10b981;
   --m-purple: #8b5cf6;
@@ -400,7 +400,7 @@
   align-items: center;
   gap: 4px;
   background: #eff6ff;
-  color: #2563eb;
+  color: #0f6b4f;
   border: none;
   border-radius: 7px;
   padding: 4px 8px;
@@ -426,7 +426,7 @@
   color: var(--text-primary);
   background: var(--bg-input);
 }
-.m-amount-edit input:focus { border-color: var(--m-blue); box-shadow: 0 0 0 3px rgba(45, 118, 255, 0.12); }
+.m-amount-edit input:focus { border-color: var(--m-blue); box-shadow: 0 0 0 3px rgba(23, 131, 97, 0.12); }
 
 /* ─── Unpaid loan cards ─────────────────────────────────────── */
 .m-loan-item {
@@ -486,7 +486,7 @@ body.fs-open { overflow: hidden; }
   color: var(--text-subtle);
   transition: border-color 0.15s, box-shadow 0.15s;
 }
-.m-select-control:focus-within { border-color: var(--m-blue); box-shadow: 0 0 0 3px rgba(45, 118, 255, 0.12); }
+.m-select-control:focus-within { border-color: var(--m-blue); box-shadow: 0 0 0 3px rgba(23, 131, 97, 0.12); }
 .m-select-control.open { border-color: var(--m-blue); }
 .m-select-control.disabled { opacity: 0.6; pointer-events: none; }
 .m-select-input {
@@ -566,7 +566,7 @@ body.fs-open { overflow: hidden; }
   cursor: pointer;
   line-height: 1.2;
 }
-.pm-btn:hover { border-color: #2d76ff; color: #2d76ff; }
+.pm-btn:hover { border-color: #178361; color: #178361; }
 .pm-caret { font-size: 10px; opacity: 0.7; }
 .pm-drop {
   position: absolute;
@@ -598,7 +598,7 @@ body.fs-open { overflow: hidden; }
   cursor: pointer;
   white-space: nowrap;
 }
-.pm-item:hover:not(:disabled) { background: rgba(45, 118, 255, 0.08); color: #2563eb; }
+.pm-item:hover:not(:disabled) { background: rgba(23, 131, 97, 0.08); color: #0f6b4f; }
 .pm-item:disabled { opacity: 0.45; cursor: not-allowed; }
 .pm-ico { font-size: 14px; width: 18px; text-align: center; flex: none; }
 
@@ -614,7 +614,7 @@ body.fs-open { overflow: hidden; }
   font-weight: 600;
   padding: 0 10px;
 }
-.period-select:focus { outline: none; border-color: #2d76ff; box-shadow: 0 0 0 3px rgba(45, 118, 255, 0.12); }
+.period-select:focus { outline: none; border-color: #178361; box-shadow: 0 0 0 3px rgba(23, 131, 97, 0.12); }
 
 /* Member statement section (savings member view) */
 .stmt-head {
@@ -665,14 +665,14 @@ body.fs-open { overflow: hidden; }
   cursor: pointer;
   color: var(--text-primary);
 }
-.pp-item:hover:not(:disabled) { border-color: #2d76ff; background: rgba(45, 118, 255, 0.05); }
+.pp-item:hover:not(:disabled) { border-color: #178361; background: rgba(23, 131, 97, 0.05); }
 .pp-item:disabled { opacity: 0.5; cursor: not-allowed; }
 .pp-ico {
   width: 36px;
   height: 36px;
   border-radius: 9px;
-  background: rgba(45, 118, 255, 0.1);
-  color: #2563eb;
+  background: rgba(23, 131, 97, 0.1);
+  color: #0f6b4f;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -702,5 +702,5 @@ body.fs-open { overflow: hidden; }
   cursor: pointer;
   line-height: 1.2;
 }
-.btn-export:hover { border-color: #2d76ff; color: #2d76ff; }
+.btn-export:hover { border-color: #178361; color: #178361; }
 .btn-export:disabled { opacity: 0.6; cursor: not-allowed; }

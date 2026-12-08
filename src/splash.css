@@ -1,0 +1,67 @@
+/* ── Kovon animated splash (app start) ── */
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  background: #178361;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.splash.leaving {
+  animation: splashFade 0.45s ease forwards;
+}
+.splash-mark {
+  width: 136px;
+  height: 136px;
+  border-radius: 30px;
+  opacity: 0;
+  animation:
+    splashMarkIn 0.7s cubic-bezier(0.2, 0.8, 0.3, 1) 0.05s forwards,
+    splashBreathe 2.4s ease-in-out 0.9s infinite;
+  will-change: transform, opacity, filter;
+}
+.splash-bar {
+  position: relative; /* containing block for the sliding span below */
+  margin-top: 30px;
+  width: 136px;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  overflow: hidden;
+}
+.splash-bar span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 42%;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.85);
+  animation: splashSlide 1.15s ease-in-out infinite;
+}
+@keyframes splashFade {
+  to { opacity: 0; visibility: hidden; }
+}
+@keyframes splashMarkIn {
+  from { opacity: 0; transform: scale(0.8); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes splashBreathe {
+  0%, 100% { transform: scale(1); filter: drop-shadow(0 0 0 rgba(255, 255, 255, 0)); }
+  50% { transform: scale(1.045); filter: drop-shadow(0 0 24px rgba(255, 255, 255, 0.4)); }
+}
+@keyframes splashSlide {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(340%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .splash-mark {
+    animation: splashMarkIn 0.3s ease forwards !important;
+  }
+  .splash-bar span {
+    animation: none;
+    width: 100%;
+  }
+}

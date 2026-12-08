@@ -57,6 +57,7 @@ async function seed() {
     address: '123 Main Street, Accra',
     phone: '0302-123456',
     email: 'info@demosacco.org',
+    openingCapital: 0,
   });
   console.log('✓ Created settings');
 

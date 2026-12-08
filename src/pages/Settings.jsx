@@ -10,6 +10,8 @@ const DEFAULT_SETTINGS = {
   loansPrintLogo: "", savingsPrintLogo: "",
   currency: "GHS", loanInterestRate: 18, savingsInterestRate: 4,
   sharePrice: 50, maxLoanMultiplier: 3,
+  processingFeeType: "flat", processingFeeValue: 0,
+  openingCapital: 0,
 };
 
 /** Read an image file → resized (max 400px) PNG data-URL for settings storage. */
@@ -62,7 +64,7 @@ export default function Settings({ showToast }) {
   if (!form) {
     return (
       <div style={{ maxWidth: 520, width: "100%" }}>
-        <div style={{ ...styles.card, borderLeft: "4px solid #2d76ff" }}>
+        <div style={{ ...styles.card, borderLeft: "4px solid #178361" }}>
           <h3 style={{ ...styles.cardTitle, color: "#92400e" }}>⚠ No Settings Record Found</h3>
           <p style={{ color: "var(--text-muted)", fontSize: 14, margin: "0 0 16px" }}>
             Please create a <strong>settings</strong> collection record in your PocketBase admin panel, then refresh this page.
@@ -141,6 +143,9 @@ export default function Settings({ showToast }) {
       savingsInterestRate:Number(form.savingsInterestRate|| 0),
       sharePrice:         Number(form.sharePrice         || 0),
       maxLoanMultiplier:  Number(form.maxLoanMultiplier  || 1),
+      processingFeeType:  form.processingFeeType === "percent" ? "percent" : "flat",
+      processingFeeValue: Number(form.processingFeeValue || 0),
+      openingCapital:     Number(form.openingCapital     || 0),
     });
     setSaving(false);
     if (result.success) showToast("Settings saved!");
@@ -238,7 +243,7 @@ export default function Settings({ showToast }) {
               <label style={styles.label}>{f.label}</label>
               <input type={f.type || "text"} style={styles.input}
                 placeholder={f.key === "loansPrintName" || f.key === "savingsPrintName"
-                  ? (form.institutionName || "e.g. Rant Services Investments")
+                  ? (form.institutionName || "e.g. Kovon Enterprise")
                   : undefined}
                 value={form[f.key] ?? ""}
                 onChange={e => set(f.key, e.target.value)} />
@@ -265,6 +270,35 @@ export default function Settings({ showToast }) {
                 onChange={e => set(f.key, e.target.value === "" ? "" : Number(e.target.value))} />
             </div>
           ))}
+          <div style={{ marginBottom: 16 }}>
+            <label style={styles.label}>Processing Fee Type</label>
+            <select style={styles.input}
+              value={form.processingFeeType || "flat"}
+              onChange={e => set("processingFeeType", e.target.value)}>
+              <option value="flat">Flat amount</option>
+              <option value="percent">Percentage of principal</option>
+            </select>
+          </div>
+          <div style={{ marginBottom: 16 }}>
+            <label style={styles.label}>
+              {form.processingFeeType === "percent" ? "Processing Fee (% of principal)" : "Processing Fee (GHS)"}
+            </label>
+            <input type="number" style={styles.input} min="0" step="0.01"
+              value={form.processingFeeValue ?? 0}
+              onChange={e => set("processingFeeValue", e.target.value === "" ? "" : Number(e.target.value))} />
+            <div style={{ fontSize: 12, color: "var(--text-subtle)", marginTop: 4 }}>
+              0 = no fee. Applies to new loans — the admin can override it per loan on the application form.
+            </div>
+          </div>
+          <div style={{ marginBottom: 16 }}>
+            <label style={styles.label}>Owner's Capital (GHS)</label>
+            <input type="number" style={styles.input} min="0" step="0.01"
+              value={form.openingCapital ?? 0}
+              onChange={e => set("openingCapital", e.target.value === "" ? "" : Number(e.target.value))} />
+            <div style={{ fontSize: 12, color: "var(--text-subtle)", marginTop: 4 }}>
+              Cash the owner put into the business when the books were opened. Set it once — the balance sheet starts from it.
+            </div>
+          </div>
           <button style={{ ...styles.btnPrimary, opacity: saving ? 0.7 : 1 }} onClick={handleSave} disabled={saving}>
             <Icon name="check" size={14} /> {saving ? "Saving…" : "Save"}
           </button>

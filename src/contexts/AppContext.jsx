@@ -5,6 +5,7 @@ import { validateInstallmentPayment, allocationFor, toPesewas, fromPesewas, sort
 import { fmtCur } from '../utils/formatters';
 import { logAction } from '../utils/auditLog';
 import { getCycleState, CYCLE_SIZE } from '../utils/savingsCycles';
+import { feeOf } from '../utils/processingFee';
 
 const AppContext = createContext();
 
@@ -132,11 +133,16 @@ export function AppProvider({ children }) {
   // ── Loans ─────────────────────────────────────────────────────────────────────
   const addLoan    = async (d) => { const r = await pb.createLoan(d); if (r.success) setLoans(p => upsertById(p, r.data)); return r; };
   const updateLoan = async (id, d) => { const r = await pb.updateLoan(id, d); if (r.success) setLoans(p => p.map(l => l.id===id ? r.data : l)); return r; };
-  const approveLoan = async (id) => {
+  const approveLoan = async (id, opts = {}) => {
     const loan = loans.find(l => l.id === id);
     if (!loan) return { success: false, error: 'Loan not found' };
     // Idempotent: a double-click or a retry must not create a second schedule
     if (loan.status === 'active') return { success: true, already: true };
+    const fee = feeOf(loan);
+    // A loan with a fee must be confirmed through the fee dialog first
+    if (fee > 0 && !opts.feeConfirmed) {
+      return { success: false, error: 'This loan has a processing fee — confirm the fee collection before approving.' };
+    }
     const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 
     // Store the disbursement date as a real ISO date (never a display string)
@@ -175,14 +181,35 @@ export function AppProvider({ children }) {
       createdRows = created.data || [];
     }
 
-    const r = await updateLoan(id, { status: 'active', disbursed, balance: total, totalRepayable: total });
+    const r = await updateLoan(id, {
+      status: 'active', disbursed, balance: total, totalRepayable: total,
+      ...(fee > 0
+        ? { feeCollected: true, feeCollectedDate: new Date().toISOString().split('T')[0] }
+        : {}),
+    });
     if (!r.success) {
       // Roll back the rows we just created so a retry starts clean
       await Promise.all(createdRows.map(row => pb.deleteScheduleItem(row.id)));
       return r;
     }
-    await logAction('LOAN_APPROVED', 'loans', id, { loanId: loan.loanId, amount: loan.amount, totalRepayable: total, customer: loan.customer });
-    return r;
+    // Confirmed processing fee → company income (loan is already active here;
+    // a failure is surfaced to the caller instead of failing the approval)
+    let feeIncomeError = null;
+    if (fee > 0) {
+      const inc = await pb.createIncome({
+        category: 'Loan Processing Fee',
+        amount: fee,
+        description: `Processing fee – ${loan.customer} (${loan.loanId})`,
+        date: new Date().toISOString().split('T')[0],
+      });
+      if (inc.success) await loadAllData({ silent: true });
+      else feeIncomeError = inc.error || 'unknown error';
+    }
+    await logAction('LOAN_APPROVED', 'loans', id, {
+      loanId: loan.loanId, amount: loan.amount, totalRepayable: total, customer: loan.customer,
+      ...(fee > 0 ? { processingFee: fee } : {}),
+    });
+    return feeIncomeError ? { success: true, feeIncomeError } : r;
   };
   // Manually close a loan that is fully paid but still marked active
   const closeLoan = async (id) => {
@@ -436,7 +463,7 @@ export function AppProvider({ children }) {
       // ANY full-balance request on an open cycle asks the admin about the cut
       const promptable = isFullBalance && cyc.inCycle && cut > 0;
 
-      // Early full withdrawal on a short cycle (≤5 slots): the admin decides about the cut
+      // Full-balance request on an open cycle: the admin decides about the cut
       if (promptable && opts.includeCut == null) {
         return { success: false, needsCutConfirm: true, cut, balance, payout: balance - cut, slotsInCycle: cyc.slotsInCycle };
       }
@@ -451,7 +478,7 @@ export function AppProvider({ children }) {
       const txDate = date || new Date().toISOString().split('T')[0];
       const newBal = Math.max(0, balance - typed);
 
-      // Include: pay balance − cut, sweep the cut out of savings into income (balance → 0 → cycle restarts)
+      // Include: pay balance − cut, sweep the cut out of savings into income (balance → 0; the cycle stays open and continues)
       if (promptable && opts.includeCut === true) {
         const payout = balance - cut;
         const r = await pb.updateCustomer(customerId, { savings: 0 });

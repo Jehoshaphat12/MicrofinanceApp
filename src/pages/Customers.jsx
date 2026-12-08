@@ -213,7 +213,7 @@ export default function Customers({ setModal, showToast }) {
                           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                             <span style={{ fontWeight: 600, color: "#0f172a" }}>{fmtCur(c.customAmount)}</span>
                             <button
-                              style={{ background: "rgba(59,130,246,0.1)", color: "#3b82f6", border: "none", borderRadius: 4, padding: "2px 6px", cursor: "pointer", fontSize: 11 }}
+                              style={{ background: "rgba(59,130,246,0.1)", color: "#178361", border: "none", borderRadius: 4, padding: "2px 6px", cursor: "pointer", fontSize: 11 }}
                               onClick={() => {
                                 setEditAmountCust(c);
                                 setAmountVal(c.customAmount || "");

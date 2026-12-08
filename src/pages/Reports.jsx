@@ -9,10 +9,11 @@ import { EmptyState, Avatar } from "../components/common/MobileUI.jsx";
 import { useIsMobile } from "../utils/mobile.js";
 import RevenueAnalytics from "../components/reports/RevenueAnalytics.jsx";
 import PrintPicker from "../components/common/PrintPicker.jsx";
-import { printLoansReport, printSavingsReport } from "../utils/exportExcel";
+import { printLoansReport, printSavingsReport, printIncomeReport, printRevenueReport, exportCSV } from "../utils/exportExcel";
+import { computeAccounts } from "../utils/accounting";
 
 export default function Reports() {
-  const { customers, loans, income, expenses, employees, settings, savingsTransactions, loading } = useApp();
+  const { customers, loans, income, expenses, employees, settings, savingsTransactions, shareTransactions, loading } = useApp();
   const [tab, setTab] = useState("revenue");
   const [filterMonth, setFilterMonth] = useState("");
   const [reportMode, setReportMode] = useState("month"); // "month" | "range"
@@ -22,6 +23,11 @@ export default function Reports() {
   const isMobile = useIsMobile();
 
   if (loading) return <LoadingSpinner />;
+
+  // Phase 1 statements — derived from real records; the identity
+  // Cash + Loans receivable = Member savings + Capital + Retained earnings
+  // is checked and shown on the Balance tab.
+  const acct = computeAccounts({ income, expenses, savingsTransactions, shareTransactions, loans, settings });
 
   const customersList = customers || [];
   const loansList = loans || [];
@@ -98,6 +104,115 @@ export default function Reports() {
           settings: settings || {},
         }),
     },
+    {
+      label: "Income report (company)",
+      icon: "file-text",
+      onClick: () =>
+        printIncomeReport({
+          income: filteredIncome,
+          expenses: filteredExpenses,
+          periodLabel: reportPeriodLabel,
+          settings: settings || {},
+        }),
+    },
+    {
+      label: "Revenue report (company)",
+      icon: "arrow-up",
+      onClick: () =>
+        printRevenueReport({
+          income: incomeList,
+          settings: settings || {},
+        }),
+    },
+  ];
+
+  // ── CSV export: every scope, period-aware where the page is ──
+  const csvStamp = new Date().toISOString().slice(0, 10);
+  const csvMenu = [
+    {
+      label: "Income statement",
+      icon: "file-text",
+      onClick: () =>
+        exportCSV(
+          [
+            ...Object.entries(incomeByCategory).map(([cat, amt]) => ({ Section: "Income", Category: cat, Amount: amt })),
+            ...Object.entries(expenseByCategory).map(([cat, amt]) => ({ Section: "Expense", Category: cat, Amount: amt })),
+            { Section: "Net", Category: "Net Surplus", Amount: totalIncome - totalExpenses },
+          ],
+          `kovon-income-statement-${csvStamp}`
+        ),
+    },
+    {
+      label: "Full ledger (income + expenses)",
+      icon: "file-text",
+      onClick: () =>
+        exportCSV(
+          [
+            ...filteredIncome.map((e) => ({ ...e, _t: "Income" })),
+            ...filteredExpenses.map((e) => ({ ...e, _t: "Expense" })),
+          ]
+            .sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")))
+            .map((e) => ({
+              Date: e.date || "",
+              Type: e._t,
+              Category: e.category || "Other",
+              Description: e.description || "",
+              Amount: e.amount ?? "",
+            })),
+          `kovon-ledger-${csvStamp}`
+        ),
+    },
+    {
+      label: "Loans",
+      icon: "loans",
+      onClick: () =>
+        exportCSV(
+          loansList.map((l) => ({
+            "Loan ID": l.id || "",
+            Member: l.customerName || "",
+            Principal: l.principal ?? "",
+            "Rate (%)": l.rate ?? "",
+            Term: l.term ?? "",
+            Type: l.type || "",
+            Status: l.status || "",
+            Disbursed: l.disbursed || l.created || "",
+            Balance: l.balance ?? "",
+            "Total Repayable": l.totalRepayable ?? "",
+          })),
+          `kovon-loans-${csvStamp}`
+        ),
+    },
+    {
+      label: "Savings transactions",
+      icon: "savings",
+      onClick: () =>
+        exportCSV(
+          (savingsTransactions || []).map((t) => ({
+            Date: t.date || "",
+            "Member ID": t.customerId || "",
+            Member: t.customerName || "",
+            Type: t.type || "",
+            Amount: t.amount ?? "",
+            Description: t.description || "",
+          })),
+          `kovon-savings-${csvStamp}`
+        ),
+    },
+    {
+      label: "Members",
+      icon: "file-text",
+      onClick: () =>
+        exportCSV(
+          customersList.map((c) => ({
+            "Member ID": c.id || "",
+            Name: c.name || "",
+            Phone: c.phone || "",
+            Status: c.status || "",
+            "Savings Balance": c.savings ?? "",
+          })),
+          `kovon-members-${csvStamp}`
+        ),
+    },
   ];
 
   const tabs = ["revenue", "balance", "income", "loans", "members", "employees"];
@@ -150,6 +265,12 @@ export default function Reports() {
           >
             <Icon name="printer" size={15} /> Print reports
           </button>
+          <button
+            className="btn-export"
+            onClick={() => setPrintPicker({ title: "Export to CSV", items: csvMenu })}
+          >
+            <Icon name="download" size={15} /> Export CSV
+          </button>
         </div>
       </div>
 
@@ -161,20 +282,38 @@ export default function Reports() {
         <div className="two-col-grid" style={{ marginTop:0 }}>
           <div style={styles.card}>
             <h3 style={styles.cardTitle}>Balance Sheet</h3>
+            <div style={{
+              display: "flex", justifyContent: "space-between", padding: "8px 12px", marginBottom: 10,
+              borderRadius: 8, fontSize: 13, fontWeight: 700,
+              background: acct.booksBalanced ? "#dcfce7" : "#fee2e2",
+              color: acct.booksBalanced ? "#166534" : "#991b1b",
+            }}>
+              <span>{acct.booksBalanced ? "✓ Books balance" : "⚠ Out of balance"}</span>
+              <span>{acct.booksBalanced ? "Assets = Liabilities + Equity" : `${fmtCur(Math.abs(acct.difference))} difference`}</span>
+            </div>
             <p style={{ fontWeight: 700, color: "var(--text-secondary)", marginBottom: 8 }}>ASSETS</p>
-            <ReportRow label="Active Loan Portfolio" value={totalLoanBook} />
-            <ReportRow label="Member Savings (held)" value={totalSavings} />
-            <ReportRow label="Cash & Equivalents" value={totalIncome - totalExpenses > 0 ? totalIncome - totalExpenses : 0} />
+            <ReportRow label="Cash & bank" value={acct.cash} />
+            <ReportRow label="Loans receivable" value={acct.loansReceivable} />
             <div style={{ borderTop: "2px solid var(--border)", marginTop: 8, paddingTop: 8, display: "flex", justifyContent: "space-between" }}>
               <span style={{ fontWeight: 700 }}>Total Assets</span>
-              <span style={{ fontWeight: 700, color: "var(--text-secondary)" }}>{fmtCur(totalLoanBook + totalSavings)}</span>
+              <span style={{ fontWeight: 700, color: "var(--text-secondary)" }}>{fmtCur(acct.totalAssets)}</span>
             </div>
-            <p style={{ fontWeight: 700, color: "var(--text-secondary)", margin: "20px 0 8px" }}>LIABILITIES & EQUITY</p>
-            <ReportRow label="Members' Savings Deposits" value={totalSavings} />
-            <ReportRow label="Retained Earnings" value={Math.max(0, totalIncome - totalExpenses)} />
+            <p style={{ fontWeight: 700, color: "var(--text-secondary)", margin: "20px 0 8px" }}>LIABILITIES</p>
+            <ReportRow label="Members' savings" value={acct.memberSavings} />
             <div style={{ borderTop: "2px solid var(--border)", marginTop: 8, paddingTop: 8, display: "flex", justifyContent: "space-between" }}>
-              <span style={{ fontWeight: 700 }}>Total Liabilities & Equity</span>
-              <span style={{ fontWeight: 700, color: "var(--text-secondary)" }}>{fmtCur(totalSavings + Math.max(0, totalIncome - totalExpenses))}</span>
+              <span style={{ fontWeight: 700 }}>Total Liabilities</span>
+              <span style={{ fontWeight: 700, color: "var(--text-secondary)" }}>{fmtCur(acct.totalLiabilities)}</span>
+            </div>
+            <p style={{ fontWeight: 700, color: "var(--text-secondary)", margin: "20px 0 8px" }}>EQUITY</p>
+            <ReportRow label="Owner's capital" value={acct.capital} />
+            <ReportRow label="Retained earnings" value={acct.retainedEarnings} />
+            <div style={{ borderTop: "2px solid var(--border)", marginTop: 8, paddingTop: 8, display: "flex", justifyContent: "space-between" }}>
+              <span style={{ fontWeight: 700 }}>Total Equity</span>
+              <span style={{ fontWeight: 700, color: "var(--text-secondary)" }}>{fmtCur(acct.totalEquity)}</span>
+            </div>
+            <div style={{ borderTop: "2px solid var(--border)", marginTop: 8, paddingTop: 8, display: "flex", justifyContent: "space-between" }}>
+              <span style={{ fontWeight: 700 }}>Total Liabilities + Equity</span>
+              <span style={{ fontWeight: 700, color: "var(--text-secondary)" }}>{fmtCur(acct.totalLiabilities + acct.totalEquity)}</span>
             </div>
           </div>
 
@@ -284,7 +423,7 @@ export default function Reports() {
                           <div className="m-item-meta">{l.loanId} · {l.rate}% · Principal {fmtCur(l.amount)}</div>
                         </div>
                         <div style={{ textAlign: "right", flex: "none" }}>
-                          <div style={{ fontWeight: 800, color: "#2d76ff", fontVariantNumeric: "tabular-nums" }}>{fmtCur(l.balance)}</div>
+                          <div style={{ fontWeight: 800, color: "#178361", fontVariantNumeric: "tabular-nums" }}>{fmtCur(l.balance)}</div>
                           <div className="m-item-meta" style={{ marginTop: 0 }}>outstanding</div>
                         </div>
                       </div>
@@ -293,7 +432,7 @@ export default function Reports() {
                       <div className="m-item-main">
                         <div className="m-item-name">Total Outstanding</div>
                       </div>
-                      <span style={{ fontWeight: 800, color: "#2d76ff", fontVariantNumeric: "tabular-nums" }}>{fmtCur(totalLoanBook)}</span>
+                      <span style={{ fontWeight: 800, color: "#178361", fontVariantNumeric: "tabular-nums" }}>{fmtCur(totalLoanBook)}</span>
                     </div>
                   </>
                 )}
@@ -309,13 +448,13 @@ export default function Reports() {
                     <td style={styles.td}>{l.loanId}</td>
                     <td style={styles.td}>{l.customer}</td>
                     <td style={styles.td}>{fmtCur(l.amount)}</td>
-                    <td style={styles.td}><span style={{ color: "#2d76ff", fontWeight: 700 }}>{fmtCur(l.balance)}</span></td>
+                    <td style={styles.td}><span style={{ color: "#178361", fontWeight: 700 }}>{fmtCur(l.balance)}</span></td>
                     <td style={styles.td}>{l.rate}%</td>
                   </tr>
                 ))}
                 <tr>
                   <td colSpan={3} style={{ ...styles.td, fontWeight: 700 }}>Total Outstanding</td>
-                  <td style={{ ...styles.td, color: "#2d76ff", fontWeight: 800 }}>{fmtCur(totalLoanBook)}</td>
+                  <td style={{ ...styles.td, color: "#178361", fontWeight: 800 }}>{fmtCur(totalLoanBook)}</td>
                   <td style={styles.td}></td>
                 </tr>
               </tbody>
@@ -327,7 +466,7 @@ export default function Reports() {
             {["active", "pending", "closed", "rejected"].map(status => {
               const count = loansList.filter(l => l?.status === status).length;
               const total = loansList.filter(l => l?.status === status).reduce((s, l) => s + (l?.amount || 0), 0);
-              const colors = { active: "#2d76ff", pending: "#3b82f6", closed: "#10b981", rejected: "#ef4444" };
+              const colors = { active: "#178361", pending: "#178361", closed: "#10b981", rejected: "#ef4444" };
               return (
                 <div key={status} style={{ display: "flex", justifyContent: "space-between", padding: "12px 0", borderBottom: "1px solid var(--border-light)" }}>
                   <span style={{ fontSize: 14, color: "var(--text-muted)", textTransform: "capitalize" }}>{status}</span>

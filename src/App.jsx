@@ -1,10 +1,11 @@
-import React, { useState } from "react";
+import React, { useState, useCallback } from "react";
 import { styles, getContentStyle } from "./utils/styles";
 import { useResponsive } from "./hooks/useResponsive";
 import Sidebar from "./components/layout/Sidebar.jsx";
 import Header from "./components/layout/Header.jsx";
 import BottomNav from "./components/layout/BottomNav.jsx";
 import Login from "./components/auth/Login.jsx";
+import SplashScreen from "./components/common/SplashScreen.jsx";
 import Modal from "./components/layout/Modal.jsx";
 import Toast from "./components/common/Toast.jsx";
 import { AppProvider, useApp } from "./contexts/AppContext.jsx";
@@ -41,7 +42,7 @@ export function LoadingSpinner() {
         width: 50,
         height: 50,
         border: "5px solid #252a55",
-        borderTop: "5px solid #2d76ff",
+        borderTop: "5px solid #178361",
         borderRadius: "50%",
         animation: "spin 1s linear infinite",
       }} />
@@ -61,6 +62,8 @@ function AppContent() {
   const [modal, setModal] = useState(null);
   const [toast, setToast] = useState(null);
   const [loginForm, setLoginForm] = useState({ user: "", pass: "", error: "" });
+  const [splashDone, setSplashDone] = useState(false);
+  const hideSplash = useCallback(() => setSplashDone(true), []);
 
   const showToast = (msg, type = "success") => {
     setToast({ msg, type });
@@ -80,6 +83,9 @@ function AppContent() {
   const toggleSidebar = () => setSidebarOpen(o => !o);
   const closeSidebar = () => setSidebarOpen(false);
 
+  // Animated Kovon splash on app start: holds until auth bootstrap is done
+  // (SplashScreen enforces a minimum display time) before revealing the app.
+  if (!splashDone) return <SplashScreen ready={!loading} onDone={hideSplash} />;
   if (loading) return <LoadingSpinner />;
   if (!isAuthenticated) {
     return <Login form={loginForm} setForm={setLoginForm} onLogin={handleLogin} />;
@@ -142,7 +148,7 @@ function AppContent() {
         <div style={getContentStyle(breakpoint)}>
           {page === "dashboard"  && <Dashboard  setPage={setPage} />}
           {page === "customers"  && <Customers  setModal={setModal} showToast={showToast} />}
-          {page === "loans"      && <Loans      setModal={setModal} showToast={showToast} />}
+          {page === "loans"      && <Loans      showToast={showToast} />}
           {page === "savings"    && <Savings    setModal={setModal} showToast={showToast} />}
           {page === "employees"  && <Employees  showToast={showToast} setModal={setModal} />}
           {page === "reports"    && <Reports />}

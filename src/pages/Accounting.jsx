@@ -6,13 +6,15 @@ import { LoadingSpinner } from "../App";
 import Icon from "../components/common/Icon.jsx";
 import { EmptyState } from "../components/common/MobileUI.jsx";
 import { useIsMobile } from "../utils/mobile.js";
+import { computeAccounts } from "../utils/accounting";
+import ReportRow from "../components/common/ReportRow";
 
 const INCOME_CATEGORIES = ["Loan Interest", "Loan Repayment", "Application Fees", "Membership Fees", "Savings Deposit", "Fines & Penalties", "Other Income"];
 const EXPENSE_CATEGORIES = ["Salaries", "Utilities", "Stationery", "Rent", "Maintenance", "Savings Withdrawal", "Other Expenses"];
 
 export default function Accounting({ showToast }) {
-  const { income, expenses, addIncome, addExpense, deleteIncome, deleteExpense, loading } = useApp();
-  const [tab, setTab] = useState("income");
+  const { income, expenses, addIncome, addExpense, deleteIncome, deleteExpense, savingsTransactions, shareTransactions, loans, settings, loading } = useApp();
+  const [tab, setTab] = useState("accounts");
   const [form, setForm] = useState({ date: "", category: "", description: "", amount: "" });
   const [submitting, setSubmitting] = useState(false);
   const [filterMonth, setFilterMonth] = useState("");
@@ -49,6 +51,10 @@ export default function Accounting({ showToast }) {
   const totalIncome = (income || []).reduce((s, e) => s + (e?.amount || 0), 0);
   const totalExpenses = (expenses || []).reduce((s, e) => s + (e?.amount || 0), 0);
 
+  // Phase 1 balances — derived from real records (see utils/accounting.js);
+  // Cash + Loans receivable = Members' savings + Capital + Retained earnings.
+  const acct = computeAccounts({ income, expenses, savingsTransactions, shareTransactions, loans, settings });
+
   return (
     <div>
       <div className="stats-grid" style={{ marginBottom: 24 }}>
@@ -65,13 +71,75 @@ export default function Accounting({ showToast }) {
       </div>
 
       <div style={styles.tabs}>
-        {["income", "expenses"].map(t => (
+        {["accounts", "income", "expenses"].map(t => (
           <button key={t} onClick={() => setTab(t)} style={{ ...styles.tab, ...(tab === t ? styles.tabActive : {}) }}>
             {t.charAt(0).toUpperCase() + t.slice(1)}
           </button>
         ))}
       </div>
 
+      {tab === "accounts" && (
+        <div className="two-col-grid" style={{ marginTop:8 }}>
+          <div style={styles.card}>
+            <h3 style={styles.cardTitle}>Company Accounts</h3>
+            <div style={{
+              display: "flex", justifyContent: "space-between", padding: "8px 12px", marginBottom: 12,
+              borderRadius: 8, fontSize: 13, fontWeight: 700,
+              background: acct.booksBalanced ? "#dcfce7" : "#fee2e2",
+              color: acct.booksBalanced ? "#166534" : "#991b1b",
+            }}>
+              <span>{acct.booksBalanced ? "✓ Books balance" : "⚠ Out of balance"}</span>
+              <span>{acct.booksBalanced ? "Assets = Liabilities + Equity" : `${fmtCur(Math.abs(acct.difference))} difference`}</span>
+            </div>
+            <p style={{ fontWeight: 700, color: "var(--text-secondary)", marginBottom: 4 }}>ASSETS</p>
+            <ReportRow label="Cash & bank" value={acct.cash} />
+            <ReportRow label="Loans receivable" value={acct.loansReceivable} />
+            <div style={{ borderTop: "2px solid var(--border)", marginTop: 6, paddingTop: 8, display: "flex", justifyContent: "space-between" }}>
+              <span style={{ fontWeight: 700 }}>Total Assets</span>
+              <span style={{ fontWeight: 700, color: "var(--text-secondary)" }}>{fmtCur(acct.totalAssets)}</span>
+            </div>
+            <p style={{ fontWeight: 700, color: "var(--text-secondary)", margin: "16px 0 4px" }}>LIABILITIES</p>
+            <ReportRow label="Members' savings" value={acct.memberSavings} />
+            <div style={{ borderTop: "2px solid var(--border)", marginTop: 6, paddingTop: 8, display: "flex", justifyContent: "space-between" }}>
+              <span style={{ fontWeight: 700 }}>Total Liabilities</span>
+              <span style={{ fontWeight: 700, color: "var(--text-secondary)" }}>{fmtCur(acct.totalLiabilities)}</span>
+            </div>
+            <p style={{ fontWeight: 700, color: "var(--text-secondary)", margin: "16px 0 4px" }}>EQUITY</p>
+            <ReportRow label="Owner's capital" value={acct.capital} />
+            <ReportRow label="Retained earnings" value={acct.retainedEarnings} />
+            <div style={{ borderTop: "2px solid var(--border)", marginTop: 6, paddingTop: 8, display: "flex", justifyContent: "space-between" }}>
+              <span style={{ fontWeight: 700 }}>Total Equity</span>
+              <span style={{ fontWeight: 700, color: "var(--text-secondary)" }}>{fmtCur(acct.totalEquity)}</span>
+            </div>
+            <div style={{ borderTop: "2px solid var(--border)", marginTop: 6, paddingTop: 8, display: "flex", justifyContent: "space-between" }}>
+              <span style={{ fontWeight: 700 }}>Total Liabilities + Equity</span>
+              <span style={{ fontWeight: 700, color: "var(--text-secondary)" }}>{fmtCur(acct.totalLiabilities + acct.totalEquity)}</span>
+            </div>
+          </div>
+
+          <div style={styles.card}>
+            <h3 style={styles.cardTitle}>Income & Expenses — all time</h3>
+            <p style={{ fontWeight: 700, color: "#10b981", marginBottom: 4 }}>INCOME</p>
+            {Object.entries(acct.incomeByCategory).map(([cat, amt], i) => <ReportRow key={`inc-${i}`} label={cat} value={amt} />)}
+            <div style={{ borderTop: "1px solid var(--border)", marginTop: 4, paddingTop: 8, display: "flex", justifyContent: "space-between" }}>
+              <span style={{ fontWeight: 700, color: "#10b981" }}>Total Income</span>
+              <span style={{ fontWeight: 700, color: "#10b981" }}>{fmtCur(acct.totalIncome)}</span>
+            </div>
+            <p style={{ fontWeight: 700, color: "#ef4444", margin: "16px 0 4px" }}>EXPENSES</p>
+            {Object.entries(acct.expensesByCategory).map(([cat, amt], i) => <ReportRow key={`exp-${i}`} label={cat} value={amt} />)}
+            <div style={{ borderTop: "1px solid var(--border)", marginTop: 4, paddingTop: 8, display: "flex", justifyContent: "space-between" }}>
+              <span style={{ fontWeight: 700, color: "#ef4444" }}>Total Expenses</span>
+              <span style={{ fontWeight: 700, color: "#ef4444" }}>{fmtCur(acct.totalExpenses)}</span>
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", paddingTop: 10 }}>
+              <span style={{ fontWeight: 700 }}>Retained Earnings (Income − Expenses)</span>
+              <span style={{ fontWeight: 700, color: acct.retainedEarnings >= 0 ? "#10b981" : "#ef4444" }}>{fmtCur(acct.retainedEarnings)}</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {tab !== "accounts" && (
       <div className="two-col-grid" style={{ marginTop:8 }}>
         <div style={styles.card}>
           <h3 style={styles.cardTitle}>Add {tab === "income" ? "Income" : "Expense"}</h3>
@@ -169,6 +237,7 @@ export default function Accounting({ showToast }) {
           )}
         </div>
       </div>
+      )}
     </div>
   );
 }

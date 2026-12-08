@@ -398,7 +398,7 @@ if (!form.password || form.password.length < 8) {
 
       const ROLE_COLORS = {
         admin:   { bg: "#dcfce7", color: "#15803d" },
-        manager: { bg: "#dbeafe", color: "#1d4ed8" },
+        manager: { bg: "#d1fae5", color: "#065f46" },
         teller:  { bg: "#fef9c3", color: "#a16207" },
         auditor: { bg: "#f3e8ff", color: "#7e22ce" },
       };
@@ -429,7 +429,7 @@ if (!form.password || form.password.length < 8) {
               ) : (
                 <div style={{
                   width: 72, height: 72, borderRadius: "50%",
-                  background: "linear-gradient(135deg,#2d76ff,#0023e9)",
+                  background: "linear-gradient(135deg,#1a9471,#136a4f)",
                   display: "flex", alignItems: "center", justifyContent: "center",
                   fontSize: 28, fontWeight: 800,
                 }}>
@@ -464,7 +464,7 @@ if (!form.password || form.password.length < 8) {
           <div className="form-grid-2" style={{ gap: 10, marginBottom: 16 }}>
             {[
               { label: "Department",      value: modal.data.dept   || "—", color: "#006cff" },
-              { label: "Monthly Salary",  value: fmtCur(modal.data.salary || 0), color: "#2d76ff" },
+              { label: "Monthly Salary",  value: fmtCur(modal.data.salary || 0), color: "#178361" },
             ].map((s, i) => (
               <div key={i} style={{ background: "var(--bg-app)", borderRadius: 10, padding: "12px 16px" }}>
                 <p style={{ fontSize: 11, color: "var(--text-subtle)", margin: "0 0 4px", textTransform: "uppercase", fontWeight: 600 }}>{s.label}</p>

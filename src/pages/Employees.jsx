@@ -193,8 +193,8 @@ function SwipeableEmployeeCard({ employee, onView, onEdit, onDismiss, onReinstat
           <button
             style={{
               ...styles.btnSm,
-              background: "#dbeafe",
-              color: "#1d4ed8",
+              background: "#d1fae5",
+              color: "#065f46",
             }}
             onClick={onEdit}
           >
@@ -409,7 +409,7 @@ export default function Employees({ showToast, setModal }) {
                                 width: 36,
                                 height: 36,
                                 borderRadius: "50%",
-                                background: "linear-gradient(135deg,#3b82f6,#0023e9)",
+                                background: "linear-gradient(135deg,#1a9471,#136a4f)",
                                 display: "flex",
                                 alignItems: "center",
                                 justifyContent: "center",
@@ -450,7 +450,7 @@ export default function Employees({ showToast, setModal }) {
                             <button
                               style={{
                                 ...styles.btnSm,
-                                background: `${"#1d4ed8"}30`,
+                                background: `${"#065f46"}30`,
                                 color: "#295ff5",
                               }}
                               onClick={() => setModal({ type: "editEmployee", data: e })}

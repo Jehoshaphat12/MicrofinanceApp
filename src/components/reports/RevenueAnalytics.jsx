@@ -21,7 +21,7 @@ import "./revenue.css";
 
 const CAT_COLORS = {
   "Loan Interest": "#10b981",
-  "Savings Admin Cut": "#2d76ff",
+  "Savings Admin Cut": "#178361",
   "Fines & Penalties": "#f59e0b",
   "Application Fees": "#8b5cf6",
   "Membership Fees": "#8b5cf6",

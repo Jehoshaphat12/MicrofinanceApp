@@ -85,7 +85,7 @@ export default function Header({ page, setSidebarOpen, isMobile, currentUser }) 
           {currentUser?.name?.[0]?.toUpperCase() ?? "A"}
         </div>
         {!isMobile && (
-          <span style={{ fontSize: 14, color: "#2d76ff", fontWeight: 600 }}>
+          <span style={{ fontSize: 14, color: "#178361", fontWeight: 600 }}>
             {currentUser?.name}
           </span>
         )}
