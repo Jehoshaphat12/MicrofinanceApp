@@ -35,18 +35,18 @@ export function LoadingSpinner() {
       height: "100vh",
       width: "100%",
       flexDirection: "column",
-      background: "#0f172a",
+      background: "#178361",
       gap: 16,
     }}>
       <div style={{
         width: 50,
         height: 50,
-        border: "5px solid #252a55",
-        borderTop: "5px solid #178361",
+        border: "5px solid rgba(255, 255, 255, 0.35)",
+        borderTop: "5px solid #ffffff",
         borderRadius: "50%",
         animation: "spin 1s linear infinite",
       }} />
-      <div style={{ color: "#94a3b8", fontSize: 14 }}>Loading…</div>
+      <div style={{ color: "rgba(255, 255, 255, 0.85)", fontSize: 14 }}>Loading…</div>
     </div>
   );
 }
@@ -142,6 +142,8 @@ function AppContent() {
           sidebarOpen={sidebarOpen}
           isMobile={isMobile}
           currentUser={currentUser}
+          setPage={setPage}
+          onLogout={handleLogout}
         />
 
         {/* Page content */}

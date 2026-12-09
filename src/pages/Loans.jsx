@@ -2219,7 +2219,7 @@ export default function Loans({ showToast }) {
                     admin confirms collection at approval) ── */}
               <div style={{ marginBottom: 14, gridColumn: "1/-1" }}>
                 <label style={styles.label}>
-                  Processing fee (collected separately at approval)
+                  Processing fee
                 </label>
                 <div style={{ display: "flex", gap: 8 }}>
                   <select

@@ -7,6 +7,7 @@
   --bg-secondary:  #f1f5f9;
   --bg-header:     #ffffff;
   --bg-hover:      #f8fafc;
+  --bg-sidebar:    #178361;
 
   /* Borders */
   --border:        #e5e7eb;
@@ -49,6 +50,7 @@
 [data-theme="dark"] {
   --bg-app:        #0f172a;
   --bg-card:       #1e293b;
+  --bg-sidebar:    #0f5a44;
   --bg-input:      #1a2840;
   --bg-secondary:  #263350;
   --bg-header:     #1e293b;
@@ -104,6 +106,20 @@ button {
 }
 button:hover { filter: brightness(0.95); }
 button:focus-visible { outline: 2px solid #178361; outline-offset: 2px; }
+
+/* ── Sidebar nav hover (states are inline → need !important) ── */
+.sidebar-nav-btn { transition: background 0.15s ease, color 0.15s ease; }
+.sidebar-nav-btn:not(.active):hover {
+  background: rgba(255, 255, 255, 0.12) !important;
+  color: #fff !important;
+}
+.sidebar-nav-btn.active:hover {
+  background: rgba(255, 255, 255, 0.25) !important;
+}
+
+/* ── Header user dropdown menu ── */
+.user-menu-item { transition: background 0.15s ease; }
+.user-menu-item:hover { background: var(--bg-hover); }
 
 /* ── Scrollbar ────────────────────────────────────────────────── */
 ::-webkit-scrollbar { width: 6px; height: 6px; }

@@ -1,5 +1,7 @@
+import { useState, useEffect, useRef } from "react";
 import { styles } from "../../utils/styles";
 import { useTheme } from "../../contexts/ThemeContext";
+import Icon from "../common/Icon";
 
 const TITLES = {
   dashboard:   "Dashboard",
@@ -39,8 +41,25 @@ function MoonIcon() {
   );
 }
 
-export default function Header({ page, setSidebarOpen, isMobile, currentUser }) {
+export default function Header({ page, setSidebarOpen, isMobile, currentUser, setPage, onLogout }) {
   const { isDark, toggleTheme } = useTheme();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef(null);
+
+  // Close the user menu on outside click or Escape
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDocClick = (e) => {
+      if (menuRef.current && !menuRef.current.contains(e.target)) setMenuOpen(false);
+    };
+    const onKey = (e) => { if (e.key === "Escape") setMenuOpen(false); };
+    document.addEventListener("mousedown", onDocClick);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDocClick);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [menuOpen]);
 
   return (
     <header style={styles.header}>
@@ -79,8 +98,18 @@ export default function Header({ page, setSidebarOpen, isMobile, currentUser }) 
         {isDark ? <SunIcon /> : <MoonIcon />}
       </button>
 
-      {/* User */}
-      <div style={styles.headerUser}>
+      {/* User — click opens the account menu */}
+      <div
+        style={{ ...styles.headerUser, position: "relative", cursor: "pointer" }}
+        ref={menuRef}
+        onClick={() => setMenuOpen((v) => !v)}
+        role="button"
+        tabIndex={0}
+        aria-label="Open user menu"
+        aria-expanded={menuOpen}
+        aria-haspopup="menu"
+        data-testid="header-user-menu"
+      >
         <div style={styles.avatar}>
           {currentUser?.name?.[0]?.toUpperCase() ?? "A"}
         </div>
@@ -88,6 +117,83 @@ export default function Header({ page, setSidebarOpen, isMobile, currentUser }) 
           <span style={{ fontSize: 14, color: "#178361", fontWeight: 600 }}>
             {currentUser?.name}
           </span>
+        )}
+
+        {menuOpen && (
+          <div
+            data-testid="header-user-dropdown"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              position: "absolute",
+              top: "calc(100% + 12px)",
+              right: 0,
+              minWidth: 220,
+              background: "var(--bg-card)",
+              border: "1px solid var(--border)",
+              borderRadius: 12,
+              boxShadow: "0 16px 40px rgba(0, 0, 0, 0.18)",
+              zIndex: 300,
+              padding: 6,
+              boxSizing: "border-box",
+            }}
+          >
+            {/* User name */}
+            <div style={{ padding: "10px 12px", borderBottom: "1px solid var(--border-light)", marginBottom: 4 }}>
+              <div style={{ fontSize: 14, fontWeight: 700, color: "var(--text-primary)" }}>
+                {currentUser?.name || "User"}
+              </div>
+            </div>
+
+            {/* Settings */}
+            <button
+              className="user-menu-item"
+              onClick={() => { setMenuOpen(false); setPage?.("settings"); }}
+              data-testid="user-menu-settings"
+              style={{
+                width: "100%",
+                display: "flex",
+                alignItems: "center",
+                gap: 10,
+                padding: "10px 12px",
+                background: "transparent",
+                border: "none",
+                borderRadius: 8,
+                cursor: "pointer",
+                color: "var(--text-secondary)",
+                fontSize: 14,
+                fontWeight: 600,
+                textAlign: "left",
+              }}
+            >
+              <Icon name="settings" size={16} /> Settings
+            </button>
+
+            {/* Logout — pinned at the bottom */}
+            <button
+              className="user-menu-item"
+              onClick={() => { setMenuOpen(false); onLogout?.(); }}
+              data-testid="user-menu-logout"
+              style={{
+                width: "100%",
+                display: "flex",
+                alignItems: "center",
+                gap: 10,
+                padding: "10px 12px",
+                background: "transparent",
+                border: "none",
+                borderRadius: 8,
+                cursor: "pointer",
+                color: "var(--text-secondary)",
+                fontSize: 14,
+                fontWeight: 600,
+                textAlign: "left",
+                marginTop: 4,
+                borderTop: "1px solid var(--border-light)",
+              }}
+            >
+              <Icon name="logout" size={16} /> Logout
+            </button>
+          </div>
         )}
       </div>
     </header>

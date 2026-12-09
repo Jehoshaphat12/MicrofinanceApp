@@ -51,11 +51,12 @@ export default function Sidebar({ open, asOverlay, page, setPage, onLogout, user
               key={item.id}
               onClick={() => setPage(item.id)}
               title={!showLabel ? item.label : undefined}
+              className={`sidebar-nav-btn${active ? " active" : ""}`}
               style={{
                 ...styles.navItem,
-                background:   active ? "rgba(8, 86, 255, 0.12)" : "transparent",
-                color:        active ? "#178361" : "#94a3b8",
-                borderRight:  active ? "3px solid #178361" : "3px solid transparent",
+                background:   active ? "rgba(255, 255, 255, 0.18)" : "transparent",
+                color:        active ? "#ffffff" : "rgba(255, 255, 255, 0.78)",
+                borderRight:  active ? "3px solid #ffffff" : "3px solid transparent",
                 justifyContent: showLabel ? "flex-start" : "center",
               }}
             >
@@ -72,13 +73,13 @@ export default function Sidebar({ open, asOverlay, page, setPage, onLogout, user
 
       {/* Logged-in user info + role badge */}
       {showLabel && currentUser && (
-        <div style={{ padding: "10px 22px", borderTop: "1px solid #1e293b", marginBottom: 4 }}>
+        <div style={{ padding: "10px 22px", borderTop: "1px solid rgba(255, 255, 255, 0.18)", marginBottom: 4 }}>
           <p style={{ margin: 0, color: "#fff", fontSize: 13, fontWeight: 600 }}>{currentUser.name}</p>
           <span style={{
             display: "inline-block",
             marginTop: 3,
-            background: "#17836122",
-            color: "#178361",
+            background: "rgba(255, 255, 255, 0.18)",
+            color: "#ffffff",
             padding: "1px 8px",
             borderRadius: 5,
             fontSize: 11,
@@ -96,7 +97,7 @@ export default function Sidebar({ open, asOverlay, page, setPage, onLogout, user
         onClick={onLogout}
         style={{
           ...styles.navItem,
-          color: "#ef4444",
+          color: "rgba(255, 255, 255, 0.78)",
           borderRight: "3px solid transparent",
           justifyContent: showLabel ? "flex-start" : "center",
           marginBottom: showLabel ? 6 : (isMobile ? 70 : 16),
@@ -108,8 +109,8 @@ export default function Sidebar({ open, asOverlay, page, setPage, onLogout, user
       </button>
 
       {showLabel && (
-        <p style={{ margin: "0 0 14px", textAlign: "center", color: "#64748b", fontSize: 11, letterSpacing: 0.4, flexShrink: 0 }}>
-          Built by <strong style={{ color: "#94a3b8", fontWeight: 700 }}>Rant Services</strong>
+        <p style={{ margin: "0 0 14px", textAlign: "center", color: "rgba(255, 255, 255, 0.5)", fontSize: 11, letterSpacing: 0.4, flexShrink: 0 }}>
+          Built by <strong style={{ color: "rgba(255, 255, 255, 0.65)", fontWeight: 700 }}>Rant Services</strong>
         </p>
       )}
     </div>
