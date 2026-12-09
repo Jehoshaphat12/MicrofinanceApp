@@ -59,7 +59,7 @@ function Compare({ label, cur, prev }) {
 }
 
 export default function Dashboard({ setPage }) {
-  const { customers, loans, income, expenses, savingsTransactions, loading } = useApp();
+  const { customers, loans, income, expenses, savingsTransactions, shareTransactions, loanPayments, loading } = useApp();
   const { breakpoint, isMobile } = useResponsive();
 
   // Re-evaluate "today" / "this month" every minute
@@ -102,10 +102,39 @@ export default function Dashboard({ setPage }) {
   const thisMonth = monthKey(now);
   const lastMonth = monthKey(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)));
   
-  const incomeThisMonth = sumWhere(incomeList, i => recDay(i).slice(0, 7) === thisMonth);
+  // MTD caps at today so these cards use exactly the same window as the
+  // Revenue analytics KPIs (month start → as-of today) — the two must agree.
+  const incomeThisMonth = sumWhere(incomeList, i => { const d = recDay(i); return d.slice(0, 7) === thisMonth && d <= todayKey; });
   const incomeLastMonth = sumWhere(incomeList, i => recDay(i).slice(0, 7) === lastMonth);
-  const expensesThisMonth = sumWhere(expensesList, e => recDay(e).slice(0, 7) === thisMonth);
+  const expensesThisMonth = sumWhere(expensesList, e => { const d = recDay(e); return d.slice(0, 7) === thisMonth && d <= todayKey; });
   const expensesLastMonth = sumWhere(expensesList, e => recDay(e).slice(0, 7) === lastMonth);
+
+  // ── Daily activity: money movements + income, today and last 7 days ──
+  const dayOf = (r) => String(r?.date || r?.created || "").slice(0, 10);
+  const movements = [
+    ...savingsTxList.map((t) => ({ day: dayOf(t), amount: Number(t?.amount) || 0, kind: "savings" })),
+    ...(loanPayments || []).map((p) => ({ day: dayOf(p), amount: Number(p?.amount) || 0, kind: "repayment" })),
+    ...(shareTransactions || []).map((s) => ({ day: dayOf(s), amount: Number(s?.totalAmount) || 0, kind: "share" })),
+  ];
+  const txToday = movements.filter((m) => m.day === todayKey);
+  const txTodayValue = txToday.reduce((s, m) => s + m.amount, 0);
+  const repayToday = txToday.filter((m) => m.kind === "repayment");
+  const repayTodayValue = repayToday.reduce((s, m) => s + m.amount, 0);
+  const incomeTodayList = incomeList.filter((i) => recDay(i) === todayKey);
+  const incomeTodayValue = incomeTodayList.reduce((s, i) => s + (Number(i?.amount) || 0), 0);
+  const dailyRows = Array.from({ length: 7 }, (_, idx) => {
+    const d = new Date(now.getTime() - idx * 86400000);
+    const day = dayKey(d);
+    const mv = movements.filter((m) => m.day === day);
+    const inc = incomeList.filter((i) => recDay(i) === day);
+    return {
+      day,
+      label: d.toLocaleDateString("en-GB", { weekday: "short", day: "2-digit", month: "short" }),
+      count: mv.length,
+      value: mv.reduce((s, m) => s + m.amount, 0),
+      income: inc.reduce((s, i) => s + (Number(i?.amount) || 0), 0),
+    };
+  });
   const monthName = now.toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
 
   const stats = [
@@ -176,6 +205,48 @@ export default function Dashboard({ setPage }) {
             {s.compare}
           </div>
         ))}
+      </div>
+
+      {/* ── Daily Activity: today's tally + last 7 days ── */}
+      <div style={{ ...styles.card, marginTop: 18 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+          <h3 style={styles.cardTitle}>Daily Activity</h3>
+          <span style={{ fontSize: 12, color: "var(--text-subtle, #94a3b8)" }}>Money movements &amp; income · last 7 days</span>
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12, marginTop: 12 }}>
+          {[
+            { label: "Transactions Today", value: fmtCur(txTodayValue), sub: `${txToday.length} transaction${txToday.length === 1 ? "" : "s"} · deposits, repayments, shares`, color: "#178361" },
+            { label: "Interest & Income Today", value: fmtCur(incomeTodayValue), sub: `${incomeTodayList.length} entr${incomeTodayList.length === 1 ? "y" : "ies"} · income ledger`, color: "#10b981" },
+            { label: "Repayments Today", value: fmtCur(repayTodayValue), sub: `${repayToday.length} payment${repayToday.length === 1 ? "" : "s"} · loan ledger`, color: "#2d76ff" },
+          ].map((c) => (
+            <div key={c.label} style={{ ...styles.statCard, padding: 16 }}>
+              <p style={styles.statLabel}>{c.label}</p>
+              <p style={{ ...styles.statValue, fontSize: 20, color: c.color, marginTop: 6 }}>{c.value}</p>
+              <p style={{ ...styles.statSub, marginTop: 4 }}>{c.sub}</p>
+            </div>
+          ))}
+        </div>
+        <div className="table-wrap" style={{ overflowX: "auto", marginTop: 14 }}>
+          <table style={styles.table} data-testid="daily-activity-table">
+            <thead>
+              <tr>
+                {["Date", "Transactions", "Transaction value", "Interest & income"].map((h, i) => (
+                  <th key={h} style={{ ...styles.th, textAlign: i === 0 ? "left" : "right" }}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {dailyRows.map((r) => (
+                <tr key={r.day} style={styles.tr}>
+                  <td style={{ ...styles.td, textAlign: "left", whiteSpace: "nowrap" }}>{r.label}{r.day === todayKey ? " · today" : ""}</td>
+                  <td style={{ ...styles.td, textAlign: "right" }}>{r.count}</td>
+                  <td style={{ ...styles.td, textAlign: "right" }}>{fmtCur(r.value)}</td>
+                  <td style={{ ...styles.td, textAlign: "right", color: "#10b981" }}>{fmtCur(r.income)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       {/* Two-column section */}

@@ -72,7 +72,16 @@ export function integerArg(value, name, minimum, maximum) {
 
 /* ─── Scope: source filter + as-of window ─────────────────────── */
 export function revenueRows(income, source = "all") {
-  const rows = income || [];
+  // Normalise the recognition day FIRST: `date` when present, otherwise the
+  // record's `created` (same rule as the Dashboard's recDay), truncated to a
+  // YYYY-MM-DD day string. A row written without `date` — or with a full
+  // timestamp — must land in the same month here as it does on the Dashboard,
+  // instead of silently vanishing from this report or being cut off by the
+  // as-of comparison.
+  const rows = (income || []).map((r) => ({
+    ...r,
+    date: String(r?.date || r?.created || "").slice(0, 10),
+  }));
   if (source === "all") {
     return rows.filter((r) => !EXCLUDED_CATEGORIES.includes(r?.category));
   }

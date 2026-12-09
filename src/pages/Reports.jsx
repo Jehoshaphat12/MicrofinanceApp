@@ -16,7 +16,7 @@ export default function Reports() {
   const { customers, loans, income, expenses, employees, settings, savingsTransactions, shareTransactions, loading } = useApp();
   const [tab, setTab] = useState("revenue");
   const [filterMonth, setFilterMonth] = useState("");
-  const [reportMode, setReportMode] = useState("month"); // "month" | "range"
+  const [periodPreset, setPeriodPreset] = useState("all"); // all | this_month | last_3 | last_5 | this_year | last_year | month | range
   const [filterFrom, setFilterFrom] = useState("");
   const [filterTo, setFilterTo] = useState("");
   const [printPicker, setPrintPicker] = useState(null);
@@ -35,23 +35,35 @@ export default function Reports() {
   const expensesList = expenses || [];
 
   const totalSavings = customersList.reduce((s, c) => s + (c?.savings || 0), 0);
-  const activeLoans = loansList.filter(l => l?.status === "active");
+  const rowDay = (r) => String(r?.date || r?.created || "").slice(0, 10);
+  // Resolve the selected preset into one [from, to] window everything shares:
+  // on-screen tables, all four printouts, and the loans tab lists.
+  const nowD = new Date();
+  const yNow = nowD.getFullYear(), mNow = nowD.getMonth();
+  const isoD = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  let effFrom = "", effTo = "";
+  if (periodPreset === "this_month") { effFrom = `${yNow}-${String(mNow + 1).padStart(2, "0")}-01`; effTo = isoD(nowD); }
+  else if (periodPreset === "last_3") { effFrom = isoD(new Date(yNow, mNow - 2, 1)); effTo = isoD(nowD); }
+  else if (periodPreset === "last_5") { effFrom = isoD(new Date(yNow, mNow - 4, 1)); effTo = isoD(nowD); }
+  else if (periodPreset === "this_year") { effFrom = `${yNow}-01-01`; effTo = isoD(nowD); }
+  else if (periodPreset === "last_year") { effFrom = `${yNow - 1}-01-01`; effTo = `${yNow - 1}-12-31`; }
+  else if (periodPreset === "month" && filterMonth) {
+    const [yy, mm] = filterMonth.split("-").map(Number);
+    effFrom = `${filterMonth}-01`;
+    effTo = `${filterMonth}-${String(new Date(yy, mm, 0).getDate()).padStart(2, "0")}`;
+  } else if (periodPreset === "range") { effFrom = filterFrom; effTo = filterTo; }
+  const inRange = (d) => (!effFrom || d >= effFrom) && (!effTo || d <= effTo);
+  const filteredIncome = incomeList.filter(i => inRange(rowDay(i)));
+  const filteredExpenses = expensesList.filter(e => inRange(rowDay(e)));
+  const periodMonthArg = periodPreset === "month" && filterMonth ? filterMonth : "";
+  const periodRangeArg = effFrom || effTo ? { from: effFrom, to: effTo } : null;
+  // Portfolio lists (loans tab + Avg Loan Size KPI) scope to loans DISBURSED
+  // inside the window; with no period active they are the full book.
+  const tabLoansList = periodRangeArg || periodMonthArg
+    ? loansList.filter((l) => { const d = String(l?.disbursed || "").slice(0, 10); return d && inRange(d); })
+    : loansList;
+  const activeLoans = tabLoansList.filter((l) => l?.status === "active");
   const totalLoanBook = activeLoans.reduce((s, l) => s + (l?.balance || 0), 0);
-
-  // Filter by month
-  const inRange = (d) => (!filterFrom || d >= filterFrom) && (!filterTo || d <= filterTo);
-  const filteredIncome =
-    reportMode === "range"
-      ? incomeList.filter(i => inRange(String(i?.date || "")))
-      : filterMonth
-        ? incomeList.filter(i => i?.date?.startsWith(filterMonth))
-        : incomeList;
-  const filteredExpenses =
-    reportMode === "range"
-      ? expensesList.filter(e => inRange(String(e?.date || "")))
-      : filterMonth
-        ? expensesList.filter(e => e?.date?.startsWith(filterMonth))
-        : expensesList;
   const totalIncome = filteredIncome.reduce((s, i) => s + (i?.amount || 0), 0);
   const totalExpenses = filteredExpenses.reduce((s, e) => s + (e?.amount || 0), 0);
 
@@ -73,12 +85,13 @@ export default function Reports() {
     return "All time";
   };
   const reportPeriodLabel =
-    reportMode === "range"
-      ? rangeLabelR(filterFrom, filterTo)
-      : filterMonth
-        ? new Date(filterMonth + "-01T00:00:00").toLocaleDateString("en-GB", { month: "long", year: "numeric" })
-        : "All time";
-  const reportFilterActive = reportMode === "range" ? !!(filterFrom || filterTo) : !!filterMonth;
+    periodPreset === "all" ? "All time"
+    : periodPreset === "month"
+      ? (filterMonth
+          ? new Date(filterMonth + "-01T00:00:00").toLocaleDateString("en-GB", { month: "long", year: "numeric" })
+          : "All time")
+    : rangeLabelR(effFrom, effTo);
+  const reportFilterActive = !!(effFrom || effTo);
   const reportPrintMenu = [
     {
       label: "Loans report (company)",
@@ -88,8 +101,8 @@ export default function Reports() {
           loans: loansList,
           customers: customersList,
           periodLabel: reportPeriodLabel,
-          periodMonth: reportMode === "range" ? "" : filterMonth || "",
-          periodRange: reportMode === "range" && (filterFrom || filterTo) ? { from: filterFrom, to: filterTo } : null,
+          periodMonth: periodMonthArg,
+          periodRange: periodRangeArg,
           settings: settings || {},
         }),
     },
@@ -101,6 +114,8 @@ export default function Reports() {
           customers: customersList,
           transactions: savingsTransactions || [],
           periodLabel: reportPeriodLabel,
+          periodMonth: periodMonthArg,
+          periodRange: periodRangeArg,
           settings: settings || {},
         }),
     },
@@ -120,7 +135,8 @@ export default function Reports() {
       icon: "arrow-up",
       onClick: () =>
         printRevenueReport({
-          income: incomeList,
+          income: filteredIncome,
+          periodLabel: reportPeriodLabel,
           settings: settings || {},
         }),
     },
@@ -234,30 +250,38 @@ export default function Reports() {
           ))}
         </div>
         <div style={{ display: "flex", gap: 10 }}>
-          {(tab === "income") && (
+          <select
+            value={periodPreset}
+            onChange={e => setPeriodPreset(e.target.value)}
+            aria-label="Report filter mode"
+            style={{ ...styles.input, width: "auto", marginBottom: 0, padding: "8px 12px" }}
+          >
+            <option value="all">All time</option>
+            <option value="this_month">This month</option>
+            <option value="last_3">Last 3 months</option>
+            <option value="last_5">Last 5 months</option>
+            <option value="this_year">This year</option>
+            <option value="last_year">Last year</option>
+            <option value="month">Custom month…</option>
+            <option value="range">Custom range…</option>
+          </select>
+          {periodPreset === "month" && (
+            <input type="month" style={{ ...styles.input, width: "auto", marginBottom: 0, padding: "8px 12px" }}
+              value={filterMonth} onChange={e => setFilterMonth(e.target.value)} title="Filter by month" />
+          )}
+          {periodPreset === "range" && (
             <>
-              <select
-                value={reportMode}
-                onChange={e => setReportMode(e.target.value)}
-                aria-label="Report filter mode"
-                style={{ ...styles.input, width: "auto", marginBottom: 0, padding: "8px 12px" }}
-              >
-                <option value="month">Month</option>
-                <option value="range">Custom range…</option>
-              </select>
-              {reportMode === "month" ? (
-                <input type="month" style={{ ...styles.input, width: "auto", marginBottom: 0, padding: "8px 12px" }}
-                  value={filterMonth} onChange={e => setFilterMonth(e.target.value)} title="Filter by month" />
-              ) : (
-                <>
-                  <input type="date" style={{ ...styles.input, width: "auto", marginBottom: 0, padding: "8px 12px" }}
-                    value={filterFrom} onChange={e => setFilterFrom(e.target.value)} aria-label="Report from date" />
-                  <span style={{ alignSelf: "center", color: "var(--text-subtle)", fontWeight: 700 }}>–</span>
-                  <input type="date" style={{ ...styles.input, width: "auto", marginBottom: 0, padding: "8px 12px" }}
-                    value={filterTo} onChange={e => setFilterTo(e.target.value)} aria-label="Report to date" />
-                </>
-              )}
+              <input type="date" style={{ ...styles.input, width: "auto", marginBottom: 0, padding: "8px 12px" }}
+                value={filterFrom} onChange={e => setFilterFrom(e.target.value)} aria-label="Report from date" />
+              <span style={{ alignSelf: "center", color: "var(--text-subtle)", fontWeight: 700 }}>–</span>
+              <input type="date" style={{ ...styles.input, width: "auto", marginBottom: 0, padding: "8px 12px" }}
+                value={filterTo} onChange={e => setFilterTo(e.target.value)} aria-label="Report to date" />
             </>
+          )}
+          {reportFilterActive && (
+            <span style={{ alignSelf: "center", fontSize: 12, fontWeight: 700, color: "#178361", whiteSpace: "nowrap" }}>
+              Period: {reportPeriodLabel}
+            </span>
           )}
           <button
             className="btn-export"
@@ -464,8 +488,8 @@ export default function Reports() {
           <div style={styles.card}>
             <h3 style={styles.cardTitle}>Loan Status Summary</h3>
             {["active", "pending", "closed", "rejected"].map(status => {
-              const count = loansList.filter(l => l?.status === status).length;
-              const total = loansList.filter(l => l?.status === status).reduce((s, l) => s + (l?.amount || 0), 0);
+              const count = tabLoansList.filter(l => l?.status === status).length;
+              const total = tabLoansList.filter(l => l?.status === status).reduce((s, l) => s + (l?.amount || 0), 0);
               const colors = { active: "#178361", pending: "#178361", closed: "#10b981", rejected: "#ef4444" };
               return (
                 <div key={status} style={{ display: "flex", justifyContent: "space-between", padding: "12px 0", borderBottom: "1px solid var(--border-light)" }}>

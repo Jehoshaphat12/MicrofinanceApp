@@ -232,7 +232,7 @@ function ScheduleTable({ loanId, loan, showToast, onPaymentDone }) {
           </button>
         </div>
       )}
-      {preview && (
+      {/* {preview && (
         <div
           style={{
             background: "#eff6ff",
@@ -248,7 +248,7 @@ function ScheduleTable({ loanId, loan, showToast, onPaymentDone }) {
           approval the final schedule is written to the server and due dates
           count from the disbursement day.
         </div>
-      )}
+      )} */}
       {!preview && (
         <div style={{ display: "flex", gap: 10, marginBottom: 10 }}>
           <span
@@ -860,12 +860,43 @@ function GuarantorsPanel({ loanId }) {
   );
 }
 
+// ── Payments-ledger period filters (mirrors the Savings transactions tab) ──
+const dstr = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const TX_PERIOD_OPTIONS = [
+  { value: "all", label: "All time" },
+  { value: "this_week", label: "This week" },
+  { value: "last_week", label: "Last week" },
+  { value: "this_month", label: "This month" },
+  { value: "last_month", label: "Last month" },
+  { value: "this_year", label: "This year" },
+  { value: "last_year", label: "Last year" },
+  { value: "custom", label: "Custom range…" },
+];
+function txPeriodRange(p) {
+  const now = new Date();
+  const y = now.getFullYear(), m = now.getMonth(), d = now.getDate();
+  const dow = (now.getDay() + 6) % 7; // Monday = 0
+  switch (p) {
+    case "this_week":  return { from: dstr(new Date(y, m, d - dow)), to: dstr(now) };
+    case "last_week":  return { from: dstr(new Date(y, m, d - dow - 7)), to: dstr(new Date(y, m, d - dow - 1)) };
+    case "this_month": return { from: dstr(new Date(y, m, 1)), to: dstr(now) };
+    case "last_month": return { from: dstr(new Date(y, m - 1, 1)), to: dstr(new Date(y, m, 0)) };
+    case "this_year":  return { from: `${y}-01-01`, to: dstr(now) };
+    case "last_year":  return { from: `${y - 1}-01-01`, to: `${y - 1}-12-31` };
+    default:           return { from: "", to: "" };
+  }
+}
+
 // ─── Main Loans Page ───────────────────────────────────────────────────────────
 export default function Loans({ showToast }) {
-  const { loans, customers, settings, approveLoan, rejectLoan, addLoan, updateLoan, loading } =
+  const { loans, customers, settings, approveLoan, rejectLoan, addLoan, updateLoan, loanPayments, loading } =
     useApp();
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState("active");
+  const [txSearch, setTxSearch] = useState("");
+  const [txPeriod, setTxPeriod] = useState("all");
+  const [txRangeFrom, setTxRangeFrom] = useState("");
+  const [txRangeTo, setTxRangeTo] = useState("");
   const [detailModalLoan, setDetailModalLoan] = useState(null); // full‑screen detail modal
   const [showNewLoan, setShowNewLoan] = useState(false);
   const [editingLoan, setEditingLoan] = useState(null); // pending application being edited
@@ -936,6 +967,24 @@ export default function Loans({ showToast }) {
   );
 
   const getCount = (s) => loansList.filter((l) => l?.status === s).length;
+  const payRange = txPeriod === "custom" ? { from: txRangeFrom, to: txRangeTo } : txPeriodRange(txPeriod);
+  const filteredPayments = (loanPayments || [])
+    .filter((p) => {
+      const d = String(p?.date || p?.created || "").slice(0, 10);
+      if (payRange.from && d < payRange.from) return false;
+      if (payRange.to && d > payRange.to) return false;
+      const q = txSearch.toLowerCase();
+      return (
+        (p.customer || "").toLowerCase().includes(q) ||
+        (p.loanRef || "").toLowerCase().includes(q) ||
+        (p.receiptNo || "").toLowerCase().includes(q) ||
+        (p.tellerName || "").toLowerCase().includes(q)
+      );
+    })
+    .sort((a, b) =>
+      String(b.date || b.created || "").localeCompare(String(a.date || a.created || "")) ||
+      String(b.created || "").localeCompare(String(a.created || ""))
+    );
   const totalActive = loansList
     .filter((l) => l?.status === "active")
     .reduce((s, l) => s + (l?.balance || 0), 0);
@@ -1274,6 +1323,29 @@ export default function Loans({ showToast }) {
   ];
 
   const handleExport = () => {
+    if (tab === "transactions") {
+      exportExcel(
+        [
+          {
+            name: "Loan Transactions",
+            data: filteredPayments.map((p) => ({
+              Date: p.date || "",
+              Receipt: p.receiptNo || "",
+              Member: p.customer || "",
+              "Loan ID": p.loanRef || "",
+              Amount: p.amount,
+              Principal: p.principalPart,
+              Interest: p.interestPart,
+              "Balance After": p.balanceAfter,
+              Teller: p.tellerName || "",
+            })),
+          },
+        ],
+        "loan_transactions"
+      );
+      showToast("Exporting…");
+      return;
+    }
     exportExcel(
       [
         {
@@ -1398,19 +1470,101 @@ export default function Loans({ showToast }) {
       </div>
 
       <div style={styles.tabs}>
-        {["active", "pending", "closed", "rejected"].map((t) => (
+        {["active", "pending", "closed", "rejected", "transactions"].map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}
             style={{ ...styles.tab, ...(tab === t ? styles.tabActive : {}) }}
+            data-testid={t === "transactions" ? "tab-loans-transactions" : undefined}
           >
-            {t.charAt(0).toUpperCase() + t.slice(1)} ({getCount(t)})
+            {t === "transactions"
+              ? `Transactions (${(loanPayments || []).length})`
+              : `${t.charAt(0).toUpperCase() + t.slice(1)} (${getCount(t)})`}
           </button>
         ))}
       </div>
 
+      {/* ── Payments ledger (mirrors Savings → Transactions) ── */}
+      {tab === "transactions" && (
+        <div data-testid="loans-transactions" style={{ marginTop: 4 }}>
+          <div className="toolbar" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 16 }}>
+            <div className="search-box" style={{ flex: 1, maxWidth: 380 }}>
+              <Icon name="search" size={16} />
+              <input
+                style={styles.searchInput}
+                placeholder="Search by member, loan or receipt…"
+                value={txSearch}
+                onChange={(e) => setTxSearch(e.target.value)}
+              />
+            </div>
+            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+              <select
+                className="period-select"
+                value={txPeriod}
+                onChange={(e) => setTxPeriod(e.target.value)}
+                aria-label="Filter payments by period"
+              >
+                {TX_PERIOD_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
+              </select>
+              {txPeriod === "custom" && (
+                <>
+                  <input type="date" className="period-select" value={txRangeFrom}
+                    onChange={(e) => setTxRangeFrom(e.target.value)} aria-label="Payment from date" />
+                  <span style={{ color: "var(--text-subtle)", fontWeight: 700 }}>–</span>
+                  <input type="date" className="period-select" value={txRangeTo}
+                    onChange={(e) => setTxRangeTo(e.target.value)} aria-label="Payment to date" />
+                </>
+              )}
+              <button className="btn-export" onClick={handleExport}>
+                <Icon name="download" size={15} /> Export Excel
+              </button>
+            </div>
+          </div>
+
+          <div className="table-container" style={{ marginTop: 16 }}>
+            <div className="table-scroll">
+              <table className="global-table" data-testid="loans-payments-table">
+                <thead>
+                  <tr>
+                    <th>Date</th><th>Receipt</th><th>Member</th><th>Loan ID</th>
+                    <th style={{ textAlign: "right" }}>Amount</th>
+                    <th style={{ textAlign: "right" }}>Principal</th>
+                    <th style={{ textAlign: "right" }}>Interest</th>
+                    <th style={{ textAlign: "right" }}>Balance After</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredPayments.length === 0 ? (
+                    <tr>
+                      <td colSpan="8" style={{ textAlign: "center", padding: "32px", color: "var(--text-subtle)" }}>
+                        No payments found
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredPayments.map((p) => (
+                      <tr key={p.id}>
+                        <td>{p.date || "—"}</td>
+                        <td><span className="badge-id">{p.receiptNo || "—"}</span></td>
+                        <td style={{ fontWeight: 600, color: "var(--text-primary)" }}>{p.customer || "—"}</td>
+                        <td>{p.loanRef || "—"}</td>
+                        <td style={{ textAlign: "right", fontWeight: 700, color: "#2d76ff" }}>{fmtCur(p.amount)}</td>
+                        <td style={{ textAlign: "right" }}>{fmtCur(p.principalPart)}</td>
+                        <td style={{ textAlign: "right", color: "#10b981" }}>{fmtCur(p.interestPart)}</td>
+                        <td style={{ textAlign: "right", fontWeight: 600 }}>{fmtCur(p.balanceAfter)}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ── MOBILE: card list ── */}
-      {isMobile ? (
+      {tab === "transactions" ? null : isMobile ? (
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           {filtered.length === 0 ? (
             <div style={{

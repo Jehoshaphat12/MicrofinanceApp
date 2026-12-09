@@ -1018,7 +1018,19 @@ export function printSavingsLedger({ transactions = [], periodLabel = "All time"
 // ─── 6. COMPANY LOANS REPORT ─────────────────────────────────────────────────
 export function printLoansReport({ loans = [], customers = [], periodLabel = "All time", periodMonth = "", periodRange = null, settings = {} }) {
   const custById = new Map((customers || []).map((c) => [c.id, c]));
-  const rows = [...(loans || [])].sort((a, b) => String(a.loanId || "").localeCompare(String(b.loanId || "")));
+  // Period = loans DISBURSED inside the window (pending loans have no
+  // disbursement date and are excluded when a period is active).
+  const dayOf = (l) => String(l?.disbursed || "").slice(0, 10);
+  const rows = [...(loans || [])]
+    .filter((l) => {
+      const d = dayOf(l);
+      if (periodRange) {
+        return d && (!periodRange.from || d >= periodRange.from) && (!periodRange.to || d <= periodRange.to);
+      }
+      if (periodMonth) return d.slice(0, 7) === periodMonth;
+      return true;
+    })
+    .sort((a, b) => String(a.loanId || "").localeCompare(String(b.loanId || "")));
   const byStatus = { active: { n: 0, principal: 0, outstanding: 0 }, pending: { n: 0, principal: 0, outstanding: 0 }, closed: { n: 0, principal: 0, outstanding: 0 } };
   let principal = 0, outstanding = 0;
   const bodyRows = rows.map((l) => {
@@ -1105,13 +1117,25 @@ export function printSavingsReport({
   customers = [],
   transactions = [],
   periodLabel = "All time",
+  periodMonth = "",
+  periodRange = null,
   settings = {},
   pool: poolArg,
   activeSavers: activeArg,
 }) {
-  const rows = [...(transactions || [])].sort(
-    (a, b) => String(b.date || "").localeCompare(String(a.date || ""))
-  );
+  // Flow KPIs and the ledger honor the report period; pool/active-savers stay
+  // as-of-today balances (a balance is not a period flow).
+  const dayOf = (t) => String(t?.date || t?.created || "").slice(0, 10);
+  const rows = [...(transactions || [])]
+    .filter((t) => {
+      const d = dayOf(t);
+      if (periodRange) {
+        return d && (!periodRange.from || d >= periodRange.from) && (!periodRange.to || d <= periodRange.to);
+      }
+      if (periodMonth) return d.slice(0, 7) === periodMonth;
+      return true;
+    })
+    .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
   let dep = 0, wdr = 0, adminCut = 0;
   for (const t of rows) {
     if (t.type === "deposit") {
@@ -1269,7 +1293,7 @@ export function printIncomeReport({ income = [], expenses = [], periodLabel = "A
 }
 
 // ─── COMPANY REVENUE REPORT ────────────────────────────────────────────────
-export function printRevenueReport({ income = [], settings = {}, source = "all" }) {
+export function printRevenueReport({ income = [], settings = {}, source = "all", periodLabel = "" }) {
   const asOf = todayStr();
   const rep = revenueReport(income, { source }, asOf);
   const srcLabels = { all: "All income sources", savings: "Savings income", loans: "Loans income", fees: "Fees income" };
@@ -1344,7 +1368,7 @@ export function printRevenueReport({ income = [], settings = {}, source = "all" 
   openPrint(
     docShell({
       title: "Revenue Report",
-      subtitle: `As of ${asOf} · ${srcLabels[rep.source] || srcLabels.all} · Financial year January–December`,
+      subtitle: `As of ${asOf}${periodLabel && periodLabel !== "All time" ? ` · ${periodLabel}` : ""} · ${srcLabels[rep.source] || srcLabels.all} · Financial year January–December`,
       institutionName: settings.institutionName,
       institutionAddress: settings.address,
       institutionPhone: settings.phone,

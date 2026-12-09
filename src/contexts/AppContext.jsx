@@ -22,6 +22,7 @@ export function AppProvider({ children }) {
   const [settings, setSettings]                 = useState(null);
   const [savingsTransactions, setSavingsTx]     = useState([]);
   const [shareTransactions, setShareTx]         = useState([]);
+  const [loanPayments, setLoanPayments]         = useState([]);
   const [loading, setLoading]                   = useState(true);
   const [isAuthenticated, setIsAuthenticated]   = useState(false);
   const [currentUser, setCurrentUser]           = useState(null);
@@ -94,10 +95,10 @@ export function AppProvider({ children }) {
   // loadAllData({ silent: true }) refreshes data without flipping the page into the spinner
   const loadAllData = async ({ silent = false } = {}) => {
     if (!silent) setLoading(true);
-    const [cRes, lRes, eRes, iRes, xRes, sRes, sTxRes, shTxRes] = await Promise.allSettled([
+    const [cRes, lRes, eRes, iRes, xRes, sRes, sTxRes, shTxRes, lpRes] = await Promise.allSettled([
       pb.getCustomers(), pb.getLoans(), pb.getEmployees(),
       pb.getIncome(), pb.getExpenses(), pb.getSettings(),
-      pb.getSavingsTransactions(), pb.getShareTransactions(),
+      pb.getSavingsTransactions(), pb.getShareTransactions(), pb.getAllLoanPayments(),
     ]);
     if (cRes.status  === 'fulfilled' && cRes.value.success)    setCustomers(cRes.value.data);
     if (lRes.status  === 'fulfilled' && lRes.value.success)    setLoans(lRes.value.data);
@@ -108,6 +109,7 @@ export function AppProvider({ children }) {
     if (sRes.status  === 'fulfilled' && sRes.value.success && sRes.value.data) setSettings(sRes.value.data);
     if (sTxRes.status === 'fulfilled' && sTxRes.value.success) setSavingsTx(sTxRes.value.data);
     if (shTxRes.status === 'fulfilled' && shTxRes.value.success) setShareTx(shTxRes.value.data);
+    if (lpRes.status === 'fulfilled' && lpRes.value.success) setLoanPayments(lpRes.value.data);
     setLoading(false);
   };
 
@@ -121,7 +123,7 @@ export function AppProvider({ children }) {
     pb.logout(); setIsAuthenticated(false); setCurrentUser(null);
     setCustomers([]); setLoans([]); setEmployees([]);
     setIncome([]); setExpenses([]); setSettings(null);
-    setSavingsTx([]); setShareTx([]);
+    setSavingsTx([]); setShareTx([]); setLoanPayments([]);
   };
 
   // ── Customers ─────────────────────────────────────────────────────────────────
@@ -672,7 +674,7 @@ useEffect(() => {
   const value = {
     isAuthenticated, loading, login, logout, currentUser,
     userRole: currentUser?.role ?? 'admin',
-    customers, loans, employees, income, expenses, settings, savingsTransactions, shareTransactions,
+    customers, loans, employees, income, expenses, settings, savingsTransactions, shareTransactions, loanPayments,
     addCustomer, updateCustomer, deactivateCustomer, reactivateCustomer,
     addLoan, updateLoan, approveLoan, rejectLoan, closeLoan, recordLoanPayment,
     recordSavingsDeposit, recordSavingsWithdrawal, updateSavingsTransaction,

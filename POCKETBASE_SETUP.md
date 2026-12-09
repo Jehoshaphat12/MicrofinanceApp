@@ -41,6 +41,15 @@ No extra fields needed.
 | balance | number |
 | rate | number |
 | term | number |
+| type | text — flat_rate_monthly, flat_rate_weekly, reducing_monthly, reducing_weekly |
+| rateBasis | text — whole_term, per_month, per_week |
+| calcVersion | number (integer) — new loans save 4 |
+| totalRepayable | number |
+| feeType | text — flat, percent |
+| feeValue | number |
+| feeCollected | bool |
+| feeCollectedDate | text |
+| processingFee | number |
 | disbursed | text |
 | nextDue | text |
 | status | select: pending, active, closed, rejected |
@@ -81,13 +90,40 @@ No extra fields needed.
 |-------|------|
 | institutionName | text |
 | currency | text |
+| loansPrintName | text |
+| savingsPrintName | text |
+| loansPrintLogo | json (data-URL) |
+| savingsPrintLogo | json (data-URL) |
 | loanInterestRate | number |
 | savingsInterestRate | number |
 | sharePrice | number |
 | maxLoanMultiplier | number |
+| processingFeeType | text — flat, percent |
+| processingFeeValue | number |
+| openingCapital | number |
 | address | text |
 | phone | text |
 | email | text |
+
+### `loan_payments` (payment ledger — one row per repayment, never edited)
+| Field | Type |
+|-------|------|
+| receiptNo | text |
+| loanId | relation → loans |
+| loanRef | text — human-readable ID e.g. L-2026-ABC123 |
+| customerId | relation → customers |
+| customer | text |
+| scheduleId | relation → loan_schedules |
+| period | number |
+| amount | number |
+| principalPart | number |
+| interestPart | number |
+| balanceBefore | number |
+| balanceAfter | number |
+| date | text |
+| tellerId | relation → users |
+| tellerName | text |
+| note | text |
 
 ### `savings_transactions`
 | Field | Type |
@@ -155,6 +191,3 @@ npm run dev
 
 ### Collection: `savings_transactions` (update)
 Add field: `memberId` (text) — for display in reports
-
-### Collection: `loans` (update)
-Add field: `type` (text) — loan product type: flat_rate_monthly, flat_rate_weekly, reducing_monthly, reducing_weekly

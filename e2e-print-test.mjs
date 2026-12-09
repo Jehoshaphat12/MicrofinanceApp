@@ -463,6 +463,32 @@ try {
     : fail("EDIT: updated total", `total="${totalAfterEdit}"`);
   await page.locator('button:text-is("Close")').first().click({ timeout: 8000 }).catch(() => {});
 
+  // ── LOANS → TRANSACTIONS: payment ledger tab (mirrors Savings) ──
+  console.log("STEP: loans → transactions ledger");
+  await page.locator('[data-testid="tab-loans-transactions"]').click({ timeout: 8000 });
+  const payTable = page.locator('[data-testid="loans-payments-table"]');
+  await payTable.waitFor({ state: "visible", timeout: 6000 });
+  const payRows = await payTable.locator("tbody tr").count();
+  payRows >= 1
+    ? ok("LOANS-TX: payments ledger opens with rows", `${payRows} rows`)
+    : fail("LOANS-TX: ledger", `rows=${payRows}`);
+  const payHead = (await payTable.locator("thead").innerText().catch(() => "")).toLowerCase();
+  payHead.includes("receipt") && payHead.includes("principal") &&
+  payHead.includes("interest") && payHead.includes("balance after")
+    ? ok("LOANS-TX: full ledger columns (receipt · principal · interest · balance)")
+    : fail("LOANS-TX: columns", payHead.slice(0, 140));
+  // search narrows to the seeded receipt (unique across the run)
+  const paySearch = page.locator('[data-testid="loans-transactions"] input[placeholder*="Search"]');
+  await paySearch.fill("RCP-000001");
+  await page.waitForTimeout(400);
+  const narrowed = await payTable.locator("tbody tr").count();
+  narrowed === 1
+    ? ok("LOANS-TX: search narrows to matching receipt")
+    : fail("LOANS-TX: search", `rows=${narrowed} (expected 1)`);
+  await paySearch.fill("");
+  await page.waitForTimeout(300);
+  await page.locator('button:has-text("Active")').first().click({ timeout: 8000 });
+
   // ── FORM PAGE: full-screen loans form — navigation, validation, discard ──
   console.log("STEP: loans form page → nav, validation, discard");
   await nav("Loans");
@@ -539,7 +565,14 @@ try {
 
   // ── REPORTS ──
   await nav("Reports");
-  // range capability on the Reports filter (Income tab hosts the controls)
+  // period presets are always visible at the top of Reports (any tab)
+  const presetOpts = (await page.locator('select[aria-label="Report filter mode"] option').allInnerTexts()).join("|");
+  presetOpts.includes("All time") && presetOpts.includes("This month") &&
+  presetOpts.includes("Last 3 months") && presetOpts.includes("Last 5 months") &&
+  presetOpts.includes("This year") && presetOpts.includes("Last year")
+    ? ok("REPORTS: period presets available (this month / 3 / 5 / years)")
+    : fail("REPORTS: presets", presetOpts.slice(0, 160));
+  // range capability on the Reports filter
   await page.locator('button:text-is("Income")').first().click({ timeout: 8000 });
   await page.locator('select[aria-label="Report filter mode"]').selectOption("range");
   await page.locator('input[aria-label="Report from date"]').fill("2020-01-01");
@@ -584,6 +617,9 @@ try {
   (await popup3.title()) === "Income Statement" && html3.includes("Kovon Enterprise") && html3.includes("Net surplus")
     ? ok("REPORTS: income report document", `len=${html3.length}`)
     : fail("REPORTS: income doc", `title=${await popup3.title()} len=${html3.length}`);
+  html3.includes("1 Jan 2020") && html3.includes("31 Dec 2030")
+    ? ok("REPORTS: income print carries the custom range")
+    : fail("REPORTS: income range label", html3.slice(0, 220));
   await popup3.close();
 
   await page.locator('button:has-text("Print reports")').click({ timeout: 8000 });
@@ -597,6 +633,9 @@ try {
   (await popup4.title()) === "Revenue Report" && html4.includes("Revenue by month") && html4.includes("January")
     ? ok("REPORTS: revenue report document", `len=${html4.length}`)
     : fail("REPORTS: revenue doc", `title=${await popup4.title()} len=${html4.length}`);
+  html4.includes("1 Jan 2020") && html4.includes("31 Dec 2030")
+    ? ok("REPORTS: revenue print carries the custom range")
+    : fail("REPORTS: revenue range label", html4.slice(0, 220));
   await popup4.close();
 
   // CSV export covers every scope
@@ -919,6 +958,46 @@ try {
     .evaluate((el) => el.closest("div")?.parentElement?.textContent || "")
     .catch(() => "");
   ok("DASHBOARD: card text", expValue.slice(0, 120));
+
+  // ── DAILY ACTIVITY: today cards + last-7-days table ──
+  const dailyHead = await page.locator("h3", { hasText: "Daily Activity" }).first().isVisible().catch(() => false);
+  dailyHead ? ok("DAILY: section present on dashboard") : fail("DAILY: section", "Daily Activity heading not found");
+  const dailyTxCard = await page.getByText("Transactions Today", { exact: false }).count();
+  const dailyIncCard = await page.getByText("Interest & Income Today", { exact: false }).count();
+  const dailyRepCard = await page.getByText("Repayments Today", { exact: false }).count();
+  dailyTxCard > 0 && dailyIncCard > 0 && dailyRepCard > 0
+    ? ok("DAILY: today cards present (transactions, income, repayments)")
+    : fail("DAILY: today cards", `tx=${dailyTxCard} inc=${dailyIncCard} rep=${dailyRepCard}`);
+  const dailyRowsN = await page.locator('[data-testid="daily-activity-table"] tbody tr').count();
+  dailyRowsN === 7
+    ? ok("DAILY: last-7-days table shows 7 rows")
+    : fail("DAILY: table rows", `got ${dailyRowsN}`);
+  const dailyTxt = (await page.locator('[data-testid="daily-activity-table"]').innerText().catch(() => "")).toLowerCase();
+  dailyTxt.includes("transaction value") && dailyTxt.includes("interest & income")
+    ? ok("DAILY: table columns (count · value · income)")
+    : fail("DAILY: table columns", dailyTxt.slice(0, 120));
+
+  // ── CROSS-PAGE PARITY: Dashboard income card must equal Revenue analytics ──
+  // (same window: month start → as-of today; must hold on any data set)
+  console.log("STEP: dashboard ↔ revenue analytics parity");
+  const dashCard = await page
+    .locator(".stat-card-compact")
+    .filter({ hasText: "Company Income" })
+    .innerText()
+    .catch(() => "");
+  const dashM = dashCard.match(/GHS\s*[\d,]+(?:\.\d+)?/);
+  await nav("Reports"); // revenue tab is the default landing tab
+  const revKpi = await page
+    .locator(".rev-kpi")
+    .filter({ hasText: "Current month" })
+    .locator(".rev-kpi-value")
+    .innerText()
+    .catch(() => "");
+  const revM = revKpi.match(/GHS\s*[\d,]+(?:\.\d+)?/);
+  dashM && revM && dashM[0].replace(/\s/g, "") === revM[0].replace(/\s/g, "")
+    ? ok(`PARITY: dashboard income ${dashM[0]} == revenue current month ${revM[0]}`)
+    : fail("PARITY: dashboard vs revenue", `dashboard="${dashM?.[0] ?? ""}" revenue="${revM?.[0] ?? ""}"`);
+
   // ── popup-blocked environment (sandboxed preview): in-app document viewer ──
   console.log("STEP: popup-blocked fallback");
   const ctx2 = await browser.newContext({ viewport: { width: 1366, height: 900 } });

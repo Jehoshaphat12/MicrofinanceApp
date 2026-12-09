@@ -153,6 +153,7 @@ async deleteUserAccount(userId) {
 
   // ── Loan Payments (ledger) ────────────────────────────────────────────────────
 getLoanPayments(loanId) { return this._list('loan_payments', { filter: `loanId = "${loanId}"`, sort: '-created' }); }
+getAllLoanPayments() { return this._list('loan_payments', { sort: '-created' }); }
 createLoanPayment(data) { return this._create('loan_payments', data); }
 
   // ── Audit Logs ────────────────────────────────────────────────────────────────

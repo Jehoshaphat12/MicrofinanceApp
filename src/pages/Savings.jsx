@@ -1333,17 +1333,28 @@ export default function Savings({ showToast }) {
   const getCustTx = (custId) => allTx.filter((t) => t.customerId === custId);
 
   // Global Stats
-  let totalClient = 0, totalAdmin = 0, activeSavers = 0;
+  let totalClient = 0, totalAdmin = 0, totalAdminMonth = 0, activeSavers = 0;
   let todayDeposits = 0, yesterdayDeposits = 0;
 
   const todayStr = dstr(new Date());
   const yestStr = dstr(new Date(Date.now() - 86400000));
+  const monthKey = todayStr.slice(0, 7);
+  const monthLabel = new Date().toLocaleDateString("en-GB", { month: "long", year: "numeric" });
 
   allCust.forEach((c) => {
     const cycles = getCycles(getCustTx(c.id));
     cycles.forEach((cy) => {
       totalClient += cy.clientTotal;
       totalAdmin += cy.adminTotal;
+      // Month-to-date slice of the SAME earnings: the 31st-deposit cut and any
+      // early-exit [ADMIN CUT] sweep whose transaction falls in this month.
+      const earnEvents = [
+        ...(cy.adminDeposit ? [cy.adminDeposit] : []),
+        ...cy.withdrawals.filter((w) => String(w.description || "").startsWith("[ADMIN CUT]")),
+      ];
+      earnEvents.forEach((ev) => {
+        if (String(ev.date || "").slice(0, 7) === monthKey) totalAdminMonth += Number(ev.amount) || 0;
+      });
     });
     // Active = actual total balance across ALL cycles is above zero
     if (cycles.reduce((s, cy) => s + cy.clientTotal, 0) > 0) activeSavers++;
@@ -1754,7 +1765,7 @@ export default function Savings({ showToast }) {
         <div>
           <div className="stats-grid">
             <div className="stat-card"><div><div className="stat-label">Client Savings Pool</div><div className="stat-value" style={{ color: "#10b981" }}>{fmtCur(totalClient)}</div></div></div>
-            <div className="stat-card"><div><div className="stat-label">Admin Income</div><div className="stat-value" style={{ color: "#f59e0b" }}>{fmtCur(totalAdmin)}</div></div></div>
+            <div className="stat-card"><div><div className="stat-label">Admin Income</div><div className="stat-value" style={{ color: "#f59e0b" }}>{fmtCur(totalAdminMonth)}</div><div style={{ fontSize: 12, color: "var(--text-subtle, #94a3b8)", marginTop: 4 }}>{monthLabel} · to date · all-time {fmtCur(totalAdmin)}</div></div></div>
             <div className="stat-card"><div><div className="stat-label">Active Savers</div><div className="stat-value" style={{ color: "#178361" }}>{activeSavers}</div></div></div>
             <div className="stat-card">
               <div><div className="stat-label">Deposits Today</div><div className="stat-value" style={{ color: "#8b5cf6" }}>{fmtCur(todayDeposits)}</div></div>
