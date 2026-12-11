@@ -30,6 +30,12 @@ const users = [
     name: "Demo Admin", role: "admin",
     created: now(), updated: now(),
   },
+  {
+    id: "user0002", collectionId: "users", collectionName: "users",
+    username: "teller", email: "teller@rant.com", password: "password",
+    name: "Tina Teller", role: "teller",
+    created: now(), updated: now(),
+  },
 ];
 
 const customers = [
@@ -173,6 +179,7 @@ const settings = [
     loanInterestRate: 18, sharePrice: 50000, phone: "030 255 0100",
     openingCapital: 0,
     processingFeeType: "flat", processingFeeValue: 0,
+    tellerDailyLimit: 5000, tellerApprovalThreshold: 1000,
     email: "info@kovon.com", address: "1 Independence Ave, Accra",
     created: now(), updated: now(),
   },
@@ -194,7 +201,7 @@ const audit_logs = [
 const DB = {
   users, customers, loans, loan_schedules, loan_payments, guarantors,
   employees, income, expenses, savings_transactions, share_transactions,
-  settings, audit_logs,
+  settings, audit_logs, cash_sessions: [], pending_approvals: [],
 };
 
 // Seed snapshot powers the demo reset endpoint

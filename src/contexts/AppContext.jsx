@@ -20,6 +20,8 @@ export function AppProvider({ children }) {
   const [income, setIncome]                     = useState([]);
   const [expenses, setExpenses]                 = useState([]);
   const [settings, setSettings]                 = useState(null);
+  const [cashSessions, setCashSessions]         = useState([]);
+  const [pendingApprovals, setPendingApprovals] = useState([]);
   const [savingsTransactions, setSavingsTx]     = useState([]);
   const [shareTransactions, setShareTx]         = useState([]);
   const [loanPayments, setLoanPayments]         = useState([]);
@@ -95,10 +97,11 @@ export function AppProvider({ children }) {
   // loadAllData({ silent: true }) refreshes data without flipping the page into the spinner
   const loadAllData = async ({ silent = false } = {}) => {
     if (!silent) setLoading(true);
-    const [cRes, lRes, eRes, iRes, xRes, sRes, sTxRes, shTxRes, lpRes] = await Promise.allSettled([
+    const [cRes, lRes, eRes, iRes, xRes, sRes, sTxRes, shTxRes, lpRes, csRes, paRes] = await Promise.allSettled([
       pb.getCustomers(), pb.getLoans(), pb.getEmployees(),
       pb.getIncome(), pb.getExpenses(), pb.getSettings(),
       pb.getSavingsTransactions(), pb.getShareTransactions(), pb.getAllLoanPayments(),
+      pb.getCashSessions(), pb.getPendingApprovals(),
     ]);
     if (cRes.status  === 'fulfilled' && cRes.value.success)    setCustomers(cRes.value.data);
     if (lRes.status  === 'fulfilled' && lRes.value.success)    setLoans(lRes.value.data);
@@ -110,6 +113,8 @@ export function AppProvider({ children }) {
     if (sTxRes.status === 'fulfilled' && sTxRes.value.success) setSavingsTx(sTxRes.value.data);
     if (shTxRes.status === 'fulfilled' && shTxRes.value.success) setShareTx(shTxRes.value.data);
     if (lpRes.status === 'fulfilled' && lpRes.value.success) setLoanPayments(lpRes.value.data);
+    if (csRes.status === 'fulfilled' && csRes.value.success) setCashSessions(csRes.value.data);
+    if (paRes.status === 'fulfilled' && paRes.value.success) setPendingApprovals(paRes.value.data);
     setLoading(false);
   };
 
@@ -124,10 +129,46 @@ export function AppProvider({ children }) {
     setCustomers([]); setLoans([]); setEmployees([]);
     setIncome([]); setExpenses([]); setSettings(null);
     setSavingsTx([]); setShareTx([]); setLoanPayments([]);
+    setCashSessions([]); setPendingApprovals([]);
   };
 
   // ── Customers ─────────────────────────────────────────────────────────────────
-  const addCustomer      = async (d, f=null) => { const r = await pb.createCustomer(d, f); if (r.success) { setCustomers(p => [r.data, ...p]); await logAction('CUSTOMER_CREATED', 'customers', r.data.id, { name: d.name, memberId: d.memberId }); } return r; };
+  const addCustomer      = async (d, f=null) => {
+    // Every new registration carries an explicit registry tag; the balance
+    // starts locked so a savings balance can only change through the
+    // password-gated editor on the member's details page.
+    const payload = { balanceLocked: true, ...d };
+    const r = await pb.createCustomer(payload, f);
+    if (!r.success) return r;
+    let rec = r.data;
+    // Opening savings balance — money the member already held before the app.
+    // Booked as a special "opening" transaction: member balance yes, cash no.
+    const opening = Number(d.openingBalance);
+    let txDone = false;
+    if (d.registry === 'savings' && opening > 0) {
+      const today = new Date().toISOString().slice(0, 10);
+      const tx = await pb.createSavingsTransaction({
+        customerId: rec.id, memberId: rec.memberId, customerName: rec.name,
+        type: 'opening', amount: opening, balanceAfter: opening,
+        date: today, created: new Date().toISOString(), updated: new Date().toISOString(),
+        description: 'Opening balance (carried in from before the app)',
+      });
+      if (tx.success) {
+        txDone = true;
+        const up = await pb.updateCustomer(rec.id, { savings: Math.round(opening * 100) / 100 });
+        if (up.success) rec = up.data;
+      }
+    }
+    setCustomers(p => [rec, ...p]);
+    // Pull the fresh tx list so the opening balance shows immediately
+    // (the realtime subscription alone can lag on first paint).
+    if (txDone) {
+      const all = await pb.getSavingsTransactions();
+      if (all.success) setSavingsTx(all.data);
+    }
+    await logAction('CUSTOMER_CREATED', 'customers', rec.id, { name: d.name, memberId: d.memberId, registry: d.registry || 'both', opening: opening > 0 ? opening : 0 });
+    return { success: true, data: rec };
+  };
   const updateCustomer   = async (id, d, f=null) => { const r = await pb.updateCustomer(id, d, f); if (r.success) setCustomers(p => p.map(c => c.id===id ? r.data : c)); return r; };
   const deactivateCustomer = async (id) => { const c = customers.find(x=>x.id===id); const r = await pb.updateCustomer(id, { status: 'inactive' }); if (r.success) { setCustomers(p => p.map(c => c.id===id ? {...c, status:'inactive'} : c)); await logAction('CUSTOMER_DEACTIVATED', 'customers', id, { name: c?.name }); } return r; };
   const reactivateCustomer = async (id) => { const c = customers.find(x=>x.id===id); const r = await pb.updateCustomer(id, { status: 'active' }); if (r.success) { setCustomers(p => p.map(c => c.id===id ? {...c, status:'active'} : c)); await logAction('CUSTOMER_REACTIVATED', 'customers', id, { name: c?.name }); } return r; };
@@ -235,6 +276,89 @@ export function AppProvider({ children }) {
     return r;
   };
   const rejectLoan  = async (id) => { const loan = loans.find(l=>l.id===id); const r = await updateLoan(id, { status: 'rejected' }); if (r.success) await logAction('LOAN_REJECTED', 'loans', id, { loanId: loan?.loanId, customer: loan?.customer }); return r; };
+
+  // ── Whole-schedule weekly split ────────────────────────────────────────────
+  // Converts EVERY remaining monthly installment into 4 equal weekly payments
+  // (due the 7th, 14th, 21st and 28th of its month). Totals never move: each
+  // month's principal and interest are divided in integer pesewas so
+  // Σ weekly = the original installment to the pesewa. Paid rows untouched.
+  const splitScheduleWeekly = async (loanId) => {
+    try {
+      const loan = loans.find(l => l.id === loanId);
+      if (!loan) return { success: false, error: 'Loan not found' };
+      if (loan.status !== 'active') return { success: false, error: 'Only active loans can be split' };
+      if (loan.scheduleSplit) return { success: false, error: 'This schedule is already split into weekly payments' };
+      if (!String(loan.type || '').endsWith('_monthly')) return { success: false, error: 'Only monthly schedules can be split into weekly payments' };
+
+      const sch = await pb.getLoanSchedule(loanId);
+      if (!sch.success) return { success: false, error: sch.error || 'Could not load the schedule' };
+      const items = sortByPeriod(sch.data);
+      const toSplit = items.filter(i => i.status !== 'paid' && i.source !== 'weekly');
+      if (!toSplit.length) return { success: false, error: 'No unpaid monthly installments left to split' };
+
+      const kept = items.filter(i => i.status === 'paid' || i.source === 'weekly');
+      const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+
+      // Obligation remaining after the last row that stays put.
+      let running = kept.length
+        ? Number(kept[kept.length - 1].balance) || 0
+        : round2(toSplit.reduce((s, r) => s + Number(r.installment || 0), 0));
+      let nextPeriod = kept.length ? Number(kept[kept.length - 1].period) || 0 : 0;
+      const newRows = [];
+      let months = 0;
+      const pad = (n) => String(n).padStart(2, '0');
+
+      for (const row of toSplit) {
+        let P = toPesewas(row.principal);
+        let A = toPesewas(row.installment);
+        const I = toPesewas(row.interest);
+        if (A !== P + I) A = P + I; // never trust a drifted installment
+        const baseP = Math.floor(P / 4), remP = P - baseP * 4;
+        const baseA = Math.floor(A / 4), remA = A - baseA * 4;
+        const ym = String(row.dueDate || '').slice(0, 7);
+        for (let k = 0; k < 4; k++) {
+          const p = baseP + (k < remP ? 1 : 0);
+          const a = baseA + (k < remA ? 1 : 0);
+          const i = a - p; // ≥ 0 because A ≥ P
+          running = Math.max(0, round2(running - fromPesewas(a)));
+          newRows.push({
+            period: ++nextPeriod,
+            dueDate: ym ? `${ym}-${pad(7 + k * 7)}` : row.dueDate,
+            principal: fromPesewas(p), interest: fromPesewas(i),
+            installment: fromPesewas(a), balance: running,
+            status: 'pending', paidAmount: 0,
+            loanId, loanRef: loan.loanId, source: 'weekly',
+            created: new Date().toISOString(), updated: new Date().toISOString(),
+          });
+        }
+        months++;
+      }
+
+      // Invariant: the split must reproduce every pesewa of the old schedule.
+      const oldSum = toSplit.reduce((s, r) => s + toPesewas(r.installment), 0);
+      const newSum = newRows.reduce((s, r) => s + toPesewas(r.installment), 0);
+      if (oldSum !== newSum) return { success: false, error: 'Split would change the total — aborted (nothing was written)' };
+
+      // 1) Remove the old monthly rows (a failure here is recoverable: the
+      //    schedule self-heal restores missing periods on the next load).
+      for (const row of toSplit) {
+        const del = await pb.deleteScheduleItem(row.id);
+        if (!del.success) return { success: false, error: del.error || 'Could not remove a monthly installment — split aborted' };
+      }
+      // 2) Book the weekly rows (createScheduleItems rolls back on failure).
+      const created = await pb.createScheduleItems(newRows);
+      if (!created.success) return { success: false, error: created.error || 'Could not create the weekly installments' };
+      // 3) Mark the loan so the button can never run twice.
+      await updateLoan(loanId, { scheduleSplit: 'weekly' });
+      await logAction('SCHEDULE_SPLIT_WEEKLY', 'loans', loanId, {
+        loanId: loan.loanId, months, weeklyRows: newRows.length,
+        oldTotal: fromPesewas(oldSum), newTotal: fromPesewas(newSum),
+      });
+      return { success: true, data: { months, weeks: newRows.length } };
+    } catch (e) {
+      return { success: false, error: String(e?.data?.message || e?.message || e) };
+    }
+  };
 
   const recordLoanPayment = async (loanId, amount, scheduleItemId, description) => {
     try {
@@ -671,13 +795,81 @@ useEffect(() => {
   };
 }, [isAuthenticated]);
 
+  // ── Teller desk: cash drawer + supervisor approvals ────────────────────────
+  const openCashSession = async ({ openingFloat }) => {
+    const user = pb.getCurrentUser();
+    const r = await pb.createCashSession({
+      tellerId: user?.id ?? '', tellerName: user?.name ?? user?.username ?? 'Unknown',
+      date: new Date().toISOString().split('T')[0],
+      openingFloat: Number(openingFloat || 0),
+      status: 'open', countedCash: 0, variance: 0, note: '',
+      openedAt: new Date().toISOString(), closedAt: '',
+    });
+    if (r.success) {
+      setCashSessions(p => [r.data, ...p]);
+      await logAction('CASH_DRAWER_OPENED', 'cash_sessions', r.data.id, { float: Number(openingFloat || 0) });
+    }
+    return r;
+  };
+
+  const closeCashSession = async (id, { countedCash, variance, note = '' }) => {
+    const r = await pb.updateCashSession(id, {
+      status: 'closed', countedCash: Number(countedCash || 0), variance: Number(variance || 0),
+      note, closedAt: new Date().toISOString(),
+    });
+    if (r.success) {
+      setCashSessions(p => p.map(s => s.id === id ? r.data : s));
+      await logAction('CASH_DRAWER_CLOSED', 'cash_sessions', id, { counted: Number(countedCash || 0), variance: Number(variance || 0) });
+    }
+    return r;
+  };
+
+  const submitTellerApproval = async (payload) => {
+    const user = pb.getCurrentUser();
+    const r = await pb.createPendingApproval({
+      ...payload,
+      tellerId: user?.id ?? '', tellerName: user?.name ?? user?.username ?? 'Unknown',
+      status: 'pending', decidedBy: '', decidedByName: '', decidedAt: '', receiptNo: '',
+    });
+    if (r.success) {
+      setPendingApprovals(p => [r.data, ...p]);
+      await logAction('APPROVAL_REQUESTED', 'pending_approvals', r.data.id, { type: payload.type, amount: payload.amount, member: payload.memberName });
+    }
+    return r;
+  };
+
+  // Approve = post the transaction now; reject = close without touching money.
+  const decideApproval = async (approval, decision) => {
+    const user = pb.getCurrentUser();
+    const stamp = { decidedBy: user?.id ?? '', decidedByName: user?.name ?? user?.username ?? 'Unknown', decidedAt: new Date().toISOString() };
+    if (decision === 'rejected') {
+      const r = await pb.updatePendingApproval(approval.id, { ...stamp, status: 'rejected' });
+      if (r.success) {
+        setPendingApprovals(p => p.map(a => a.id === approval.id ? r.data : a));
+        await logAction('APPROVAL_REJECTED', 'pending_approvals', approval.id, { type: approval.type, amount: approval.amount });
+      }
+      return r;
+    }
+    let exec;
+    if (approval.type === 'deposit') exec = await recordSavingsDeposit(approval.customerId, Number(approval.amount), approval.note, new Date().toISOString().split('T')[0]);
+    else if (approval.type === 'withdrawal') exec = await recordSavingsWithdrawal(approval.customerId, Number(approval.amount), approval.note, new Date().toISOString().split('T')[0]);
+    else exec = await recordLoanPayment(approval.loanId, Number(approval.amount), approval.scheduleItemId, approval.note);
+    if (!exec?.success) return { success: false, error: exec?.error || 'Could not post the approved transaction' };
+    const r = await pb.updatePendingApproval(approval.id, { ...stamp, status: 'approved', receiptNo: exec.receiptNo || '' });
+    if (r.success) setPendingApprovals(p => p.map(a => a.id === approval.id ? r.data : a));
+    await logAction('APPROVAL_APPROVED', 'pending_approvals', approval.id, { type: approval.type, amount: approval.amount, receiptNo: exec.receiptNo || '' });
+    return { success: true, exec };
+  };
+
   const value = {
     isAuthenticated, loading, login, logout, currentUser,
     userRole: currentUser?.role ?? 'admin',
     customers, loans, employees, income, expenses, settings, savingsTransactions, shareTransactions, loanPayments,
+    cashSessions, pendingApprovals,
     addCustomer, updateCustomer, deactivateCustomer, reactivateCustomer,
-    addLoan, updateLoan, approveLoan, rejectLoan, closeLoan, recordLoanPayment,
+    addLoan, updateLoan, approveLoan, rejectLoan, closeLoan, recordLoanPayment, splitScheduleWeekly,
     recordSavingsDeposit, recordSavingsWithdrawal, updateSavingsTransaction,
+    openCashSession, closeCashSession, submitTellerApproval, decideApproval,
     buyShares, sellShares,
     addEmployee, updateEmployee, dismissEmployee, reinstateEmployee,
     addIncome, addExpense, deleteIncome, deleteExpense,

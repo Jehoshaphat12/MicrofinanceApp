@@ -4,9 +4,10 @@ import { allowedNavItems, ROLE_LABELS } from "../../utils/permissions";
 
 const ALL_NAV_ITEMS = [
   { id: "dashboard",   label: "Dashboard",    icon: "dashboard"   },
-  { id: "customers",   label: "Customers",    icon: "customers"   },
   { id: "loans",       label: "Loans",        icon: "loans"       },
+  { id: "loanCustomers",    label: "Loan Customers",    icon: "customers" },
   { id: "savings",     label: "Savings",      icon: "savings"     },
+  { id: "savingsCustomers", label: "Savings Customers", icon: "customers" },
   // Shares hidden per product decision — page code kept, nav entry removed
   { id: "employees",   label: "Employees",    icon: "employees"   },
   { id: "reports",     label: "Reports",      icon: "reports"     },

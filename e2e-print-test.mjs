@@ -998,6 +998,351 @@ try {
     ? ok(`PARITY: dashboard income ${dashM[0]} == revenue current month ${revM[0]}`)
     : fail("PARITY: dashboard vs revenue", `dashboard="${dashM?.[0] ?? ""}" revenue="${revM?.[0] ?? ""}"`);
 
+  // ── THREE-FEATURE: separate registries · balance lock · weekly split ──────
+  console.log("STEP: registries, balance lock, weekly split");
+
+  // ── A. Two independent customer registry PAGES (never tabs on one page) ──
+  await nav("Loan Customers");
+  (await page.locator("nav button", { hasText: /^Loan Customers$/ }).count()) === 1 &&
+  (await page.locator("nav button", { hasText: /^Savings Customers$/ }).count()) === 1
+    ? ok("REGISTRY: separate Loan/Savings Customers pages in the sidebar")
+    : fail("REGISTRY: sidebar pages", "one of the two entries missing");
+
+  // Create a SAVINGS customer carrying a GHS 100 opening balance —
+  // the page itself decides the registry (no picker in the form)
+  await nav("Savings Customers");
+  await page.locator('button:has-text("New Customer")').first().click({ timeout: 8000 });
+  await page.waitForSelector('h2:has-text("Register New Savings Customer")', { timeout: 5000 });
+  await page.locator('input[placeholder="e.g. Kwame Asante"]').fill("Reg Save Member", { timeout: 5000 });
+  await page.locator('input[placeholder="e.g. 0550-123456"]').fill("0999-777888");
+  await page.locator('input[placeholder*="money held before the app"]').fill("100", { timeout: 5000 });
+  await page.locator('button:has-text("Register Customer")').click();
+  try {
+    await page.waitForFunction(
+      () => document.body.innerText.includes("Customer registered!"),
+      null,
+      { timeout: 8000 }
+    );
+    ok("REGISTRY: savings customer created with GHS 100 opening balance");
+  } catch {
+    fail("REGISTRY: create savings customer", "toast 'Customer registered!' not shown");
+  }
+
+  // Appears on its own Savings Customers page…
+  await nav("Savings Customers");
+  await page.locator('input[placeholder*="Search by name"]').fill("Reg Save");
+  await page.waitForTimeout(400);
+  (await page.locator("body").innerText()).includes("Reg Save Member")
+    ? ok("REGISTRY: savings customer visible on Savings Customers page")
+    : fail("REGISTRY: savings page", "Reg Save Member not found");
+
+  // …and NEVER on the Loan Customers page
+  await nav("Loan Customers");
+  await page.locator('input[placeholder*="Search by name"]').fill("Reg Save");
+  await page.waitForTimeout(400);
+  !(await page.locator("body").innerText()).includes("Reg Save Member")
+    ? ok("REGISTRY: savings customer hidden from Loan Customers page")
+    : fail("REGISTRY: loan page", "savings-only customer leaked into Loan Customers");
+
+  // Loans member picker: legacy members still visible, savings-only hidden
+  await nav("Loans");
+  await page.locator('button:has-text("New Loan")').first().click({ timeout: 8000 });
+  await page.waitForSelector('.m-select-input', { timeout: 8000 });
+  const msInput = page.locator('.m-select-input').first();
+  await msInput.click();
+  await msInput.fill("Afua");
+  await page.waitForTimeout(400);
+  const legacyShown = (await page.locator('.m-select-item:has-text("Afua")').count()) > 0;
+  await msInput.fill("Reg Save");
+  await page.waitForTimeout(400);
+  const savingsHidden =
+    (await page.locator('.m-select-item:has-text("Reg Save")').count()) === 0 &&
+    (await page.locator('.m-select-empty').count()) > 0;
+  legacyShown && savingsHidden
+    ? ok("REGISTRY: Loans picker keeps legacy members, hides savings-only")
+    : fail("REGISTRY: Loans picker", `legacy=${legacyShown} hidden=${savingsHidden}`);
+  await page.locator('button:text-is("Cancel")').first().click({ timeout: 8000 });
+  await page.waitForTimeout(400);
+
+  // The opening balance really shows on the Savings page (tx-derived)
+  await nav("Savings");
+  await page.waitForSelector('input[placeholder*="Search member name"]', { timeout: 8000 });
+  await page.locator('input[placeholder*="Search member name"]').fill("Reg Save");
+  await page.waitForTimeout(400);
+  const regRow = page.locator("tr").filter({ hasText: "Reg Save Member" }).first();
+  const regTxt = await regRow.innerText().catch(() => "");
+  regTxt.includes("GHS 100")
+    ? ok("REGISTRY: opening balance GHS 100 derived on Savings page")
+    : fail("REGISTRY: opening on Savings page", regTxt.replace(/\n/g, " | ").slice(0, 120));
+
+  // ── B. Balance lock: own-admin password gate ──
+  // the customer lives on the Savings Customers page
+  await nav("Savings Customers");
+  await page.locator('input[placeholder*="Search by name"]').fill("Reg Save");
+  await page.waitForTimeout(400);
+  // desktop rows open the details sheet through the row's View button
+  await page
+    .locator("tr")
+    .filter({ hasText: "Reg Save Member" })
+    .locator('button:has-text("View")')
+    .click({ timeout: 8000 });
+  await page.waitForSelector('text=Account balance', { timeout: 8000 });
+  const lockTxt = await page.locator("body").innerText();
+  lockTxt.includes("GHS 100") && /\bLOCKED\b/.test(lockTxt)
+    ? ok("LOCK: member details show GHS 100, balance locked")
+    : fail("LOCK: initial state", `balance100=${lockTxt.includes("GHS 100")} locked=${/\bLOCKED\b/.test(lockTxt)}`);
+
+  await page.locator('button:has-text("Edit balance")').click({ timeout: 5000 });
+  await page.waitForSelector('input[placeholder="Your admin password"]', { timeout: 5000 });
+  await page.locator('input[placeholder="Your admin password"]').fill("wrongpass");
+  await page.locator('button:has-text("Unlock")').click();
+  try {
+    await page.waitForFunction(
+      () => document.body.innerText.includes("Wrong password"),
+      null,
+      { timeout: 5000 }
+    );
+    ok("LOCK: wrong admin password denied");
+  } catch {
+    fail("LOCK: wrong password", "no denial message");
+  }
+
+  await page.locator('input[placeholder="Your admin password"]').fill("password");
+  await page.locator('button:has-text("Unlock")').click();
+  try {
+    await page.waitForSelector('button:has-text("Save & Lock")', { timeout: 8000 });
+    ok("LOCK: correct admin password unlocks the editor");
+  } catch {
+    fail("LOCK: correct password", "editor never appeared");
+  }
+  await page.locator('input[type="number"]').last().fill("150");
+  await page.locator('button:has-text("Save & Lock")').click();
+  try {
+    await page.waitForFunction(
+      () => document.body.innerText.includes("Balance saved and locked at GHS 150"),
+      null,
+      { timeout: 8000 }
+    );
+    ok("LOCK: balance saved to GHS 150 and re-locked");
+  } catch {
+    fail("LOCK: save & lock", "success toast not shown");
+  }
+  // editor must be gone and the locked button back before we assert
+  await page.waitForSelector('button:has-text("Edit balance")', { timeout: 8000 }).catch(() => {});
+  const afterLock = await page.locator("body").innerText();
+  afterLock.includes("GHS 150") && afterLock.includes("Edit balance")
+    ? ok("LOCK: details show GHS 150 with editor locked again")
+    : fail("LOCK: post-save state", `g150=${afterLock.includes("GHS 150")} edit=${afterLock.includes("Edit balance")}`);
+
+  // ── C. Whole-schedule monthly → 4 equal weekly payments ──
+  // the details sheet's overlay blocks the sidebar — close it first
+  await page.locator('.m-sheet-actions button:has-text("Close")').first().click({ timeout: 5000 }).catch(() => {});
+  await page.waitForTimeout(500);
+  await nav("Loans");
+  // desktop rows open the loan through the row's Details button
+  await page
+    .locator("tr")
+    .filter({ hasText: "L-2026-KR82M1" })
+    .locator('button:has-text("Details")')
+    .first()
+    .click({ timeout: 8000 });
+  await page.waitForSelector('text=Loan Details — L-2026-KR82M1', { timeout: 8000 });
+  // schedules load on demand through the Load button
+  await page
+    .locator('button:has-text("Load Repayment Schedule")')
+    .first()
+    .click({ timeout: 8000 })
+    .catch(() => {});
+  await page.waitForSelector('table:has-text("Due Date")', { timeout: 10000 });
+
+  const splitBtn = page.locator('[data-testid="split-weekly-btn"]');
+  if ((await splitBtn.count()) > 0) {
+    await splitBtn.click();
+    await page.waitForSelector('button:has-text("Confirm: split")', { timeout: 5000 });
+    await page.locator('button:has-text("Confirm: split")').click();
+    try {
+      await page.waitForFunction(
+        () => document.body.innerText.includes("weekly payments — totals unchanged"),
+        null,
+        { timeout: 10000 }
+      );
+      ok("SPLIT: 5 pending monthly installments → 20 weekly (toast confirms)");
+    } catch {
+      fail("SPLIT: success toast", "not shown");
+    }
+  } else {
+    ok("SPLIT: already split on re-run (button correctly absent)");
+  }
+
+  await page.waitForTimeout(600);
+  (await page.locator('[data-testid="split-weekly-btn"]').count()) === 0
+    ? ok("SPLIT: split button gone after conversion")
+    : fail("SPLIT: button state", "split button still visible");
+
+  const schedRows = await page.locator('table:has-text("Due Date") tbody tr').count();
+  schedRows === 21
+    ? ok("SPLIT: schedule = 1 paid + 20 weekly rows")
+    : fail("SPLIT: row count", `expected 21 rows, got ${schedRows}`);
+
+  const schedTxt = await page.locator('table:has-text("Due Date")').innerText();
+  schedTxt.includes("235.25") && schedTxt.includes("07 Jan 2027")
+    ? ok("SPLIT: 941 → 4 × 235.25 weekly, due 7th (07 Jan 2027)")
+    : fail("SPLIT: weekly values/dates", `has235=${schedTxt.includes("235.25")} hasDate=${schedTxt.includes("07 Jan 2027")}`);
+
+  // Totals untouched: loan balance still GHS 4,709.00 (paid row never moved)
+  const detailTxt = await page.locator('[data-testid="loan-details"], body').first().innerText().catch(() => "");
+  (detailTxt.includes("4,709") || (await page.locator("body").innerText()).includes("4,709"))
+    ? ok("SPLIT: loan balance unchanged (GHS 4,709.00)")
+    : fail("SPLIT: balance drift", "loan balance no longer 4,709");
+
+  // close the loan modal — its overlay would block every later sidebar click
+  await page.locator('button:text-is("Close")').last().click({ timeout: 5000 }).catch(() => {});
+  await page.waitForTimeout(400);
+
+  // ── TELLER FLOW: dedicated desk, strict gating, drawer, approvals ──
+  console.log("STEP: teller flow");
+  const tCtx = await browser.newContext();
+  const tp = await tCtx.newPage();
+  tp.on("pageerror", (e) => errors.push("pageerror(teller): " + e.message));
+  await tp.goto(BASE, { waitUntil: "domcontentloaded", timeout: 20000 });
+  await tp.fill('input[placeholder="Username"]', "teller@rant.com");
+  await tp.fill('input[placeholder="Password"]', "password");
+  await tp.click('button:has-text("Sign In")');
+  await tp.waitForSelector('[data-testid="teller-dashboard"]', { timeout: 15000 });
+  ok("TELLER: lands on dedicated Teller Desk");
+
+  const qa = await tp.locator('[data-testid="teller-action-deposit"]').count();
+  const qw = await tp.locator('[data-testid="teller-action-withdrawal"]').count();
+  const qr = await tp.locator('[data-testid="teller-action-repayment"]').count();
+  qa === 1 && qw === 1 && qr === 1
+    ? ok("TELLER: quick actions (deposit / withdraw / repay)")
+    : fail("TELLER: quick actions", `d=${qa} w=${qw} r=${qr}`);
+
+  // strict gating — Loans page is read-only for tellers
+  await tp.locator('nav button:has-text("Loans")').first().click();
+  await tp.waitForTimeout(600);
+  const nlBtn = await tp.locator('button:has-text("New Loan")').count();
+  const apBtn = await tp.locator('button:has-text("Approve")').count();
+  const payBtn = await tp.locator('button:text-is("Pay")').count();
+  nlBtn === 0 && apBtn === 0 && payBtn === 0
+    ? ok("TELLER: Loans page read-only (no New Loan / Approve / Pay)")
+    : fail("TELLER: Loans gating", `new=${nlBtn} approve=${apBtn} pay=${payBtn}`);
+
+  // strict gating — Savings + Customers
+  await tp.locator('nav button:has-text("Savings")').first().click();
+  await tp.waitForTimeout(500);
+  const depBtn = await tp.locator('button:has-text("+ Deposit")').count();
+  const wdBtn = await tp.locator('button:has-text("− Withdraw")').count();
+  depBtn === 0 && wdBtn === 0
+    ? ok("TELLER: Savings page has no direct deposit/withdraw buttons")
+    : fail("TELLER: Savings gating", `dep=${depBtn} wd=${wdBtn}`);
+  await tp.locator("nav button", { hasText: /^Loan Customers$/ }).first().click();
+  await tp.waitForTimeout(500);
+  const ncLoan = await tp.locator('button:has-text("New Customer")').count();
+  await tp.locator("nav button", { hasText: /^Savings Customers$/ }).first().click();
+  await tp.waitForTimeout(500);
+  const ncSav = await tp.locator('button:has-text("New Customer")').count();
+  ncLoan === 0 && ncSav === 0
+    ? ok("TELLER: both customer pages read-only (no New Customer)")
+    : fail("TELLER: customer pages gating", `loan=${ncLoan} savings=${ncSav}`);
+
+  // deposit executes and shows a receipt
+  await tp.locator('nav button:has-text("Dashboard")').first().click();
+  await tp.waitForSelector('[data-testid="teller-dashboard"]');
+  await tp.locator('[data-testid="teller-action-deposit"]').click();
+  await tp.locator('[data-testid="teller-tx-modal"]').waitFor({ state: "visible", timeout: 5000 });
+  await tp.locator('[data-testid="teller-tx-member-option"]').first().click();
+  await tp.locator('[data-testid="teller-tx-amount"]').fill("500");
+  await tp.locator('[data-testid="teller-tx-submit"]').click();
+  await tp.locator('[data-testid="teller-receipt"]').waitFor({ state: "visible", timeout: 8000 });
+  const rcTxt = await tp.locator('[data-testid="teller-receipt"]').innerText();
+  rcTxt.includes("Deposit Receipt") && rcTxt.includes("500")
+    ? ok("TELLER: deposit executes + receipt shown")
+    : fail("TELLER: deposit receipt", rcTxt.slice(0, 100).replace(/\n/g, "|"));
+  await tp.locator('[data-testid="teller-receipt"] button:has-text("Done")').click();
+
+  // over-threshold → supervisor approval queue (nothing executes yet)
+  await tp.locator('[data-testid="teller-action-deposit"]').click();
+  await tp.locator('[data-testid="teller-tx-modal"]').waitFor({ state: "visible", timeout: 5000 });
+  await tp.locator('[data-testid="teller-tx-member-option"]').first().click();
+  await tp.locator('[data-testid="teller-tx-amount"]').fill("2000");
+  await tp.locator('[data-testid="teller-tx-submit"]').click();
+  await tp.waitForTimeout(800);
+  const pendTxt = await tp.locator('[data-testid="teller-pending-list"]').innerText();
+  pendTxt.includes("Deposit") && pendTxt.includes("2,000")
+    ? ok("TELLER: over-threshold amount goes to approval queue")
+    : fail("TELLER: approval queue", pendTxt.slice(0, 120).replace(/\n/g, "|"));
+
+  // cash drawer: open with float, close balanced
+  await tp.locator('[data-testid="teller-open-drawer"]').click();
+  await tp.locator('[data-testid="teller-float-input"]').fill("1000");
+  await tp.locator('[data-testid="teller-float-submit"]').click();
+  await tp.locator('[data-testid="teller-drawer-panel"]', { hasText: "Expected cash" }).waitFor({ state: "visible", timeout: 5000 });
+  ok("TELLER: drawer opens with opening float");
+  await tp.locator('[data-testid="teller-close-drawer"]').click();
+  await tp.locator('[data-testid="teller-count-input"]').fill("1500"); // 1000 float + 500 deposit
+  await tp.locator('[data-testid="teller-count-submit"]').click();
+  await tp.locator('[data-testid="teller-drawer-closed"]').waitFor({ state: "visible", timeout: 5000 });
+  const drTxt = await tp.locator('[data-testid="teller-drawer-closed"]').innerText();
+  drTxt.includes("Balanced")
+    ? ok("TELLER: end-of-day count balances (variance 0)")
+    : fail("TELLER: drawer close", drTxt.slice(0, 120).replace(/\n/g, "|"));
+
+  // ── dedicated teller settings: user menu never opens the admin page ──
+  await tp.locator('[data-testid="header-user-menu"]').click();
+  await tp.waitForSelector('[data-testid="header-user-dropdown"]', { timeout: 3000 });
+  await tp.locator('[data-testid="user-menu-settings"]').click();
+  await tp.waitForSelector('[data-testid="teller-settings"]', { timeout: 5000 });
+  const tsTxt = await tp.locator("body").innerText();
+  !tsTxt.includes("Institution Name") && !tsTxt.includes("Financial Parameters")
+    ? ok("TELLER: user menu opens dedicated teller settings, NOT admin settings")
+    : fail("TELLER: settings gating", "admin settings content visible");
+  tsTxt.includes("GHS 5,000") && tsTxt.includes("GHS 1,000")
+    ? ok("TELLER: settings shows daily limit + approval threshold")
+    : fail("TELLER: limits shown", tsTxt.slice(0, 160).replace(/\n/g, "|"));
+
+  // change password: wrong current password rejected
+  await tp.fill('[data-testid="teller-pw-current"]', "wrongpw");
+  await tp.fill('[data-testid="teller-pw-new"]', "TellerNew123");
+  await tp.fill('[data-testid="teller-pw-confirm"]', "TellerNew123");
+  await tp.locator('[data-testid="teller-pw-save"]').click();
+  await tp.waitForSelector('[data-testid="teller-pw-error"]', { timeout: 3000 });
+  const pwErrTxt = await tp.locator('[data-testid="teller-pw-error"]').innerText();
+  pwErrTxt.includes("Current password is incorrect")
+    ? ok("TELLER: change-password rejects wrong current password")
+    : fail("TELLER: pw verify", pwErrTxt.slice(0, 120));
+
+  // change password: correct current password succeeds
+  await tp.fill('[data-testid="teller-pw-current"]', "password");
+  await tp.locator('[data-testid="teller-pw-save"]').click();
+  try {
+    await tp.waitForFunction(
+      () => document.body.innerText.includes("Password changed successfully"),
+      null,
+      { timeout: 8000 }
+    );
+    ok("TELLER: change-password succeeds with correct current password");
+  } catch {
+    fail("TELLER: change password", "success toast not shown");
+  }
+  const cleared = await tp.locator('[data-testid="teller-pw-current"]').inputValue();
+  cleared === ""
+    ? ok("TELLER: password fields cleared after change")
+    : fail("TELLER: fields cleared", `current=${cleared}`);
+
+  // admin approves the pending request from the Dashboard
+  await nav("Dashboard");
+  await page.locator('[data-testid="approvals-section"]').waitFor({ state: "visible", timeout: 8000 });
+  const appTxt = await page.locator('[data-testid="approvals-section"]').innerText();
+  appTxt.includes("Tina Teller") && appTxt.includes("2,000")
+    ? ok("ADMIN: sees teller approval request")
+    : fail("ADMIN: approvals section", appTxt.slice(0, 120).replace(/\n/g, "|"));
+  await page.locator('[data-testid="approval-approve"]').click();
+  await page.waitForTimeout(800);
+  const goneCount = await page.locator('[data-testid="approvals-section"]').count();
+  goneCount === 0 ? ok("ADMIN: approval posts and clears the queue") : fail("ADMIN: approval", "section still visible");
+  await tCtx.close();
+
   // ── popup-blocked environment (sandboxed preview): in-app document viewer ──
   console.log("STEP: popup-blocked fallback");
   const ctx2 = await browser.newContext({ viewport: { width: 1366, height: 900 } });

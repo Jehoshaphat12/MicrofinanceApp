@@ -10,8 +10,9 @@ const DEFAULT_SETTINGS = {
   loansPrintLogo: "", savingsPrintLogo: "",
   currency: "GHS", loanInterestRate: 18, savingsInterestRate: 4,
   sharePrice: 50, maxLoanMultiplier: 3,
-  processingFeeType: "flat", processingFeeValue: 0,
-  openingCapital: 0,
+    processingFeeType: "flat", processingFeeValue: 0,
+    openingCapital: 0,
+    tellerDailyLimit: 0, tellerApprovalThreshold: 0,
 };
 
 /** Read an image file → resized (max 400px) PNG data-URL for settings storage. */
@@ -146,6 +147,8 @@ export default function Settings({ showToast }) {
       processingFeeType:  form.processingFeeType === "percent" ? "percent" : "flat",
       processingFeeValue: Number(form.processingFeeValue || 0),
       openingCapital:     Number(form.openingCapital     || 0),
+      tellerDailyLimit:   Number(form.tellerDailyLimit   || 0),
+      tellerApprovalThreshold: Number(form.tellerApprovalThreshold || 0),
     });
     setSaving(false);
     if (result.success) showToast("Settings saved!");
@@ -173,6 +176,8 @@ export default function Settings({ showToast }) {
     { label: "Loan Interest Rate (% p.a.)",       key: "loanInterestRate"    },
     { label: "Savings Interest Rate (% p.a.)",    key: "savingsInterestRate" },
     { label: "Max Loan Multiplier (× savings)",   key: "maxLoanMultiplier"   },
+    { label: "Teller Daily Limit (0 = unlimited)", key: "tellerDailyLimit"   },
+    { label: "Supervisor Approval Threshold (0 = off)", key: "tellerApprovalThreshold" },
   ];
 
   return (

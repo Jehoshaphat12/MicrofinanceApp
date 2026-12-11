@@ -1166,7 +1166,8 @@ import { fmtCur, fmtDate, formatTxDateLabel } from "../utils/formatters";
 import { LoadingSpinner } from "../App";
 import { exportExcel, beginPrint, printSavingsReceipt, printSavingsLedger, printSavingsReport, printMemberSavingsStatement } from "../utils/exportExcel";
 import PrintPicker from "../components/common/PrintPicker.jsx";
-import { withRunningBalance } from "../utils/savingsCycles";
+import { withRunningBalance, openingBalanceOf } from "../utils/savingsCycles";
+import { visibleFor } from "../utils/registry.js";
 import { can } from "../utils/permissions";
 import './savingsStyle.css'
 import { getPhotoUrl } from "../components/common/PhotoUpload.jsx";
@@ -1243,6 +1244,10 @@ function getCycles(customerTx) {
         currentDeps = [];
         currentWiths = [];
       }
+    } else if (tx.type === 'opening') {
+      // Carried-in balance from before the app: member money, never a
+      // withdrawal, never a cycle slot. It is added to the member's TOTAL
+      // outside the cycle breakdown (see the display sites below).
     } else {
       // A full withdrawal does NOT close the cycle — only 31 deposits do.
       currentWiths.push(tx);
@@ -1327,7 +1332,8 @@ export default function Savings({ showToast }) {
   if (loading) return <LoadingSpinner />;
 
   const currency = settings?.currency || "GHS";
-  const allCust = customers || [];
+  // Savings list: only savings-registry customers (legacy "both" included)
+  const allCust = (customers || []).filter((c) => visibleFor(c, "savings"));
   const allTx = savingsTransactions || [];
 
   const getCustTx = (custId) => allTx.filter((t) => t.customerId === custId);
@@ -1356,8 +1362,10 @@ export default function Savings({ showToast }) {
         if (String(ev.date || "").slice(0, 7) === monthKey) totalAdminMonth += Number(ev.amount) || 0;
       });
     });
-    // Active = actual total balance across ALL cycles is above zero
-    if (cycles.reduce((s, cy) => s + cy.clientTotal, 0) > 0) activeSavers++;
+    // Carried-in opening balance counts toward the member's total
+    totalClient += openingBalanceOf(getCustTx(c.id));
+    // Active = actual total balance (all cycles + opening) is above zero
+    if (cycles.reduce((s, cy) => s + cy.clientTotal, 0) + openingBalanceOf(getCustTx(c.id)) > 0) activeSavers++;
     
     getCustTx(c.id).forEach((t) => {
       if (t.type === "deposit") {
@@ -1432,7 +1440,8 @@ export default function Savings({ showToast }) {
   const dayTxs = filteredGlobalTx.filter((tx) => tx.date === currentTxDate);
 
   const dayNet = dayTxs.reduce((sum, tx) => {
-    return sum + (tx.type === "deposit" ? tx.amount : -tx.amount);
+    // Opening balance counts IN (+): it is member money, not a cash-out.
+    return sum + (tx.type === "withdrawal" ? -tx.amount : tx.amount);
   }, 0);
 
   const openModal = (type, customer) => {
@@ -1632,8 +1641,8 @@ export default function Savings({ showToast }) {
   const stmtYears = [...new Set(memberTxAll.map((t) => String(t.date || "").slice(0, 4)).filter(Boolean))]
     .sort()
     .reverse();
-  const stmtDep = stmtTx.reduce((s, t) => s + (t.type === "deposit" ? Number(t.amount) || 0 : 0), 0);
-  const stmtWdr = stmtTx.reduce((s, t) => s + (t.type !== "deposit" ? Number(t.amount) || 0 : 0), 0);
+  const stmtDep = stmtTx.reduce((s, t) => s + (t.type === "deposit" || t.type === "opening" ? Number(t.amount) || 0 : 0), 0);
+  const stmtWdr = stmtTx.reduce((s, t) => s + (t.type === "withdrawal" ? Number(t.amount) || 0 : 0), 0);
   const stmtPeriodLabel =
     stmtMode === "range"
       ? rangeLabel(stmtFrom, stmtTo)
@@ -1645,9 +1654,9 @@ export default function Savings({ showToast }) {
       icon: "file-text",
       onClick: () =>
         printMemberSavingsStatement({
-          // Actual total balance (all cycles), never the raw per-cycle field
+          // Actual total balance (all cycles + carried-in opening), never the raw per-cycle field
           customer: viewCustomer
-            ? { ...viewCustomer, savings: ledgerCycles.reduce((s, cy) => s + cy.clientTotal, 0) }
+            ? { ...viewCustomer, savings: ledgerCycles.reduce((s, cy) => s + cy.clientTotal, 0) + openingBalanceOf(getCustTx(viewCustomer.id)) }
             : {},
           transactions: stmtTx,
           periodLabel: stmtPeriodLabel,
@@ -1697,7 +1706,7 @@ export default function Savings({ showToast }) {
         running -= tx.amount;
       }
 
-      const isEditable = tx.isDep && !isAdmin && !isLocked(tx);
+      const isEditable = tx.isDep && !isAdmin && userRole !== "teller" && !isLocked(tx);
 
       rows.push(
         <tr key={tx.id} className={tx.isDep ? (isAdmin ? "admin-row" : "deposit-row") : "withdraw-row"}>
@@ -1790,6 +1799,7 @@ export default function Savings({ showToast }) {
                   const cycles = getCycles(getCustTx(c.id));
                   const cur = cycles[cycles.length - 1];
                   let bal = 0; cycles.forEach(cy => bal += cy.clientTotal);
+                  bal += openingBalanceOf(getCustTx(c.id));
                   const photoUrl = getPhotoUrl({ ...c, collectionId: "customers" });
 
                   return (
@@ -1841,6 +1851,7 @@ export default function Savings({ showToast }) {
                       const cycles = getCycles(getCustTx(c.id));
                       const cur = cycles[cycles.length - 1];
                       let bal = 0; cycles.forEach(cy => bal += cy.clientTotal);
+                      bal += openingBalanceOf(getCustTx(c.id));
                       const photoUrl = getPhotoUrl({ ...c, collectionId: "customers" });
 
                       return (
@@ -1870,20 +1881,22 @@ export default function Savings({ showToast }) {
                           </td>
                           <td>
                             <div className="st-actions">
-                              <button 
-                                className="btn-confirm btn-deposit" 
-                                style={{ padding: "6px 12px", fontSize: "12px" }}
-                                onClick={() => openModal("deposit", c)}
-                              >
-                                + Deposit
-                              </button>
-                              <button 
-                                className="btn-confirm btn-withdraw" 
-                                style={{ padding: "6px 12px", fontSize: "12px" }}
-                                onClick={() => openModal("withdrawal", c)}
-                              >
-                                − Withdraw
-                              </button>
+                              {userRole !== "teller" && (<>
+                                <button
+                                  className="btn-confirm btn-deposit"
+                                  style={{ padding: "6px 12px", fontSize: "12px" }}
+                                  onClick={() => openModal("deposit", c)}
+                                >
+                                  + Deposit
+                                </button>
+                                <button
+                                  className="btn-confirm btn-withdraw"
+                                  style={{ padding: "6px 12px", fontSize: "12px" }}
+                                  onClick={() => openModal("withdrawal", c)}
+                                >
+                                  − Withdraw
+                                </button>
+                              </>)}
                             </div>
                           </td>
                         </tr>
@@ -2009,7 +2022,7 @@ export default function Savings({ showToast }) {
                     </tr>
                   ) : (
                     dayTxs.map((tx) => {
-                      const isDep = tx.type === "deposit";
+                      const isDep = tx.type !== "withdrawal"; // deposit or opening balance
                       return (
                         <tr key={tx.id}>
                           <td>{tx.date}</td>
@@ -2053,7 +2066,7 @@ export default function Savings({ showToast }) {
             </div>
             <div className="lh-right">
               <div className="lh-bal-label">Client Balance</div>
-              <div className="lh-balance">{fmtCur(getCycles(getCustTx(viewCustomer.id)).reduce((s, cy) => s + cy.clientTotal, 0))}</div>
+              <div className="lh-balance">{fmtCur(getCycles(getCustTx(viewCustomer.id)).reduce((s, cy) => s + cy.clientTotal, 0) + openingBalanceOf(getCustTx(viewCustomer.id)))}</div>
               <div className="lh-ci">To admin: <strong>{fmtCur(getCycles(getCustTx(viewCustomer.id)).reduce((s, cy) => s + cy.adminTotal, 0))}</strong></div>
             </div>
           </div>
@@ -2217,7 +2230,7 @@ export default function Savings({ showToast }) {
                           String(b.created || "").localeCompare(String(a.created || ""))
                       )
                       .map((t) => {
-                        const isDep = t.type === "deposit";
+                        const isDep = t.type !== "withdrawal"; // deposit or opening balance
                         return (
                           <tr key={t.id}>
                             <td>{t.date}</td>

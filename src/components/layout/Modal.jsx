@@ -45,6 +45,9 @@ export default function Modal({ modal, setModal, showToast, breakpoint }) {
       .filter((n) => !isNaN(n));
     const maxId = idNumbers.length > 0 ? Math.max(...idNumbers) : 0;
     const nextId = `M-${String(maxId + 1).padStart(3, "0")}`;
+    // The page this form was opened from decides the registry; "both" only
+    // as a safety fallback so nobody can get hidden from every list.
+    const registry = modal.registry || "both";
     const r = await addCustomer(
       {
         memberId: nextId,
@@ -58,6 +61,9 @@ export default function Modal({ modal, setModal, showToast, breakpoint }) {
         status: "active",
         savings: 0,
         shares: 0,
+        registry,
+        openingBalance:
+          registry === "savings" ? Number(form.openingBalance) || 0 : 0,
       },
       photoFile,
     );
@@ -118,7 +124,13 @@ if (!form.password || form.password.length < 8) {
     // ── New Customer ───────────────────────────────────────────────────────────
     newCustomer: (
       <div style={{background: "var(--bg-card)"}}>
-        <h2 style={styles.modalTitle}>Register New Customer</h2>
+        <h2 style={styles.modalTitle}>
+          {modal.registry === "loan"
+            ? "Register New Loan Customer"
+            : modal.registry === "savings"
+            ? "Register New Savings Customer"
+            : "Register New Customer"}
+        </h2>
         <div
           style={{
             display: "flex",
@@ -156,6 +168,22 @@ if (!form.password || form.password.length < 8) {
             </div>
           ))}
         </div>
+        {/* Opening balance: money the member already held before the app —
+            booked as an "opening" transaction (member balance, never cash). */}
+        {modal.registry === "savings" && (
+          <div style={{ marginBottom: 14 }}>
+            <label style={styles.label}>Opening savings balance (optional)</label>
+            <input
+              style={styles.input}
+              type="number"
+              step="0.01"
+              min="0"
+              placeholder="e.g. 500 — money held before the app"
+              value={form.openingBalance || ""}
+              onChange={(e) => set("openingBalance", e.target.value)}
+            />
+          </div>
+        )}
         <div style={styles.modalActions}>
           <button style={styles.btnSecondary} onClick={close}>Cancel</button>
           <button

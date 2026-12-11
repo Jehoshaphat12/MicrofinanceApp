@@ -5,9 +5,10 @@ import Icon from "../common/Icon";
 
 const TITLES = {
   dashboard:   "Dashboard",
-  customers:   "Customer Management",
   loans:       "Loan Management",
+  loanCustomers:    "Loan Customers",
   savings:     "Savings Accounts",
+  savingsCustomers: "Savings Customers",
   employees:   "Employee Management",
   reports:     "Reports & Analytics",
   accounting:  "Accounting",
@@ -74,7 +75,11 @@ export default function Header({ page, setSidebarOpen, isMobile, currentUser, se
         <span style={{ display: "block", width: 20, height: 2, background: "var(--text-muted)" }} />
       </button>
 
-      <h1 className="header-title">{TITLES[page] ?? page}</h1>
+      <h1 className="header-title">
+        {page === "settings" && currentUser?.role === "teller"
+          ? "My Settings"
+          : (TITLES[page] ?? page)}
+      </h1>
 
       {/* Dark mode toggle */}
       <button

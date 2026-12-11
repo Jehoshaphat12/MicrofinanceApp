@@ -154,6 +154,14 @@ async deleteUserAccount(userId) {
   // ── Loan Payments (ledger) ────────────────────────────────────────────────────
 getLoanPayments(loanId) { return this._list('loan_payments', { filter: `loanId = "${loanId}"`, sort: '-created' }); }
 getAllLoanPayments() { return this._list('loan_payments', { sort: '-created' }); }
+
+  // ── Teller desk: cash drawer + supervisor approvals ──
+  getCashSessions() { return this._list('cash_sessions', { sort: '-created' }); }
+  getPendingApprovals() { return this._list('pending_approvals', { sort: '-created' }); }
+  createCashSession(data) { return this._create('cash_sessions', data); }
+  updateCashSession(id, data) { return this._update('cash_sessions', id, data); }
+  createPendingApproval(data) { return this._create('pending_approvals', data); }
+  updatePendingApproval(id, data) { return this._update('pending_approvals', id, data); }
 createLoanPayment(data) { return this._create('loan_payments', data); }
 
   // ── Audit Logs ────────────────────────────────────────────────────────────────

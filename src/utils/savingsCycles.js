@@ -16,6 +16,10 @@ export function getCycleState(txList) {
       if (slots % CYCLE_SIZE === 0) firstDep = Number(tx.amount) || 0;
       if (!isCutSlot) txBalance += Number(tx.amount) || 0;
       slots++;
+    } else if (tx.type === "opening") {
+      // Carried-in balance from before the app existed: credits the member's
+      // balance but occupies NO cycle slot and is never a cash flow.
+      txBalance += Number(tx.amount) || 0;
     } else {
       // A full withdrawal empties the balance but does NOT restart the cycle —
       // slots keep counting so the next deposit continues at the next slot.
@@ -44,7 +48,17 @@ export function withRunningBalance(txList) {
       slots++;
       return { ...tx, balanceAfter: bal };
     }
+    if (tx.type === "opening") {
+      bal += Number(tx.amount) || 0;
+      return { ...tx, balanceAfter: bal };
+    }
     bal -= Number(tx.amount) || 0;
     return { ...tx, balanceAfter: bal };
   });
 }
+
+/** Total carried-in (opening) balance across a transaction list. */
+export const openingBalanceOf = (txs) =>
+  (txs || [])
+    .filter((t) => t.type === "opening")
+    .reduce((s, t) => s + Number(t.amount || 0), 0);

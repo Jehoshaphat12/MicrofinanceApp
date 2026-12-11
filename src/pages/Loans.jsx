@@ -5,6 +5,7 @@ import StatusBadge from "../components/common/StatusBadge.jsx";
 import { styles } from "../utils/styles";
 import { fmtCur, fmtDate, fmtDateOnly } from "../utils/formatters";
 import { healLoanSchedule } from "../utils/scheduleHeal";
+import { visibleFor } from "../utils/registry.js";
 import { LoadingSpinner } from "../App";
 import { LOAN_TYPES, RATE_BASES, generateSchedule } from "../utils/loanEngine";
 import MemberSelect from "../components/common/MemberSelect.jsx";
@@ -56,7 +57,9 @@ function ScheduleTable({ loanId, loan, showToast, onPaymentDone }) {
   const [preview, setPreview] = useState(false); // pending → projected schedule, nothing booked
   const [payModal, setPayModal] = useState(null);
   const [paying, setPaying] = useState(false);
-  const { recordLoanPayment, closeLoan, settings, updateLoan } = useApp();
+  const [splitConfirm, setSplitConfirm] = useState(false);
+  const [splitting, setSplitting] = useState(false);
+  const { recordLoanPayment, closeLoan, settings, updateLoan, userRole, splitScheduleWeekly } = useApp();
 
   // Strict collection: the exact amount due on the selected row (read-only)
   const payDue = payModal
@@ -102,6 +105,34 @@ function ScheduleTable({ loanId, loan, showToast, onPaymentDone }) {
       setSchedule([]);
     } finally {
       setLoading(false);
+    }
+  };
+
+  // ── Whole-schedule weekly split (admin money action) ──────────────────────
+  const pendingMonthly = (schedule || []).filter(
+    (s) => s.status !== "paid" && s.source !== "weekly"
+  );
+  const canSplit =
+    !preview &&
+    loan.status === "active" &&
+    !loan.scheduleSplit &&
+    String(loan.type || "").endsWith("_monthly") &&
+    pendingMonthly.length > 0;
+
+  const handleSplit = async () => {
+    setSplitting(true);
+    const r = await splitScheduleWeekly(loanId);
+    setSplitting(false);
+    setSplitConfirm(false);
+    if (r.success) {
+      showToast(
+        `${pendingMonthly.length} monthly installment${pendingMonthly.length > 1 ? "s" : ""} split into ${r.data.weeks} weekly payments — totals unchanged`,
+        "success"
+      );
+      await load();
+      onPaymentDone?.();
+    } else {
+      showToast(r.error || "Split failed", "error");
     }
   };
 
@@ -283,6 +314,42 @@ function ScheduleTable({ loanId, loan, showToast, onPaymentDone }) {
         </div>
       )}
 
+      {canSplit && (
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+            marginBottom: 12,
+            flexWrap: "wrap",
+          }}
+        >
+          <button
+            data-testid="split-weekly-btn"
+            style={splitConfirm ? styles.btnSecondary : styles.btnPrimary}
+            disabled={splitting}
+            onClick={() => (splitConfirm ? handleSplit() : setSplitConfirm(true))}
+          >
+            {splitting
+              ? "Splitting…"
+              : splitConfirm
+              ? `Confirm: split ${pendingMonthly.length} installment${pendingMonthly.length > 1 ? "s" : ""} into 4 weekly payments each`
+              : "Split remaining into weekly payments"}
+          </button>
+          {splitConfirm && !splitting && (
+            <button
+              style={styles.btnSecondary}
+              onClick={() => setSplitConfirm(false)}
+            >
+              Cancel
+            </button>
+          )}
+          <span style={{ color: "var(--text-subtle)", fontSize: 12 }}>
+            Each remaining month becomes 4 equal payments (7th, 14th, 21st, 28th) — totals unchanged
+          </span>
+        </div>
+      )}
+
       <div style={tableContainerStyle}>
         <table style={{ ...styles.table, fontSize: 13, minWidth: "800px" }}>
           <thead>
@@ -369,7 +436,7 @@ function ScheduleTable({ loanId, loan, showToast, onPaymentDone }) {
                     </span>
                   </td>
                   <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
-                    {s.status === "pending" && s.id === nextPendingId && loan.status === "active" && (
+                    {s.status === "pending" && s.id === nextPendingId && loan.status === "active" && userRole !== "teller" && (
                       <button
                         style={{
                           ...styles.btnSm,
@@ -889,7 +956,7 @@ function txPeriodRange(p) {
 
 // ─── Main Loans Page ───────────────────────────────────────────────────────────
 export default function Loans({ showToast }) {
-  const { loans, customers, settings, approveLoan, rejectLoan, addLoan, updateLoan, loanPayments, loading } =
+  const { loans, customers, settings, approveLoan, rejectLoan, addLoan, updateLoan, loanPayments, loading, userRole } =
     useApp();
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState("active");
@@ -958,7 +1025,10 @@ export default function Loans({ showToast }) {
   const feeConfirmLoan = feeConfirmId
     ? loansList.find((l) => l.id === feeConfirmId) || null
     : null;
-  const custList = (customers || []).filter((c) => c?.status === "active");
+  // Loan picker: only loan-registry customers (legacy "both" included)
+  const custList = (customers || []).filter(
+    (c) => c?.status === "active" && visibleFor(c, "loan")
+  );
   const filtered = loansList.filter(
     (l) =>
       l?.status === tab &&
@@ -1463,9 +1533,11 @@ export default function Loans({ showToast }) {
           <button style={styles.btnSecondary} onClick={handleExport}>
             <Icon name="download" size={14} /> Export Excel
           </button>
-          <button style={styles.btnPrimary} onClick={openNewLoan}>
-            <Icon name="plus" size={16} /> New Loan
-          </button>
+          {userRole !== "teller" && (
+            <button style={styles.btnPrimary} onClick={openNewLoan}>
+              <Icon name="plus" size={16} /> New Loan
+            </button>
+          )}
         </div>
       </div>
 
@@ -1676,7 +1748,7 @@ export default function Loans({ showToast }) {
                   }}
                   onClick={e => e.stopPropagation()}
                 >
-                  {l.status === "pending" && (
+                  {l.status === "pending" && userRole !== "teller" && (
                     <>
                       <button
                         style={{ ...styles.btnSm }}
@@ -1765,7 +1837,7 @@ export default function Loans({ showToast }) {
                         <StatusBadge status={l.status} />
                       </td>
                       <td style={{ ...styles.td, whiteSpace: "normal", minWidth: "220px" }}>
-                        {l.status === "pending" && (
+                        {l.status === "pending" && userRole !== "teller" && (
                           <>
                             <button
                               style={{ ...styles.btnSm }}
@@ -2219,7 +2291,7 @@ export default function Loans({ showToast }) {
                     admin confirms collection at approval) ── */}
               <div style={{ marginBottom: 14, gridColumn: "1/-1" }}>
                 <label style={styles.label}>
-                  Processing fee
+                  Processing fee 
                 </label>
                 <div style={{ display: "flex", gap: 8 }}>
                   <select

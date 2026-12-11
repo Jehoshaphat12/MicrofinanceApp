@@ -58,8 +58,8 @@ function Compare({ label, cur, prev }) {
   );
 }
 
-export default function Dashboard({ setPage }) {
-  const { customers, loans, income, expenses, savingsTransactions, shareTransactions, loanPayments, loading } = useApp();
+export default function Dashboard({ setPage, showToast = () => {} }) {
+  const { customers, loans, income, expenses, savingsTransactions, shareTransactions, loanPayments, loading, userRole, pendingApprovals, decideApproval, refreshData } = useApp();
   const { breakpoint, isMobile } = useResponsive();
 
   // Re-evaluate "today" / "this month" every minute
@@ -67,6 +67,15 @@ export default function Dashboard({ setPage }) {
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 60 * 1000);
     return () => clearInterval(t);
+  }, []);
+
+  // Land fresh: pull the latest data (e.g. teller approval requests submitted
+  // since this admin last loaded) without flipping the full-page spinner.
+  // Mount-only on purpose: refreshData changes identity every render, so it
+  // must NOT be a dependency (that would loop).
+  useEffect(() => {
+    refreshData({ silent: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   if (loading) return <LoadingSpinner />;
@@ -138,7 +147,7 @@ export default function Dashboard({ setPage }) {
   const monthName = now.toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
 
   const stats = [
-    { label: "Total Members", page: "customers", value: customersList.filter(c => c?.status === "active").length, sub: `${customersList.length} registered`, color: "#178361", icon: "customers" },
+    { label: "Total Members", page: "loanCustomers", value: customersList.filter(c => c?.status === "active").length, sub: `${customersList.length} registered`, color: "#178361", icon: "customers" },
     { label: "Loan Portfolio", page: "loans", value: fmtCur(totalLoanBook), sub: `${activeLoans.length} active loans`, color: "#178361", icon: "loans" },
     { label: "Total Savings", page: "savings", value: fmtCur(totalSavings), sub: "All members", color: "#10b981", icon: "savings" },
     {
@@ -250,6 +259,48 @@ export default function Dashboard({ setPage }) {
       </div>
 
       {/* Two-column section */}
+      {/* ── Teller approvals (admin/manager decide) ── */}
+      {userRole !== "teller" && userRole !== "auditor" && pendingApprovals.filter((a) => a.status === "pending").length > 0 && (
+        <div style={{ ...styles.card, marginBottom: 20 }} data-testid="approvals-section">
+          <h3 style={styles.cardTitle}>Teller Approvals — waiting on you</h3>
+          {pendingApprovals.filter((a) => a.status === "pending").map((a) => (
+            <div key={a.id} data-testid="approval-row" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "10px 0", borderBottom: "1px solid var(--border-lighter)", flexWrap: "wrap" }}>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 14, fontWeight: 700, color: "var(--text-primary)", textTransform: "capitalize" }}>
+                  {a.type} · {fmtCur(a.amount)} · {a.memberName}
+                  {a.loanRef ? ` · ${a.loanRef}` : ""}
+                </div>
+                <div style={{ fontSize: 12, color: "var(--text-subtle)" }}>
+                  Requested by {a.tellerName}{a.note ? ` — ${a.note}` : ""}
+                </div>
+              </div>
+              <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
+                <button
+                  data-testid="approval-approve"
+                  onClick={async () => {
+                    const r = await decideApproval(a, "approved");
+                    showToast(r?.success ? "Transaction approved and posted" : r?.error || "Approval failed");
+                  }}
+                  style={{ ...styles.btnSm, background: "#178361", color: "#fff", padding: "7px 14px" }}
+                >
+                  Approve
+                </button>
+                <button
+                  data-testid="approval-reject"
+                  onClick={async () => {
+                    const r = await decideApproval(a, "rejected");
+                    showToast(r?.success ? "Request rejected" : r?.error || "Rejection failed");
+                  }}
+                  style={{ ...styles.btnSm, background: "#ef4444", color: "#fff", padding: "7px 14px" }}
+                >
+                  Reject
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
       <div className="two-col-grid">
         <div style={styles.card}>
           <h3 style={styles.cardTitle}>Recent Loans</h3>

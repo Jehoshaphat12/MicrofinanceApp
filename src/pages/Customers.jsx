@@ -14,9 +14,16 @@ import {
   DetailSheet,
 } from "../components/common/MobileUI.jsx";
 import { useIsMobile } from "../utils/mobile.js";
+import { visibleFor } from "../utils/registry.js";
 import CustomerDetail from "../components/customers/CustomerDetail.jsx";
 
-export default function Customers({ setModal, showToast }) {
+/**
+ * Customers — one shared registry page rendered twice:
+ *   registry="loan"    → the "Loan Customers" page
+ *   registry="savings" → the "Savings Customers" page
+ * Which page you are on decides the registry of every new customer.
+ */
+export default function Customers({ setModal, showToast, registry = "loan" }) {
   const {
     customers,
     loans,
@@ -24,6 +31,7 @@ export default function Customers({ setModal, showToast }) {
     reactivateCustomer,
     updateCustomer,
     loading,
+    userRole,
   } = useApp();
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState("active");
@@ -59,7 +67,9 @@ export default function Customers({ setModal, showToast }) {
     );
   };
 
-  const customersList = customers || [];
+  // Each registry page shows only its own list — Loan customers and
+  // Savings customers are independent (legacy "both" appear on each page).
+  const customersList = (customers || []).filter((c) => visibleFor(c, registry));
   const filtered = customersList.filter(
     (c) =>
       c?.status === tab &&
@@ -116,9 +126,14 @@ export default function Customers({ setModal, showToast }) {
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
-        <button style={styles.btnPrimary} onClick={() => setModal({ type: "newCustomer" })}>
-          <Icon name="plus" size={16} /> New Customer
-        </button>
+        {userRole !== "teller" && (
+          <button
+            style={styles.btnPrimary}
+            onClick={() => setModal({ type: "newCustomer", registry })}
+          >
+            <Icon name="plus" size={16} /> New Customer
+          </button>
+        )}
       </div>
 
       {/* Segmented pill tabs */}
@@ -209,7 +224,9 @@ export default function Customers({ setModal, showToast }) {
                         <span style={{ color: "#10b981", fontWeight: 600 }}>{fmtCur(c.savings || 0)}</span>
                       </td>
                       <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
-                        {c.customAmount ? (
+                        {userRole === "teller" ? (
+                          <span style={{ fontWeight: 600, color: "#0f172a" }}>{c.customAmount ? fmtCur(c.customAmount) : "—"}</span>
+                        ) : c.customAmount ? (
                           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                             <span style={{ fontWeight: 600, color: "#0f172a" }}>{fmtCur(c.customAmount)}</span>
                             <button
@@ -242,7 +259,7 @@ export default function Customers({ setModal, showToast }) {
                         <button className="m-mini" onClick={() => setDetailId(c.id)}>
                           View
                         </button>
-                        {tab === "active" ? (
+                        {userRole !== "teller" && (tab === "active" ? (
                           <button
                             className="m-mini danger"
                             onClick={() =>
@@ -258,7 +275,7 @@ export default function Customers({ setModal, showToast }) {
                           <button className="m-mini success" onClick={() => handleReactivate(c.id)}>
                             Reactivate
                           </button>
-                        )}
+                        ))}
                       </td>
                     </tr>
                   ))
@@ -279,10 +296,11 @@ export default function Customers({ setModal, showToast }) {
           <CustomerDetail
             customer={detailCust}
             onClose={() => setDetailId(null)}
-            onEdit={(c) => {
+            onEdit={userRole !== "teller" ? (c) => {
               setDetailId(null);
               setModal({ type: "editCustomer", data: c });
-            }}
+            } : undefined}
+            canManage={userRole !== "teller"}
             showToast={showToast}
           />
         )}

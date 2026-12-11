@@ -4,9 +4,9 @@ import Icon from "../common/Icon";
 const ITEMS = [
   { id: "dashboard",  icon: "dashboard",  label: "Home"    },
   { id: "loans",      icon: "loans",      label: "Loans"   },
+  { id: "loanCustomers",    icon: "customers", label: "Loan Customers" },
   { id: "savings",    icon: "savings",    label: "Savings" },
-  { id: "customers",  icon: "customers",  label: "Members" },
-  // { id: "reports",    icon: "reports",    label: "More"    },
+  { id: "savingsCustomers", icon: "customers", label: "Savings Customers" },
 ];
 
 /**

@@ -70,12 +70,16 @@ const isCutDesc = (d) => {
 export function computeAccounts({ income = [], expenses = [], savingsTransactions = [], shareTransactions = [], loans = [], settings = {} } = {}) {
   const sum = (rows, get) => round2(rows.reduce((a, r) => a + (Number(get(r)) || 0), 0));
 
-  // ── Member savings (liability): credited deposits − all withdrawals ──
+  // ── Member savings (liability): credited deposits + carried-in opening
+  //    − withdrawals. The opening balance is money from BEFORE the app —
+  //    it belongs to the member but is never company cash. ──
   const deposits = savingsTransactions.filter((t) => t.type === "deposit");
   const withdrawals = savingsTransactions.filter((t) => t.type === "withdrawal");
+  const openings = savingsTransactions.filter((t) => t.type === "opening");
   const creditedDeposits = sum(deposits.filter((t) => !isCutDesc(t.description)), (t) => t.amount);
+  const openingTotal = sum(openings, (t) => t.amount);
   const allWithdrawals = sum(withdrawals, (t) => t.amount);
-  const memberSavings = round2(creditedDeposits - allWithdrawals);
+  const memberSavings = round2(creditedDeposits + openingTotal - allWithdrawals);
 
   // ── Loans (asset): outstanding PRINCIPAL, not the remaining obligation ──
   const live = loans.filter((l) => l.status === "active" || l.status === "closed");

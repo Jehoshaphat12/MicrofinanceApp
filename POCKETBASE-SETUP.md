@@ -72,6 +72,78 @@
 - [ ] **Accounting:** Accounting page banner shows **books balance**
       (tolerance 0.005) with your `openingCapital` set.
 
+## Fields to add — Teller Desk (2 settings fields + 2 collections)
+
+Added for the teller flow (cash drawer + supervisor approvals). Without these,
+the Teller Desk cannot save drawer sessions or approval requests.
+
+### `settings` — 2 more fields
+
+| # | Field name | Type | Used by |
+|---|------------|------|---------|
+| 15 | `tellerDailyLimit` | Number | Settings → max total a single teller may process per day (default `0` = unlimited) |
+| 16 | `tellerApprovalThreshold` | Number | Settings → single transactions above this amount go to a supervisor for approval (default `0` = off) |
+
+### New collection: `cash_sessions`
+
+| Field | Type | Notes |
+|-------|------|-------|
+| tellerId | text | Users record ID of the teller |
+| tellerName | text | Display name |
+| date | text | ISO date `YYYY-MM-DD` (one open drawer per teller per day) |
+| openingFloat | number | Cash declared when the drawer opens |
+| status | select: `open`, `closed` | |
+| countedCash | number | Cash counted at end of day |
+| variance | number | counted − expected (`0` = balanced) |
+| note | text | Optional |
+| openedAt | text | ISO timestamp |
+| closedAt | text | ISO timestamp |
+
+### New collection: `pending_approvals`
+
+| Field | Type | Notes |
+|-------|------|-------|
+| type | select: `deposit`, `withdrawal`, `repayment` | |
+| customerId | text | Target member record ID |
+| memberId | text | Display member ID |
+| memberName | text | Display name |
+| loanId | text | Repayment target (empty for savings types) |
+| loanRef | text | Human-readable loan ID |
+| scheduleItemId | text | Schedule row the repayment must hit |
+| amount | number | Requested amount |
+| note | text | Narration from the teller |
+| tellerId | text | Who requested |
+| tellerName | text | Display name |
+| status | select: `pending`, `approved`, `rejected` | |
+| decidedBy | text | Supervisor user ID |
+| decidedByName | text | Display name |
+| decidedAt | text | ISO timestamp |
+| receiptNo | text | Receipt of the posted transaction (filled on approve) |
+
+> Each user record's `role` field (text) should use `teller` for teller
+> accounts — they log in and land on the Teller Desk.
+
+## Fields to add — Registries, Balance Lock & Weekly Split (4 fields + 1 option)
+
+The app now keeps **separate Loan-customer and Savings-customer lists**,
+locks savings-balance edits behind the logged-in admin's own password, and can
+split a monthly schedule into 4 equal weekly payments. Existing records keep
+working with these fields empty:
+
+| Collection | Field | Type | Notes |
+|------------|-------|------|-------|
+| `customers` | `registry` | text | `loan` / `savings` / `both`. **Empty = legacy → shows on BOTH lists.** New registrations always set it. |
+| `customers` | `balanceLocked` | bool (default `true`) | The savings-balance editor on the member's details page stays locked until the logged-in admin re-enters their own password. |
+| `loans` | `scheduleSplit` | text | Set to `weekly` after using the split button — prevents splitting twice. |
+| `loan_schedules` | `source` | text | Rows created by the split carry `weekly`. |
+
+`savings_transactions.type` must allow the value **`opening`** — it records
+money the member already had *before* the app: it counts in the member's
+balance but is **never** company cash and never consumes a cycle slot.
+
+> If `type` is a select field, add `opening` to its options; if it is plain
+> text, there is nothing to do.
+
 ## If you skip this
 
 Depending on your PocketBase version, either:

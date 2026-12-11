@@ -16,6 +16,8 @@ import "./mobile.css";
 
 // Pages
 import Dashboard from "./pages/Dashboard.jsx";
+import TellerDashboard from "./pages/TellerDashboard.jsx";
+import TellerSettings from "./pages/TellerSettings.jsx";
 import Customers from "./pages/Customers.jsx";
 import Loans from "./pages/Loans.jsx";
 import Savings from "./pages/Savings.jsx";
@@ -148,14 +150,19 @@ function AppContent() {
 
         {/* Page content */}
         <div style={getContentStyle(breakpoint)}>
-          {page === "dashboard"  && <Dashboard  setPage={setPage} />}
-          {page === "customers"  && <Customers  setModal={setModal} showToast={showToast} />}
+          {page === "dashboard"  && (userRole === "teller"
+            ? <TellerDashboard showToast={showToast} />
+            : <Dashboard setPage={setPage} showToast={showToast} />)}
+          {page === "loanCustomers"    && <Customers registry="loan"    setModal={setModal} showToast={showToast} />}
+          {page === "savingsCustomers" && <Customers registry="savings" setModal={setModal} showToast={showToast} />}
           {page === "loans"      && <Loans      showToast={showToast} />}
           {page === "savings"    && <Savings    setModal={setModal} showToast={showToast} />}
           {page === "employees"  && <Employees  showToast={showToast} setModal={setModal} />}
           {page === "reports"    && <Reports />}
           {page === "accounting" && <Accounting showToast={showToast} />}
-          {page === "settings"   && <Settings   showToast={showToast} />}
+          {page === "settings"   && (userRole === "teller"
+            ? <TellerSettings showToast={showToast} />
+            : <Settings showToast={showToast} />)}
           {page === "activitylog" && <ActivityLog />}
         </div>
       </div>

@@ -913,11 +913,12 @@ export function printMemberSavingsStatement({ customer = {}, transactions = [], 
   );
   let dep = 0, wdr = 0;
   const bodyRows = rows.map((t) => {
-    const isDep = t.type === "deposit";
+    const isDep = t.type === "deposit" || t.type === "opening";
     if (isDep) dep += Number(t.amount) || 0; else wdr += Number(t.amount) || 0;
+    const kindLabel = t.type === "opening" ? "Opening" : isDep ? "Deposit" : "Withdrawal";
     return `<tr>
       <td>${pmEsc(t.date || "—")}</td>
-      <td>${isDep ? "Deposit" : "Withdrawal"}${t.isAdminCut || String(t.description || "").includes("[ADMIN CUT]") ? " (admin)" : ""}</td>
+      <td>${kindLabel}${t.isAdminCut || String(t.description || "").includes("[ADMIN CUT]") ? " (admin)" : ""}</td>
       <td class="num" style="color:${isDep ? "#059669" : "#dc2626"};font-weight:700;">${isDep ? "+" : "−"} ${pmMoney(t.amount)}</td>
       <td class="num">${t.balanceAfter != null ? pmMoney(t.balanceAfter) : "—"}</td>
       <td>${pmEsc(t.description || "—")}</td>
@@ -970,13 +971,14 @@ export function printSavingsLedger({ transactions = [], periodLabel = "All time"
   );
   let dep = 0, wdr = 0;
   const bodyRows = rows.map((t) => {
-    const isDep = t.type === "deposit";
+    const isDep = t.type === "deposit" || t.type === "opening";
     if (isDep) dep += Number(t.amount) || 0; else wdr += Number(t.amount) || 0;
+    const kindLabel = t.type === "opening" ? "Opening" : isDep ? "Deposit" : "Withdrawal";
     return `<tr>
       <td>${pmEsc(t.date || "—")}</td>
       <td>${pmEsc(t.memberId || "—")}</td>
       <td>${pmEsc(t.customerName || "—")}</td>
-      <td>${isDep ? "Deposit" : "Withdrawal"}${t.isAdminCut || String(t.description || "").includes("[ADMIN CUT]") ? " (admin)" : ""}</td>
+      <td>${kindLabel}${t.isAdminCut || String(t.description || "").includes("[ADMIN CUT]") ? " (admin)" : ""}</td>
       <td class="num" style="color:${isDep ? "#059669" : "#dc2626"};font-weight:700;">${isDep ? "+" : "−"} ${pmMoney(t.amount)}</td>
       <td>${pmEsc(t.description || "—")}</td>
       <td class="num">${pmMoney(t.balanceAfter)}</td>
@@ -1138,9 +1140,9 @@ export function printSavingsReport({
     .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
   let dep = 0, wdr = 0, adminCut = 0;
   for (const t of rows) {
-    if (t.type === "deposit") {
+    if (t.type === "deposit" || t.type === "opening") {
       dep += Number(t.amount) || 0;
-      if (t.isAdminCut || String(t.description || "").includes("[ADMIN CUT]")) adminCut += Number(t.amount) || 0;
+      if (t.type === "deposit" && (t.isAdminCut || String(t.description || "").includes("[ADMIN CUT]"))) adminCut += Number(t.amount) || 0;
     } else {
       wdr += Number(t.amount) || 0;
     }
@@ -1152,12 +1154,13 @@ export function printSavingsReport({
   const MAX = 300;
   const shown = rows.slice(0, MAX);
   const bodyRows = shown.map((t) => {
-    const isDep = t.type === "deposit";
+    const isDep = t.type === "deposit" || t.type === "opening";
+    const kindLabel = t.type === "opening" ? "Opening" : isDep ? "Deposit" : "Withdrawal";
     return `<tr>
       <td>${pmEsc(t.date || "—")}</td>
       <td>${pmEsc(t.memberId || "—")}</td>
       <td>${pmEsc(t.customerName || "—")}</td>
-      <td>${isDep ? "Deposit" : "Withdrawal"}</td>
+      <td>${kindLabel}</td>
       <td class="num" style="color:${isDep ? "#059669" : "#dc2626"};font-weight:700;">${isDep ? "+" : "−"} ${pmMoney(t.amount)}</td>
       <td>${pmEsc(t.description || "—")}</td>
     </tr>`;

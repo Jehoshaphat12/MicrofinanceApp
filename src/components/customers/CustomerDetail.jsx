@@ -8,20 +8,32 @@
  */
 import { useState } from "react";
 import { useApp } from "../../contexts/AppContext.jsx";
+import pb from "../../services/pocketbase";
+import { getCycleState } from "../../utils/savingsCycles";
 import Icon from "../common/Icon.jsx";
 import { Avatar, StatusPill } from "../common/MobileUI.jsx";
 import { getPhotoUrl } from "../common/PhotoUpload.jsx";
 import { fmtCur, fmtDate } from "../../utils/formatters";
 
-export default function CustomerDetail({ customer, onClose, onEdit, showToast }) {
-  const { loans, deactivateCustomer, reactivateCustomer, updateCustomer } = useApp();
+export default function CustomerDetail({ customer, onClose, onEdit, showToast, canManage = true }) {
+  const { loans, deactivateCustomer, reactivateCustomer, updateCustomer, currentUser, userRole, refreshData } = useApp();
 
   const [editingAmount, setEditingAmount] = useState(false);
   const [amountVal, setAmountVal] = useState("");
   const [confirmDeactivate, setConfirmDeactivate] = useState(false);
   const [saving, setSaving] = useState(false);
 
+  // Balance editor — locked by default; unlocking re-asks the logged-in
+  // admin's OWN password (non-admins are refused outright).
+  const [balUnlock, setBalUnlock] = useState(false);
+  const [balEditing, setBalEditing] = useState(false);
+  const [balVal, setBalVal] = useState("");
+  const [pwVal, setPwVal] = useState("");
+  const [pwErr, setPwErr] = useState("");
+  const [balBusy, setBalBusy] = useState(false);
+
   const c = customer;
+  const balLocked = c.balanceLocked !== false;
   const photoUrl = getPhotoUrl({ ...c, collectionId: "customers" });
   const unpaid = (loans || []).filter(
     (l) => l.customerId === c.id && ["active", "overdue"].includes(l.status)
@@ -41,6 +53,108 @@ export default function CustomerDetail({ customer, onClose, onEdit, showToast })
       setEditingAmount(false);
     } else {
       showToast?.(res.error || "Failed to update amount", "error");
+    }
+  };
+
+  const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+
+  const handleUnlockRequest = () => {
+    if (userRole !== "admin") {
+      showToast?.("Only an admin can edit account balances", "error");
+      return;
+    }
+    setPwVal("");
+    setPwErr("");
+    setBalUnlock(true);
+  };
+
+  const handleVerifyPw = async () => {
+    if (!pwVal) return setPwErr("Enter your password");
+    setBalBusy(true);
+    const r = await pb.login(currentUser?.username || "", pwVal);
+    setBalBusy(false);
+    if (!r.success) return setPwErr("Wrong password — access denied");
+    // Verified against the logged-in admin's own credentials → unlock.
+    const up = await updateCustomer(c.id, { balanceLocked: false });
+    if (!up.success) return showToast?.(up.error || "Could not unlock balance editing", "error");
+    setBalUnlock(false);
+    setPwVal("");
+    setPwErr("");
+    setBalVal(String(c.savings ?? 0));
+    setBalEditing(true);
+  };
+
+  // Saving adjusts this member's "opening" transaction so the
+  // transaction-derived balance equals the typed total — full audit trail,
+  // never a silent overwrite of the ledger.
+  const handleSaveBalance = async (lockAfter) => {
+    const target = Number(balVal);
+    if (balVal === "" || isNaN(target) || target < 0) {
+      return showToast?.("Enter a valid balance", "error");
+    }
+    setBalBusy(true);
+    try {
+      const all = await pb.getSavingsTransactions();
+      if (!all.success) return showToast?.(all.error || "Could not load transactions", "error");
+      const txs = (all.data || []).filter((t) => t.customerId === c.id);
+      const nonOpen = txs.filter((t) => t.type !== "opening");
+      // Same maths every screen uses — the opening entry is what we adjust.
+      const nonOpenBal = getCycleState(nonOpen).txBalance;
+      const openingAmt = round2(target - nonOpenBal);
+      if (openingAmt < 0) {
+        return showToast?.(
+          `Balance can't go below the member's transaction balance (${fmtCur(nonOpenBal)})`,
+          "error"
+        );
+      }
+      const opens = txs
+        .filter((t) => t.type === "opening")
+        .sort(
+          (a, b) =>
+            String(b.date || "").localeCompare(String(a.date || "")) ||
+            String(b.created || "").localeCompare(String(a.created || ""))
+        );
+      if (opens.length) {
+        const up = await pb.updateSavingsTransaction(opens[0].id, {
+          amount: openingAmt,
+          balanceAfter: openingAmt,
+          description: "Opening balance (adjusted from member details)",
+        });
+        if (!up.success) return showToast?.(up.error || "Could not update opening balance", "error");
+      } else if (openingAmt > 0) {
+        const today = new Date().toISOString().slice(0, 10);
+        const cr = await pb.createSavingsTransaction({
+          customerId: c.id,
+          memberId: c.memberId,
+          customerName: c.name,
+          type: "opening",
+          amount: openingAmt,
+          balanceAfter: openingAmt,
+          date: today,
+          created: new Date().toISOString(),
+          updated: new Date().toISOString(),
+          description: "Opening balance (set from member details)",
+        });
+        if (!cr.success) return showToast?.(cr.error || "Could not record opening balance", "error");
+      }
+      const up = await updateCustomer(c.id, {
+        savings: round2(target),
+        ...(lockAfter ? { balanceLocked: true } : {}),
+      });
+      if (!up.success) return showToast?.(up.error || "Could not save balance", "error");
+      // Close the editor FIRST so the locked state is on screen, then reload
+      // txs so every page shows the adjusted balance at once.
+      setBalEditing(false);
+      setBalVal("");
+      await refreshData({ silent: true });
+      showToast?.(
+        lockAfter
+          ? `Balance saved and locked at ${fmtCur(target)}`
+          : `Balance updated to ${fmtCur(target)}`,
+        "success"
+      );
+    } finally {
+      setBalBusy(false);
     }
   };
 
@@ -112,6 +226,115 @@ export default function CustomerDetail({ customer, onClose, onEdit, showToast })
           <span className="m-stat-value green">{fmtCur(c.savings || 0)}</span>
         </div>
       </div>
+
+      {/* Account balance — password-gated editor */}
+      <div className="m-section-title">
+        <span>Account balance</span>
+        <span className="m-count">{balLocked ? "locked" : "unlocked"}</span>
+      </div>
+      <div className="m-detail-row" style={{ alignItems: "center" }}>
+        <span className="m-detail-label">Savings balance</span>
+        <div
+          className="m-detail-value"
+          style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}
+        >
+          {balEditing ? (
+            <>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                autoFocus
+                value={balVal}
+                onChange={(e) => setBalVal(e.target.value)}
+                style={{ width: 130 }}
+              />
+              <button
+                className="m-mini"
+                onClick={() => handleSaveBalance(false)}
+                disabled={balBusy}
+              >
+                {balBusy ? "…" : "Save"}
+              </button>
+              <button
+                className="m-mini"
+                onClick={() => handleSaveBalance(true)}
+                disabled={balBusy}
+              >
+                Save &amp; Lock
+              </button>
+              <button
+                className="m-mini danger"
+                onClick={() => {
+                  setBalEditing(false);
+                  setBalVal("");
+                }}
+              >
+                Cancel
+              </button>
+            </>
+          ) : (
+            <>
+              {fmtCur(c.savings || 0)}
+              <button
+                className="m-link-btn"
+                onClick={
+                  balLocked
+                    ? handleUnlockRequest
+                    : () => {
+                        setBalVal(String(c.savings ?? 0));
+                        setBalEditing(true);
+                      }
+                }
+              >
+                <Icon name="edit" size={11} /> {balLocked ? "Edit balance" : "Edit"}
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+      {balUnlock && (
+        <div className="m-amount-edit">
+          <input
+            type="password"
+            placeholder="Your admin password"
+            value={pwVal}
+            autoFocus
+            onChange={(e) => {
+              setPwVal(e.target.value);
+              setPwErr("");
+            }}
+            onKeyDown={(e) => e.key === "Enter" && handleVerifyPw()}
+          />
+          <button className="m-mini" onClick={handleVerifyPw} disabled={balBusy}>
+            {balBusy ? "…" : "Unlock"}
+          </button>
+          <button
+            className="m-mini danger"
+            onClick={() => {
+              setBalUnlock(false);
+              setPwErr("");
+            }}
+          >
+            Cancel
+          </button>
+          {pwErr && (
+            <span style={{ color: "#dc2626", fontSize: 12 }}>{pwErr}</span>
+          )}
+        </div>
+      )}
+      {balEditing && (
+        <div className="m-detail-row">
+          <span className="m-detail-label">How it works</span>
+          <span
+            className="m-detail-value"
+            style={{ fontSize: 12, color: "var(--text-subtle)" }}
+          >
+            Saving adjusts this member's opening-balance entry (kept in the
+            audit trail) so the transaction total equals the amount you type.
+          </span>
+        </div>
+      )}
 
       {/* Details */}
       <div className="m-section-title">
@@ -190,7 +413,7 @@ export default function CustomerDetail({ customer, onClose, onEdit, showToast })
         <button className="m-btn m-btn-secondary" onClick={onClose}>
           Close
         </button>
-        {c.status === "active" ? (
+        {canManage && (c.status === "active" ? (
           <button
             className={`m-btn ${confirmDeactivate ? "m-btn-danger" : "m-btn-danger"}`}
             style={confirmDeactivate ? { outline: "2px solid #fecaca" } : undefined}
@@ -202,7 +425,7 @@ export default function CustomerDetail({ customer, onClose, onEdit, showToast })
           <button className="m-btn m-btn-success" onClick={handleToggleStatus}>
             Reactivate
           </button>
-        )}
+        ))}
       </div>
     </div>
   );
