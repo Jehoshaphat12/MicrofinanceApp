@@ -16,7 +16,7 @@ import { getPhotoUrl } from "../common/PhotoUpload.jsx";
 import { fmtCur, fmtDate } from "../../utils/formatters";
 
 export default function CustomerDetail({ customer, onClose, onEdit, showToast, canManage = true }) {
-  const { loans, deactivateCustomer, reactivateCustomer, updateCustomer, currentUser, userRole, refreshData } = useApp();
+  const { loans, deactivateCustomer, reactivateCustomer, updateCustomer, userRole, refreshData } = useApp();
 
   const [editingAmount, setEditingAmount] = useState(false);
   const [amountVal, setAmountVal] = useState("");
@@ -71,7 +71,7 @@ export default function CustomerDetail({ customer, onClose, onEdit, showToast, c
   const handleVerifyPw = async () => {
     if (!pwVal) return setPwErr("Enter your password");
     setBalBusy(true);
-    const r = await pb.login(currentUser?.username || "", pwVal);
+    const r = await pb.reauth(pwVal);
     setBalBusy(false);
     if (!r.success) return setPwErr("Wrong password — access denied");
     // Verified against the logged-in admin's own credentials → unlock.

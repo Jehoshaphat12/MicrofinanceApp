@@ -53,7 +53,7 @@ const progressOf = (l) => {
 };
 
 // ─── Repayment Schedule ────────────────────────────────────────────────────────
-function ScheduleTable({ loanId, loan, showToast, onPaymentDone }) {
+function ScheduleTable({ loanId, loan, showToast, onPaymentDone, compact = false }) {
   const [schedule, setSchedule] = useState(null);
   const [loading, setLoading] = useState(false);
   const [preview, setPreview] = useState(false); // pending → projected schedule, nothing booked
@@ -352,6 +352,47 @@ function ScheduleTable({ loanId, loan, showToast, onPaymentDone }) {
         </div>
       )}
 
+      {compact ? (
+        <div className="ln-sched">
+          {schedule.map((s) => {
+            const isOd = !preview && s.status === "pending" && s.dueDate < today;
+            const canPay =
+              s.status === "pending" &&
+              s.id === nextPendingId &&
+              loan.status === "active" &&
+              userRole !== "teller";
+            return (
+              <div
+                key={s.id || `preview-${s.period}`}
+                className={`ln-sch-row${isOd ? " overdue" : ""}`}
+              >
+                <div
+                  className={`ln-sch-no${s.status === "paid" ? " paid" : isOd ? " overdue" : ""}`}
+                >
+                  {s.period}
+                </div>
+                <div className="ln-sch-body">
+                  <div className="ln-sch-date">{fmtDateOnly(s.dueDate)}</div>
+                  <div className="ln-sch-amount">{fmtCur(s.installment)}</div>
+                </div>
+                {s.status === "paid" ? (
+                  <span className="ln-sch-status paid">Paid</span>
+                ) : isOd ? (
+                  <span className="ln-sch-status overdue">Overdue</span>
+                ) : canPay ? (
+                  <button className="ln-pay-btn" onClick={() => setPayModal(s)}>
+                    Pay
+                  </button>
+                ) : (
+                  <span className="ln-sch-status pending">
+                    {preview ? "Scheduled" : "Pending"}
+                  </span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      ) : (
       <div style={tableContainerStyle}>
         <table style={{ ...styles.table, fontSize: 13, minWidth: "800px" }}>
           <thead>
@@ -461,6 +502,7 @@ function ScheduleTable({ loanId, loan, showToast, onPaymentDone }) {
           </tbody>
         </table>
       </div>
+      )}
 
       {payModal && (
         <div style={styles.overlay} onClick={() => setPayModal(null)}>
@@ -544,7 +586,7 @@ function ScheduleTable({ loanId, loan, showToast, onPaymentDone }) {
 }
 
 // ─── Payment History (ledger) ──────────────────────────────────────────────────
-function PaymentHistory({ loan }) {
+function PaymentHistory({ loan, compact = false }) {
   const { settings } = useApp();
   const [rows, setRows] = useState(null);
 
@@ -595,6 +637,32 @@ function PaymentHistory({ loan }) {
           of which interest {fmtCur(totalInterest)}
         </span>
       </div>
+      {compact ? (
+        <div>
+          {rows.map((p) => (
+            <div key={p.id} className="ln-paycard">
+              <div className="ln-pay-icon">↓</div>
+              <div className="ln-pay-body">
+                <div className="ln-pay-ref">
+                  {p.receiptNo} · Period {p.period}
+                </div>
+                <div className="ln-pay-date">{fmtDate(p.created)}</div>
+              </div>
+              <div className="ln-pay-figures">
+                <div className="ln-pay-amt">+{fmtCur(p.amount)}</div>
+                <div className="ln-pay-bal">Bal {fmtCur(p.balanceAfter)}</div>
+              </div>
+              <button
+                className="ln-pay-print"
+                aria-label="Print receipt"
+                onClick={() => reprint(p)}
+              >
+                <Icon name="printer" size={13} />
+              </button>
+            </div>
+          ))}
+        </div>
+      ) : (
       <div style={tableContainerStyle}>
         <table style={{ ...styles.table, fontSize: 13, minWidth: "820px" }}>
           <thead>
@@ -625,6 +693,7 @@ function PaymentHistory({ loan }) {
           </tbody>
         </table>
       </div>
+      )}
     </div>
   );
 }
@@ -2356,6 +2425,7 @@ export default function Loans({ showToast }) {
                 loan={detailLoan}
                 showToast={showToast}
                 onPaymentDone={() => setPayRefresh((n) => n + 1)}
+                compact={isMobile}
               />
             </div>
 
@@ -2371,7 +2441,7 @@ export default function Loans({ showToast }) {
               >
                 Payment History
               </h4>
-              <PaymentHistory key={payRefresh} loan={detailLoan} />
+              <PaymentHistory key={payRefresh} loan={detailLoan} compact={isMobile} />
             </div>
 
             {!isMobile && (

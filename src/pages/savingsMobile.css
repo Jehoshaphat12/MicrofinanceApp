@@ -4,7 +4,7 @@
    markup in Savings.jsx — nothing here applies above 767px.
    ═══════════════════════════════════════════════════════════════ */
 
-.sm-page {
+:root {
   --sm-bg: #f6f7f9;
   --sm-card: #ffffff;
   --sm-line: #eef0f3;
@@ -21,7 +21,9 @@
   --sm-red: #ef4444;
   --sm-red-ink: #b91c1c;
   --sm-red-soft: #fef2f2;
+}
 
+.sm-page {
   color: var(--sm-text);
   font-family: inherit;
   /* clear the fixed action bar (60px nav + ~64px bar) */
@@ -397,4 +399,117 @@
   color: var(--sm-red-ink);
   border: 1.5px solid #fecaca;
   box-shadow: 0 2px 8px rgba(239, 68, 68, .08);
+}
+
+
+/* ═══════════════════════════════════════════════════════════════
+   Accounts + global Transactions views, MOBILE ONLY (≤767px)
+   ═══════════════════════════════════════════════════════════════ */
+
+/* segmented Accounts | Transactions + export icon */
+.sm-tabs-row {
+  display: flex; align-items: center; gap: 8px;
+  margin-top: 14px;
+}
+.sm-tabs-row .sm-segmented { flex: 1; margin: 0; }
+.sm-export-btn {
+  width: 40px; height: 40px; flex: 0 0 40px;
+  border-radius: 12px;
+  border: 1px solid var(--sm-line-strong);
+  background: #fff; color: #334155;
+  display: grid; place-items: center;
+  cursor: pointer; font-family: inherit;
+  transition: transform .12s ease;
+}
+.sm-export-btn:active { transform: scale(.94); background: #f1f5f9; }
+
+/* compact member strip: avatar | name + contact | badge over balance */
+.savings-page .customer-card.sm-mcard {
+  flex-direction: row; align-items: center; gap: 10px;
+  padding: 11px 13px;
+  border-radius: 16px;
+}
+.savings-page .customer-card.sm-mcard:hover { transform: none; }
+.savings-page .customer-card.sm-mcard .cc-avatar,
+.savings-page .customer-card.sm-mcard .cc-avatar-img {
+  width: 40px; height: 40px; border-radius: 12px;
+  font-size: 13px;
+}
+.savings-page .customer-card.sm-mcard .cc-info { flex: 1; min-width: 0; }
+.savings-page .customer-card.sm-mcard .cc-name {
+  font-size: 14px; font-weight: 600; letter-spacing: -.01em;
+}
+.savings-page .customer-card.sm-mcard .cc-meta {
+  font-size: 11px; margin-top: 2px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.sm-mcard .cc-right {
+  display: flex; flex-direction: column; align-items: flex-end;
+  gap: 5px; flex: 0 0 auto; text-align: right;
+}
+.sm-cc-badge {
+  font-size: 9.5px; font-weight: 600;
+  padding: 3px 8px; border-radius: 999px;
+  white-space: nowrap;
+  background: var(--sm-green-soft);
+  color: var(--sm-green-ink);
+}
+.sm-cc-badge.complete { background: var(--sm-amber-soft); color: var(--sm-amber-ink); }
+.sm-cc-badge.new { background: #f1f5f9; color: #475569; }
+.savings-page .customer-card.sm-mcard .cc-balance {
+  font-size: 15px; font-weight: 600;
+  color: var(--sm-text);
+  letter-spacing: -.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 767px) {
+  /* stats → 2×2 like the preview */
+  .savings-page .stats-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px; margin-bottom: 14px;
+  }
+  .savings-page .stat-card { padding: 12px 12px 13px; }
+  .savings-page .stat-label {
+    font-size: 9.5px; letter-spacing: .07em; margin-bottom: 4px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .savings-page .stat-value {
+    font-size: 15px; margin-top: 4px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .savings-page .stat-card .stat-sub,
+  .savings-page .stat-card > div > div[style*="font-size: 12"] {
+    font-size: 10px !important; margin-top: 3px; line-height: 1.35;
+  }
+
+  /* members list spacing */
+  .savings-page .customer-grid { gap: 8px; }
+
+  /* search + toolbar compact */
+  .savings-page .toolbar { gap: 8px; margin-bottom: 8px; }
+  .savings-page .search-box { height: 40px; padding: 0 12px; border-radius: 12px; }
+  .savings-page .search-box input { font-size: 13px; }
+
+  /* day summary → 3 small cards */
+  .savings-page .daily-summary-grid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px; margin-bottom: 8px;
+  }
+  .savings-page .daily-summary-card { padding: 10px 6px; text-align: center; }
+  .savings-page .dsc-label { font-size: 9px; letter-spacing: .06em; }
+  .savings-page .dsc-value { font-size: 12.5px; margin-top: 4px; }
+
+  /* date navigator like the preview */
+  .savings-page .month-nav {
+    width: 100%; margin-top: 10px; gap: 8px;
+    background: #fff;
+    border: 1px solid var(--sm-line);
+    border-radius: 14px; padding: 6px;
+  }
+  .savings-page .mn-btn {
+    width: 36px; height: 36px; border-radius: 11px;
+    background: #f1f5f9; box-shadow: none; font-size: 18px;
+  }
+  .savings-page .mn-label { flex: 1; min-width: 0; font-size: 12.5px; }
 }

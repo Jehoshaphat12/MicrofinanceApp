@@ -1620,6 +1620,20 @@ export default function Savings({ showToast }) {
     showToast("Exporting data...");
   };
 
+  const printGlobalTxReceipt = (tx) =>
+    printSavingsReceipt({
+      institutionName: settings?.savingsPrintName || settings?.institutionName || "Microfinance",
+      institutionAddress: settings?.address || "",
+      institutionPhone: settings?.phone || "",
+      logo: settings?.savingsPrintLogo || "",
+      isDeposit: tx.type !== "withdrawal",
+      member: { name: tx.customerName || "", memberId: tx.memberId || "" },
+      amount: Number(tx.amount || 0),
+      newBalance: Number(tx.balanceAfter || 0),
+      description: tx.description || "",
+      date: fmtDate(tx.date || tx.created),
+    });
+
   // Safe cycle helpers for the ledger header — clamps out-of-range state so the
   // prev/next buttons can never index past the ends (was crashing on
   // "Cycle N of N" when clicking next on the active cycle).
@@ -1760,6 +1774,17 @@ export default function Savings({ showToast }) {
 
       {/* Main Tabs */}
       {!viewCustomer && (
+        isMobile ? (
+          <div className="sm-tabs-row">
+            <div className="sm-segmented">
+              <button className={`sm-seg ${tab === 'accounts' ? 'active' : ''}`} onClick={() => setTab('accounts')}>Accounts</button>
+              <button className={`sm-seg ${tab === 'transactions' ? 'active' : ''}`} onClick={() => setTab('transactions')}>Transactions</button>
+            </div>
+            <button className="sm-export-btn" aria-label="Export Excel" onClick={handleExportAll}>
+              <Icon name="download" size={15} />
+            </button>
+          </div>
+        ) : (
         <div className="controls-row">
           <div className="tabs-container">
             <button className={`tab-btn ${tab === 'accounts' ? 'active' : ''}`} onClick={() => setTab('accounts')}>Accounts</button>
@@ -1767,6 +1792,7 @@ export default function Savings({ showToast }) {
           </div>
           <button className="btn-export" onClick={handleExportAll}><Icon name="download" size={15} /> Export Excel</button>
         </div>
+        )
       )}
 
       {/* Accounts View */}
@@ -1790,21 +1816,35 @@ export default function Savings({ showToast }) {
           </div>
 
           {isMobile ? (
-            /* MOBILE VIEW: Cards */
-            <div className="customer-grid">
-              {filteredCust.length === 0 ? (
-                <div style={{ textAlign: "center", color: "var(--text-subtle)", padding: 32, gridColumn: "1/-1" }}>No members found</div>
-              ) : (
-                filteredCust.map((c) => {
-                  const cycles = getCycles(getCustTx(c.id));
-                  const cur = cycles[cycles.length - 1];
-                  let bal = 0; cycles.forEach(cy => bal += cy.clientTotal);
-                  bal += openingBalanceOf(getCustTx(c.id));
-                  const photoUrl = getPhotoUrl({ ...c, collectionId: "customers" });
-
-                  return (
-                    <div key={c.id} className="customer-card" onClick={() => handleOpenLedger(c)}>
-                      <div className="cc-header">
+            /* MOBILE VIEW: list head + compact member strips */
+            <div>
+              <div className="sm-list-head">
+                <span>Members</span>
+                <span className="muted">{filteredCust.length}</span>
+              </div>
+              <div className="customer-grid">
+                {filteredCust.length === 0 ? (
+                  <div className="sm-empty">No members found</div>
+                ) : (
+                  filteredCust.map((c) => {
+                    const cycles = getCycles(getCustTx(c.id));
+                    const cur = cycles[cycles.length - 1];
+                    let bal = 0; cycles.forEach(cy => bal += cy.clientTotal);
+                    bal += openingBalanceOf(getCustTx(c.id));
+                    const photoUrl = getPhotoUrl({ ...c, collectionId: "customers" });
+                    let badgeText, badgeCls;
+                    if (!cur.deposits.length && cycles.length === 1) {
+                      badgeText = "New · 0/31";
+                      badgeCls = "new";
+                    } else if (cur.deposits.length >= 31) {
+                      badgeText = `Cycle ${cur.number} · 31/31`;
+                      badgeCls = "complete";
+                    } else {
+                      badgeText = `Cycle ${cur.number} · ${cur.deposits.length}/31`;
+                      badgeCls = "";
+                    }
+                    return (
+                      <article key={c.id} className="customer-card sm-mcard" onClick={() => handleOpenLedger(c)}>
                         {photoUrl ? (
                           <img src={photoUrl} alt={c.name} className="cc-avatar-img" />
                         ) : (
@@ -1814,20 +1854,17 @@ export default function Savings({ showToast }) {
                         )}
                         <div className="cc-info">
                           <div className="cc-name">{c.name}</div>
-                          <div className="cc-meta">{c.memberId}</div>
+                          <div className="cc-meta">{c.memberId}{c.phone ? ` · ${c.phone}` : ""}</div>
                         </div>
-                        <span className="cycle-badge">
-                          Cycle {cur.number} · {cur.deposits.length}/31
-                        </span>
-                      </div>
-                      
-                      <div className="cc-footer">
-                        <span className="cc-balance">{fmtCur(bal)}</span>
-                      </div>
-                    </div>
-                  );
-                })
-              )}
+                        <div className="cc-right">
+                          <span className={`sm-cc-badge ${badgeCls}`}>{badgeText}</span>
+                          <div className="cc-balance">{fmtCur(bal)}</div>
+                        </div>
+                      </article>
+                    );
+                  })
+                )}
+              </div>
             </div>
           ) : (
             /* DESKTOP VIEW: Table */
@@ -1913,7 +1950,30 @@ export default function Savings({ showToast }) {
       {/* Transactions View */}
       {tab === 'transactions' && (
         <div>
-          <div className="toolbar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
+          <div className={isMobile ? undefined : "toolbar"} style={isMobile ? undefined : { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
+            {isMobile && (
+              <>
+                <div className="sm-chips">
+                  {PERIOD_OPTIONS.map((o) => (
+                    <button
+                      key={o.value}
+                      className={`sm-chip ${txPeriod === o.value ? "active" : ""}`}
+                      onClick={() => { setTxPeriod(o.value); setActiveTxDate(null); }}
+                    >
+                      {o.label}
+                    </button>
+                  ))}
+                </div>
+                {txPeriod === "custom" && (
+                  <div className="sm-range">
+                    <input type="date" value={txRangeFrom} onChange={(e) => { setTxRangeFrom(e.target.value); setActiveTxDate(null); }} aria-label="From date" />
+                    <input type="date" value={txRangeTo} onChange={(e) => { setTxRangeTo(e.target.value); setActiveTxDate(null); }} aria-label="To date" />
+                  </div>
+                )}
+              </>
+            )}
+            {!isMobile && (
+            <>
             <div className="search-box" style={{ flex: 1, maxWidth: 380 }}>
               <Icon name="search" size={16} />
               <input 
@@ -1952,6 +2012,8 @@ export default function Savings({ showToast }) {
                 <Icon name="printer" size={15} /> Print
               </button>
             </div>
+            </>
+            )}
 
             {uniqueTxDates.length > 0 && (
               <div className="month-nav">
@@ -1966,7 +2028,11 @@ export default function Savings({ showToast }) {
                   ‹
                 </button>
                 <div className="mn-label">
-                  {formatTxDateLabel(currentTxDate)}
+                  {isMobile
+                    ? new Date(`${currentTxDate}T00:00:00`).toLocaleDateString("en-GB", {
+                        weekday: "long", day: "numeric", month: "long", year: "numeric",
+                      })
+                    : formatTxDateLabel(currentTxDate)}
                 </div>
                 <button 
                   className="mn-btn" 
@@ -2005,6 +2071,47 @@ export default function Savings({ showToast }) {
             </div>
           )}
 
+          {isMobile ? (
+            <div>
+              <div className="sm-list-head">
+                <span>Transactions</span>
+                <span className="muted">{dayTxs.length}</span>
+              </div>
+              <div className="sm-tx-list">
+                {dayTxs.length === 0 ? (
+                  <div className="sm-empty">No transactions on this day.</div>
+                ) : (
+                  dayTxs.map((tx) => {
+                    const isDep = tx.type !== "withdrawal";
+                    return (
+                      <article key={tx.id} className="sm-txcard">
+                        <div className="sm-tc-row">
+                          <div className="sm-tc-info">
+                            <span className={`sm-badge ${tx.type === "opening" ? "opening" : isDep ? "dep" : "wd"}`}>
+                              {tx.type === "opening" ? "Opening" : isDep ? "Deposit" : "Withdrawal"}
+                            </span>
+                            <div className="sm-tc-member">{tx.customerName}</div>
+                            <div className="sm-tc-desc">{tx.memberId} · {tx.description || "—"}</div>
+                          </div>
+                          <div className="sm-tc-figures">
+                            <div className={`sm-tc-amt ${isDep ? "pos" : "neg"}`}>{isDep ? "+" : "−"}{fmtCur(tx.amount)}</div>
+                          </div>
+                          <button
+                            className="sm-tc-print"
+                            aria-label="Print receipt"
+                            data-testid={`savings-tx-print-${tx.id}`}
+                            onClick={() => printGlobalTxReceipt(tx)}
+                          >
+                            🖨
+                          </button>
+                        </div>
+                      </article>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          ) : (
           <div className="table-container" style={{ marginTop: 16 }}>
             <div className="table-scroll">
               <table className="global-table">
@@ -2063,6 +2170,7 @@ export default function Savings({ showToast }) {
               </table>
             </div>
           </div>
+          )}
         </div>
       )}
 

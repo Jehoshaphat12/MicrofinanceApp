@@ -43,7 +43,7 @@ export default function TellerSettings({ showToast }) {
     setBusy(true);
     try {
       // Verify the current password first — same gate as the balance lock
-      const v = await pb.login(currentUser?.username || "", curPw);
+      const v = await pb.reauth(curPw);
       if (!v.success) {
         setPwErr("Current password is incorrect.");
         return;

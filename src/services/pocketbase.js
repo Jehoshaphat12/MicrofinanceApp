@@ -3,16 +3,41 @@ import PocketBase from 'pocketbase';
 const PB_URL = import.meta.env.VITE_PB_URL || 'http://localhost:8090';
 
 class PocketBaseService {
-  constructor() { this.pb = new PocketBase(PB_URL); }
+  constructor() {
+    this.pb = new PocketBase(PB_URL);
+    // Identity the operator actually signed in with (username OR email) —
+    // kept for the password re-checks below. Real PocketBase users
+    // collections are often email-based with no username field at all, so
+    // currentUser.username can be undefined there.
+    this._identity = "";
+    try { this._identity = localStorage.getItem("pb_identity") || ""; } catch { /* private mode */ }
+  }
 
   // ── Auth ────────────────────────────────────────────────────────────────────
   async login(u, p) {
-    try { const r = await this.pb.collection('users').authWithPassword(u, p); return { success: true, data: r }; }
+    try {
+      const r = await this.pb.collection('users').authWithPassword(u, p);
+      this._identity = u;
+      try { localStorage.setItem("pb_identity", u); } catch { /* private mode */ }
+      return { success: true, data: r };
+    }
     catch (e) { return { success: false, error: e.message }; }
   }
-  logout() { this.pb.authStore.clear(); }
+  // Re-verify the CURRENT operator's own password (balance editor, password
+  // change). Always re-auths with the identity they logged in with, falling
+  // back to the record's email/username — never a possibly-empty username.
+  async reauth(p) {
+    const m = this.getCurrentUser() || {};
+    const id = this._identity || m.email || m.username || "";
+    if (!id) return { success: false, error: "No login identity available" };
+    return this.login(id, p);
+  }
+  logout() {
+    this.pb.authStore.clear();
+    this._identity = "";
+    try { localStorage.removeItem("pb_identity"); } catch { /* private mode */ }
+  }
   isAuthenticated() { return this.pb.authStore.isValid; }
-  getCurrentUser() { return this.pb.authStore.model; }
 
   // ── Helper ──────────────────────────────────────────────────────────────────
   buildPayload(data, file, field = 'photo') {
@@ -185,7 +210,7 @@ createLoanPayment(data) { return this._create('loan_payments', data); }
   getCurrentUser() {
     const m = this.pb.authStore.model;
     if (!m) return null;
-    return { id: m.id, username: m.username, name: m.name || m.username, role: m.role ?? 'admin' };
+    return { id: m.id, username: m.username, email: m.email, name: m.name || m.username, role: m.role ?? 'admin' };
   }
   
 
