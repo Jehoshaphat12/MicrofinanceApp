@@ -149,3 +149,30 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 [data-theme="dark"] input[type="date"]::-webkit-calendar-picker-indicator {
   filter: invert(1);
 }
+
+/* ── Segmented tab toggle (Daily Transactions · Teller Desk) ──── */
+.tabs-container {
+  display: flex;
+  gap: 4px;
+  background: var(--bg-secondary);
+  padding: 4px;
+  border-radius: 12px;
+}
+.tab-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  padding: 8px 20px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  border-radius: 9px;
+  transition: all 0.2s;
+  cursor: pointer;
+}
+.tab-btn:hover { color: var(--text-primary); }
+.tab-btn.active {
+  background: var(--bg-card);
+  color: var(--text-primary);
+  border-color: #178361;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}

@@ -1,5 +1,27 @@
 # PocketBase Setup Guide for Rant Microfinance
 
+## ⚡ Automatic updater (recommended)
+
+```bash
+node update-pocketbase-schema.mjs                               # prompts for everything
+node update-pocketbase-schema.mjs http://127.0.0.1:8090 admin@example.com yourpw
+# Windows with Node.js — double-click update-pocketbase.bat
+# Windows without Node.js — double-click update-pocketbase-powershell.bat
+#   (PowerShell edition: update-pocketbase-schema.ps1, needs nothing installed)
+```
+
+> The Node (`.mjs`) and PowerShell (`.ps1`) versions are the same updater —
+> use whichever fits the machine.
+
+Creates every missing collection and field from this guide (v1–v5), adds
+missing select options, and repairs `loan_payments.date` if it is an
+`autodate` field (autodate breaks the daily/teller exact-date filters),
+including rewriting existing timestamp values to `YYYY-MM-DD`. It only adds
+what is missing — never touches amounts, balances, or existing field types.
+Re-run any time: a second run reports *"Everything is already up to date"*.
+Needs an admin/superuser login; works on PocketBase v0.23+ and older
+v0.13–0.22 servers.
+
 ## 1. Download & Start PocketBase
 
 ```bash
@@ -13,7 +35,12 @@
 Go to http://localhost:8090/_/ → Collections → New Collection
 
 ### `users` (Auth collection — built-in)
-No extra fields needed.
+| Field | Type | Required |
+|-------|------|----------|
+| role | text **or** select: `admin`, `manager`, `auditor`, `teller` | needed for routing |
+
+`role = teller` lands the account on the **Teller Desk**; `admin`, `manager`
+and `auditor` get the admin app.
 
 ### `customers`
 | Field | Type | Required |
@@ -124,6 +151,11 @@ No extra fields needed.
 | tellerId | relation → users |
 | tellerName | text |
 | note | text |
+
+> `date` must be plain **text** (`YYYY-MM-DD`) — never an `autodate` field:
+> autodate overwrites the date the app sends with a creation timestamp, and
+> Daily Transactions / Teller Desk compare dates exactly, so payments would
+> vanish from those views. The automatic updater repairs this automatically.
 
 ### `savings_transactions`
 | Field | Type |
@@ -260,3 +292,44 @@ How it behaves:
   4 equal payments due the 7th / 14th / 21st / 28th of its month. Totals are
   asserted identical in integer pesewas before anything is written, paid rows
   are never touched, and the loan is marked `scheduleSplit = weekly`.
+
+## v5 — Activity Log, audit fields & type repairs
+
+### Collection: `audit_logs`
+
+| Field | Type | Notes |
+|-------|------|-------|
+| action | text | e.g. `LOAN_APPROVED` |
+| entity | text | Collection name, e.g. `loans` |
+| entityId | text | Record ID the action touched |
+| details | text (size ≥ 500000) | JSON string with amounts/names |
+| performedBy | text | Username of who did it |
+| performedByRole | text | `admin` / `teller` / … |
+
+> The app writes these silently — if `audit_logs` is missing everything else
+> still works, but the **Activity Log page stays empty** and every action is
+> lost.
+
+### Updates to existing collections
+
+| Collection | Field | Type | Notes |
+|------------|-------|------|-------|
+| `savings_transactions` | `performedBy` | text | User ID of the teller/admin |
+| `savings_transactions` | `performedByName` | text | Display name on transactions |
+| `customers` | `customAmount` | number | Per-deposit target amount (Savings page chip) |
+
+### ⚠️ `loan_payments.date` must be text, not autodate
+
+Plain **text** holding `YYYY-MM-DD`. An `autodate` field replaces the date
+the app sends with a creation timestamp; Daily Transactions and the Teller
+Desk compare dates exactly (`===`), so all loan payments would vanish from
+those views. The automatic updater converts the field **and** rewrites
+existing timestamp values to `YYYY-MM-DD`.
+
+### Automatic updater
+
+See **⚡ Automatic updater** at the top of this guide: run
+`node update-pocketbase-schema.mjs` (or double-click
+`update-pocketbase.bat`) and every section of this guide — v1 through v5 —
+is applied in one pass; a second run reports *"Everything is already up to
+date"*.

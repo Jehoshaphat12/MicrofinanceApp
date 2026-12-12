@@ -10,12 +10,14 @@ import { LoadingSpinner } from "../App";
 import { LOAN_TYPES, RATE_BASES, generateSchedule } from "../utils/loanEngine";
 import MemberSelect from "../components/common/MemberSelect.jsx";
 import { exportExcel, beginPrint, printReceipt, printLoanApplicationForm, printLoanSchedule, printLoanPaymentHistory, printGuarantorForm } from "../utils/exportExcel";
+import { buildRepaymentReceipt } from "../utils/receipts";
 import { feeOf, feeLabel } from "../utils/processingFee";
 import PrintPicker from "../components/common/PrintPicker.jsx";
 import pb from "../services/pocketbase";
 import PhotoUpload, { getPhotoUrl } from "../components/common/PhotoUpload.jsx";
 import ConfirmDialog from "../components/common/ConfirmDialog.jsx";
 import { logAction } from "../utils/auditLog";
+import "./loansMobile.css";
 
 // Loan IDs are minted outside the component: the React purity lint rule
 // rejects Date.now inside component functions even when the call only ever
@@ -263,7 +265,7 @@ function ScheduleTable({ loanId, loan, showToast, onPaymentDone }) {
           </button>
         </div>
       )}
-      {/* {preview && (
+      {preview && (
         <div
           style={{
             background: "#eff6ff",
@@ -279,7 +281,7 @@ function ScheduleTable({ loanId, loan, showToast, onPaymentDone }) {
           approval the final schedule is written to the server and due dates
           count from the disbursement day.
         </div>
-      )} */}
+      )}
       {!preview && (
         <div style={{ display: "flex", gap: 10, marginBottom: 10 }}>
           <span
@@ -382,8 +384,9 @@ function ScheduleTable({ loanId, loan, showToast, onPaymentDone }) {
                       s.status === "paid" ? "#f0fdf4" : isOd ? "#fff7ed" : "white",
                   }}
                 >
-                  <td style={{ ...styles.td, whiteSpace: "nowrap" }}>{s.period}</td>
+                  <td data-label="Period" style={{ ...styles.td, whiteSpace: "nowrap" }}>{s.period}</td>
                   <td
+                    data-label="Due date"
                     style={{
                       ...styles.td,
                       color: isOd ? "#ef4444" : "inherit",
@@ -392,13 +395,14 @@ function ScheduleTable({ loanId, loan, showToast, onPaymentDone }) {
                   >
                     {fmtDateOnly(s.dueDate)}
                   </td>
-                  <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
+                  <td data-label="Principal" style={{ ...styles.td, whiteSpace: "nowrap" }}>
                     {fmtCur(s.principal)}
                   </td>
-                  <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
+                  <td data-label="Interest" style={{ ...styles.td, whiteSpace: "nowrap" }}>
                     {fmtCur(s.interest)}
                   </td>
                   <td
+                    data-label="Installment"
                     style={{
                       ...styles.td,
                       fontWeight: 700,
@@ -407,10 +411,10 @@ function ScheduleTable({ loanId, loan, showToast, onPaymentDone }) {
                   >
                     {fmtCur(s.installment)}
                   </td>
-                  <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
+                  <td data-label="Balance" style={{ ...styles.td, whiteSpace: "nowrap" }}>
                     {fmtCur(s.balance)}
                   </td>
-                  <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
+                  <td data-label="Status" style={{ ...styles.td, whiteSpace: "nowrap" }}>
                     <span
                       style={{
                         background:
@@ -435,7 +439,7 @@ function ScheduleTable({ loanId, loan, showToast, onPaymentDone }) {
                       {preview ? "scheduled" : isOd ? "overdue" : s.status}
                     </span>
                   </td>
-                  <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
+                  <td className="ln-cell-action" style={{ ...styles.td, whiteSpace: "nowrap" }}>
                     {s.status === "pending" && s.id === nextPendingId && loan.status === "active" && userRole !== "teller" && (
                       <button
                         style={{
@@ -603,15 +607,15 @@ function PaymentHistory({ loan }) {
           <tbody>
             {rows.map((p) => (
               <tr key={p.id} style={styles.tr}>
-                <td style={{ ...styles.td, whiteSpace: "nowrap" }}>{p.receiptNo}</td>
-                <td style={{ ...styles.td, whiteSpace: "nowrap" }}>{fmtDate(p.created)}</td>
-                <td style={styles.td}>{p.period}</td>
-                <td style={{ ...styles.td, fontWeight: 700, whiteSpace: "nowrap" }}>{fmtCur(p.amount)}</td>
-                <td style={{ ...styles.td, whiteSpace: "nowrap" }}>{fmtCur(p.principalPart)}</td>
-                <td style={{ ...styles.td, whiteSpace: "nowrap" }}>{fmtCur(p.interestPart)}</td>
-                <td style={{ ...styles.td, whiteSpace: "nowrap" }}>{fmtCur(p.balanceAfter)}</td>
-                <td style={{ ...styles.td, whiteSpace: "nowrap" }}>{p.tellerName || "—"}</td>
-                <td style={styles.td}>
+                <td data-label="Receipt" style={{ ...styles.td, whiteSpace: "nowrap" }}>{p.receiptNo}</td>
+                <td data-label="Date" style={{ ...styles.td, whiteSpace: "nowrap" }}>{fmtDate(p.created)}</td>
+                <td data-label="Period" style={styles.td}>{p.period}</td>
+                <td data-label="Amount" style={{ ...styles.td, fontWeight: 700, whiteSpace: "nowrap" }}>{fmtCur(p.amount)}</td>
+                <td data-label="Principal" style={{ ...styles.td, whiteSpace: "nowrap" }}>{fmtCur(p.principalPart)}</td>
+                <td data-label="Interest" style={{ ...styles.td, whiteSpace: "nowrap" }}>{fmtCur(p.interestPart)}</td>
+                <td data-label="Balance" style={{ ...styles.td, whiteSpace: "nowrap" }}>{fmtCur(p.balanceAfter)}</td>
+                <td data-label="Received by" style={{ ...styles.td, whiteSpace: "nowrap" }}>{p.tellerName || "—"}</td>
+                <td className="ln-cell-action" style={styles.td}>
                   <button style={{ ...styles.btnSm, padding: "2px 8px", fontSize: 12 }} onClick={() => reprint(p)}>
                     <Icon name="printer" size={13} /> Receipt
                   </button>
@@ -1494,6 +1498,146 @@ export default function Loans({ showToast }) {
       {/* The loans list is replaced entirely while the full-page form is open */}
       {!showNewLoan && (
       <>
+      {isMobile ? (
+        <>
+          {/* ═════════ MOBILE LIST VIEW (≤767px) ═════════ */}
+          <div className="ln-stats">
+            <div className="ln-stat">
+              <div className="sm-label">Active book</div>
+              <div className="sm-value">{fmtCur(totalActive)}</div>
+            </div>
+            <div className="ln-stat">
+              <div className="sm-label">Active loans</div>
+              <div className="sm-value">{getCount("active")}</div>
+            </div>
+            <div className="ln-stat">
+              <div className="sm-label">Pending</div>
+              <div className="sm-value amber">{getCount("pending")}</div>
+            </div>
+          </div>
+
+          <div className="ln-tabs">
+            {["active", "pending", "closed", "rejected", "transactions"].map((t) => (
+              <button
+                key={t}
+                className={`ln-pill ${tab === t ? "active" : ""}`}
+                onClick={() => setTab(t)}
+                data-testid={t === "transactions" ? "tab-loans-transactions" : undefined}
+              >
+                {t === "transactions"
+                  ? `Transactions (${(loanPayments || []).length})`
+                  : `${t.charAt(0).toUpperCase() + t.slice(1)} (${getCount(t)})`}
+              </button>
+            ))}
+          </div>
+
+          <div className="ln-search">
+            <Icon name="search" size={14} />
+            <input
+              placeholder="Search member or loan ID…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+
+          <div className="ln-list-head">
+            <span>
+              {tab === "transactions"
+                ? "Payments"
+                : `${tab.charAt(0).toUpperCase() + tab.slice(1)} loans`}
+            </span>
+            <span className="ln-head-right">
+              <button className="ln-icon-btn" aria-label="Export Excel" onClick={handleExport}>
+                <Icon name="download" size={13} />
+              </button>
+              <span className="count">
+                {tab === "transactions" ? filteredPayments.length : filtered.length}
+              </span>
+            </span>
+          </div>
+
+          {tab === "transactions" ? (
+            <div data-testid="loans-transactions">
+              {filteredPayments.length === 0 ? (
+                <div style={{ textAlign: "center", padding: "38px 18px", color: "var(--text-subtle)", fontSize: 13, fontWeight: 600 }}>
+                  No payments found.
+                </div>
+              ) : (
+                filteredPayments.map((p) => (
+                  <div key={p.id} className="ln-paycard">
+                    <div className="ln-pay-icon">↓</div>
+                    <div className="ln-pay-body">
+                      <div className="ln-pay-ref">{p.customer || "—"}</div>
+                      <div className="ln-pay-date">
+                        {p.loanRef || "—"} · {p.receiptNo || "—"}
+                      </div>
+                    </div>
+                    <div className="ln-pay-figures">
+                      <div className="ln-pay-amt">+{fmtCur(p.amount)}</div>
+                      <div className="ln-pay-bal">{fmtDate(p.date || p.created)}</div>
+                    </div>
+                    <button
+                      className="ln-pay-print"
+                      aria-label="Print receipt"
+                      data-testid={`loan-tx-print-${p.id}`}
+                      onClick={() => printReceipt(buildRepaymentReceipt(p, settings))}
+                    >
+                      <Icon name="printer" size={13} />
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          ) : filtered.length === 0 ? (
+            <div style={{ textAlign: "center", padding: "38px 18px", color: "var(--text-subtle)", fontSize: 13, fontWeight: 600 }}>
+              No loans found
+            </div>
+          ) : (
+            filtered.map((l) => {
+              const progress = progressOf(l);
+              const a =
+                l.status === "active"
+                  ? { value: fmtCur(l.balance), label: "Balance" }
+                  : l.status === "pending" || l.status === "rejected"
+                  ? { value: fmtCur(l.amount), label: "Requested" }
+                  : { value: fmtCur(l.amount), label: "Fully repaid" };
+              return (
+                <div key={l.id} className="ln-card" onClick={() => setDetailModalLoan(l)}>
+                  <div className="ln-main">
+                    <div className="ln-top">
+                      <span className="ln-name">{l.customer}</span>
+                      <span className={`ln-status ${l.status}`}>{l.status}</span>
+                    </div>
+                    <div className="ln-meta">
+                      {l.loanId} · {l.rate}% · {l.term}
+                      {String(l.type || "").includes("weekly") ? "wk" : "mo"}
+                    </div>
+                    <div className="ln-amount-block">
+                      <span className="ln-amount">{a.value}</span>
+                      <span className="ln-amount-label">{a.label}</span>
+                    </div>
+                    {l.status === "active" && (
+                      <div className="ln-progress">
+                        <div className="ln-progress-fill" style={{ width: `${progress}%` }} />
+                      </div>
+                    )}
+                  </div>
+                  <span className="ln-chev">›</span>
+                </div>
+              );
+            })
+          )}
+
+          {userRole !== "teller" && (
+            <div className="ln-action-bar">
+              <button className="ln-act-btn new-loan" onClick={openNewLoan}>
+                <span className="sign">＋</span> New loan
+              </button>
+            </div>
+          )}
+        </>
+      ) : (
+      <>
       {getCount("pending") > 0 && (
         <div style={{ ...styles.alert, marginBottom: 20 }}>
           <Icon name="alert" size={16} />
@@ -1605,12 +1749,13 @@ export default function Loans({ showToast }) {
                     <th style={{ textAlign: "right" }}>Principal</th>
                     <th style={{ textAlign: "right" }}>Interest</th>
                     <th style={{ textAlign: "right" }}>Balance After</th>
+                    <th>Print</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filteredPayments.length === 0 ? (
                     <tr>
-                      <td colSpan="8" style={{ textAlign: "center", padding: "32px", color: "var(--text-subtle)" }}>
+                      <td colSpan="9" style={{ textAlign: "center", padding: "32px", color: "var(--text-subtle)" }}>
                         No payments found
                       </td>
                     </tr>
@@ -1625,6 +1770,16 @@ export default function Loans({ showToast }) {
                         <td style={{ textAlign: "right" }}>{fmtCur(p.principalPart)}</td>
                         <td style={{ textAlign: "right", color: "#10b981" }}>{fmtCur(p.interestPart)}</td>
                         <td style={{ textAlign: "right", fontWeight: 600 }}>{fmtCur(p.balanceAfter)}</td>
+                        <td>
+                          <button
+                            className="btn-export"
+                            style={{ padding: "6px 10px", fontSize: 12 }}
+                            data-testid={`loan-tx-print-${p.id}`}
+                            onClick={() => printReceipt(buildRepaymentReceipt(p, settings))}
+                          >
+                            Print
+                          </button>
+                        </td>
                       </tr>
                     ))
                   )}
@@ -1879,19 +2034,51 @@ export default function Loans({ showToast }) {
       )}
       </>
       )}
+      </>
+      )}
 
       {/* ── FULL‑SCREEN LOAN DETAIL MODAL ── */}
       {detailLoan && (
-        <div style={overlayStyle} onClick={() => setDetailModalLoan(null)}>
-          <div style={modalStyle} onClick={(e) => e.stopPropagation()}>
+        <div
+          className={isMobile ? "ln-sheet-overlay" : undefined}
+          style={isMobile ? undefined : overlayStyle}
+          onClick={() => setDetailModalLoan(null)}
+        >
+          <div
+            className={isMobile ? "ln-sheet" : undefined}
+            style={isMobile ? undefined : modalStyle}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {isMobile && (
+              <>
+                <div className="ln-sheet-handle" />
+                <div className="ln-sheet-head">
+                  <button className="ln-sheet-btn" aria-label="Close" onClick={() => setDetailModalLoan(null)}>
+                    ✕
+                  </button>
+                  <div className="ln-sheet-title">Loan details</div>
+                  <button
+                    className="ln-sheet-btn"
+                    aria-label="Print loan documents"
+                    onClick={() => setPrintPicker({ title: "Print loan documents", items: loanPrintMenu(detailLoan) })}
+                  >
+                    <Icon name="printer" size={15} />
+                  </button>
+                </div>
+              </>
+            )}
+
+            <div className={isMobile ? "ln-sheet-body" : undefined}>
+            {!isMobile && (
+            <>
             <button
               style={{
                 ...styles.modalClose,
-                position: isMobile ? "sticky" : "absolute",
-                top: isMobile ? 12 : 16,
-                right: isMobile ? 12 : 16,
+                position: "absolute",
+                top: 16,
+                right: 16,
                 zIndex: 10,
-                background: isMobile ? "#f1f5f9" : "transparent",
+                background: "transparent",
               }}
               onClick={() => setDetailModalLoan(null)}
             >
@@ -1905,7 +2092,7 @@ export default function Loans({ showToast }) {
                 justifyContent: "space-between",
                 gap: 12,
                 marginBottom: 20,
-                paddingRight: isMobile ? 44 : 40,
+                paddingRight: 40,
               }}
             >
               <h2 style={{ ...styles.modalTitle, marginBottom: 0 }}>
@@ -1918,6 +2105,117 @@ export default function Loans({ showToast }) {
                 <Icon name="printer" size={15} /> Print
               </button>
             </div>
+            </>
+            )}
+
+            {isMobile && (
+              <>
+                <section className="ln-dhero">
+                  <div className="ln-dh-top">
+                    <div className="ln-dh-avatar">
+                      {(detailLoan.customer || "?")
+                        .trim()
+                        .split(/\s+/)
+                        .map((w) => w[0])
+                        .slice(0, 2)
+                        .join("")
+                        .toUpperCase()}
+                    </div>
+                    <div className="ln-dh-id">
+                      <div className="ln-dh-name">{detailLoan.customer}</div>
+                      <div className="ln-dh-meta">
+                        {detailLoan.loanId} ·{" "}
+                        {LOAN_TYPES.find((t) => t.value === detailLoan.type)?.label ||
+                          detailLoan.type ||
+                          "Standard"}
+                      </div>
+                    </div>
+                    <span className={`ln-status ${detailLoan.status}`}>{detailLoan.status}</span>
+                  </div>
+                  <div className="ln-dh-stats">
+                    {detailLoan.status === "pending" ? (
+                      <>
+                        <div>
+                          <div className="ln-dh-label">Requested</div>
+                          <div className="ln-dh-value">{fmtCur(detailLoan.amount)}</div>
+                        </div>
+                        <div>
+                          <div className="ln-dh-label">Term</div>
+                          <div className="ln-dh-value">
+                            {detailLoan.term}{" "}
+                            {String(detailLoan.type || "").includes("weekly") ? "wk" : "mo"}
+                          </div>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div>
+                          <div className="ln-dh-label">Loan amount</div>
+                          <div className="ln-dh-value">{fmtCur(detailLoan.amount)}</div>
+                        </div>
+                        <div>
+                          <div className="ln-dh-label">Balance</div>
+                          <div className="ln-dh-value green">{fmtCur(detailLoan.balance || 0)}</div>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                  {detailLoan.status === "active" && (
+                    <div className="ln-dh-progress">
+                      <div className="ln-dh-progress-bar">
+                        <div
+                          className="ln-dh-progress-fill"
+                          style={{ width: `${progressOf(detailLoan)}%` }}
+                        />
+                      </div>
+                      <div className="ln-dh-progress-meta">
+                        {progressOf(detailLoan)}% repaid · balance {fmtCur(detailLoan.balance || 0)}
+                      </div>
+                    </div>
+                  )}
+                  {detailLoan.status === "pending" && (
+                    <div className="ln-dh-note">Awaiting approval</div>
+                  )}
+                </section>
+
+                <div className="ln-action-row">
+                  {detailLoan.status === "pending" && userRole !== "teller" ? (
+                    <>
+                      <button
+                        className="ln-act-secondary"
+                        onClick={() => {
+                          setDetailModalLoan(null);
+                          openEditLoan(detailLoan);
+                        }}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        className="ln-act-danger"
+                        onClick={() => handleReject(detailLoan.id)}
+                      >
+                        Reject
+                      </button>
+                      <button
+                        className="ln-act-primary"
+                        onClick={() => handleApprove(detailLoan.id)}
+                      >
+                        Approve
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      className="ln-act-secondary"
+                      onClick={() =>
+                        setPrintPicker({ title: "Print loan documents", items: loanPrintMenu(detailLoan) })
+                      }
+                    >
+                      Print documents
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
 
             <div
               style={{
@@ -2004,7 +2302,7 @@ export default function Loans({ showToast }) {
                     <span style={{ fontWeight: 600 }}>{v}</span>
                   </div>
                 ))}
-                {detailLoan.status !== "pending" && (
+                {!isMobile && detailLoan.status !== "pending" && (
                   <div
                     style={{
                       marginTop: 12,
@@ -2024,14 +2322,16 @@ export default function Loans({ showToast }) {
                     />
                   </div>
                 )}
-                <div style={{ marginTop: 14, display: "flex", justifyContent: "center" }}>
-                  <button
-                    className="btn-export"
-                    onClick={() => setPrintPicker({ title: "Print loan documents", items: loanPrintMenu(detailLoan) })}
-                  >
-                    <Icon name="printer" size={15} /> Print documents
-                  </button>
-                </div>
+                {!isMobile && (
+                  <div style={{ marginTop: 14, display: "flex", justifyContent: "center" }}>
+                    <button
+                      className="btn-export"
+                      onClick={() => setPrintPicker({ title: "Print loan documents", items: loanPrintMenu(detailLoan) })}
+                    >
+                      <Icon name="printer" size={15} /> Print documents
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Guarantors */}
@@ -2074,10 +2374,13 @@ export default function Loans({ showToast }) {
               <PaymentHistory key={payRefresh} loan={detailLoan} />
             </div>
 
-            <div style={{ marginTop: 20, display: "flex", justifyContent: "flex-end" }}>
-              <button style={styles.btnSecondary} onClick={() => setDetailModalLoan(null)}>
-                Close
-              </button>
+            {!isMobile && (
+              <div style={{ marginTop: 20, display: "flex", justifyContent: "flex-end" }}>
+                <button style={styles.btnSecondary} onClick={() => setDetailModalLoan(null)}>
+                  Close
+                </button>
+              </div>
+            )}
             </div>
           </div>
         </div>
@@ -2291,7 +2594,7 @@ export default function Loans({ showToast }) {
                     admin confirms collection at approval) ── */}
               <div style={{ marginBottom: 14, gridColumn: "1/-1" }}>
                 <label style={styles.label}>
-                  Processing fee 
+                  Processing fee (collected separately at approval)
                 </label>
                 <div style={{ display: "flex", gap: 8 }}>
                   <select

@@ -1168,8 +1168,8 @@ import { exportExcel, beginPrint, printSavingsReceipt, printSavingsLedger, print
 import PrintPicker from "../components/common/PrintPicker.jsx";
 import { withRunningBalance, openingBalanceOf } from "../utils/savingsCycles";
 import { visibleFor } from "../utils/registry.js";
-import { can } from "../utils/permissions";
 import './savingsStyle.css'
+import './savingsMobile.css'
 import { getPhotoUrl } from "../components/common/PhotoUpload.jsx";
 
 const CYCLE_SIZE = 31;
@@ -1285,7 +1285,7 @@ export default function Savings({ showToast }) {
     customers, settings, savingsTransactions, 
     recordSavingsDeposit, recordSavingsWithdrawal, updateCustomer, 
     updateSavingsTransaction,
-    loading, currentUser, userRole 
+    loading, userRole 
   } = useApp();
 
   const [search, setSearch] = useState("");
@@ -2010,13 +2010,13 @@ export default function Savings({ showToast }) {
               <table className="global-table">
                 <thead>
                   <tr>
-                    <th>Date</th><th>Member ID</th><th>Member</th><th>Type</th><th style={{ textAlign: "right" }}>Amount</th><th>Description</th><th style={{ textAlign: "right" }}>Balance After</th>
+                    <th>Date</th><th>Member ID</th><th>Member</th><th>Type</th><th style={{ textAlign: "right" }}>Amount</th><th>Description</th><th style={{ textAlign: "right" }}>Balance After</th><th>Print</th>
                   </tr>
                 </thead>
                 <tbody>
                   {dayTxs.length === 0 ? (
                     <tr>
-                      <td colSpan="7" style={{ textAlign: "center", padding: "32px", color: "var(--text-subtle)" }}>
+                      <td colSpan="8" style={{ textAlign: "center", padding: "32px", color: "var(--text-subtle)" }}>
                         No transactions found for this day.
                       </td>
                     </tr>
@@ -2032,6 +2032,29 @@ export default function Savings({ showToast }) {
                           <td style={{ textAlign: "right", fontWeight: 700, color: isDep ? "#10b981" : "#ef4444" }}>{isDep ? "+" : "−"}{fmtCur(tx.amount)}</td>
                           <td>{tx.description || "—"}</td>
                           <td style={{ textAlign: "right", fontWeight: 600 }}>{fmtCur(tx.balanceAfter)}</td>
+                          <td>
+                            <button
+                              className="btn-export"
+                              style={{ padding: "6px 10px", fontSize: 12 }}
+                              data-testid={`savings-tx-print-${tx.id}`}
+                              onClick={() =>
+                                printSavingsReceipt({
+                                  institutionName: settings?.savingsPrintName || settings?.institutionName || "Microfinance",
+                                  institutionAddress: settings?.address || "",
+                                  institutionPhone: settings?.phone || "",
+                                  logo: settings?.savingsPrintLogo || "",
+                                  isDeposit: tx.type !== "withdrawal",
+                                  member: { name: tx.customerName || "", memberId: tx.memberId || "" },
+                                  amount: Number(tx.amount || 0),
+                                  newBalance: Number(tx.balanceAfter || 0),
+                                  description: tx.description || "",
+                                  date: fmtDate(tx.date || tx.created),
+                                })
+                              }
+                            >
+                              Print
+                            </button>
+                          </td>
                         </tr>
                       );
                     })
@@ -2043,8 +2066,27 @@ export default function Savings({ showToast }) {
         </div>
       )}
 
-      {/* Ledger View */}
-      {tab === 'accounts' && viewCustomer && (
+      {/* Ledger View — mobile (≤767px) renders the redesigned member view */}
+      {tab === 'accounts' && viewCustomer && (isMobile ? (
+        <SavingsMemberMobile
+          viewCustomer={viewCustomer}
+          custTx={getCustTx(viewCustomer.id)}
+          userRole={userRole}
+          settings={settings}
+          memberTab={memberTab}
+          setMemberTab={setMemberTab}
+          activeCycleIdx={activeCycleIdx}
+          setActiveCycleIdx={setActiveCycleIdx}
+          openModal={openModal}
+          setEditAmountModal={setEditAmountModal}
+          setNewCustomAmount={setNewCustomAmount}
+          setPrintPicker={setPrintPicker}
+          memberStmtMenu={memberStmtMenu}
+          setEditTxModal={setEditTxModal}
+          setEditTxForm={setEditTxForm}
+          setViewCustomer={setViewCustomer}
+        />
+      ) : (
         <div>
           <button className="back-btn" onClick={() => setViewCustomer(null)}>← Back to accounts</button>
 
@@ -2252,7 +2294,7 @@ export default function Savings({ showToast }) {
           </div>
           )}
         </div>
-      )}
+      ))}
 
       <PrintPicker
         open={!!printPicker}
@@ -2431,6 +2473,446 @@ export default function Savings({ showToast }) {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+/* ══════════════════════════════════════════════════════════════════════
+   SavingsMemberMobile — the customer cycle view, redesigned for phones
+   (≤767px). Mirrors the approved mobile preview: hero, segmented tabs,
+   cycle chip strip + 31-segment summary, stacked entries, day-navigated
+   transaction cards and a sticky Deposit/Withdraw bar. Desktop keeps the
+   original markup above — this component is only rendered when isMobile.
+   ══════════════════════════════════════════════════════════════════════ */
+function SavingsMemberMobile({
+  viewCustomer,
+  custTx,
+  userRole,
+  settings,
+  memberTab,
+  setMemberTab,
+  activeCycleIdx,
+  setActiveCycleIdx,
+  openModal,
+  setEditAmountModal,
+  setNewCustomAmount,
+  setPrintPicker,
+  memberStmtMenu,
+  setEditTxModal,
+  setEditTxForm,
+  setViewCustomer,
+}) {
+  const [mPeriod, setMPeriod] = useState("all"); // all | week | month | last | custom
+  const [mFrom, setMFrom] = useState("");
+  const [mTo, setMTo] = useState("");
+  const [mDay, setMDay] = useState(null);
+
+  const cycles = getCycles(custTx);
+  let idx = activeCycleIdx;
+  if (idx === null || idx === undefined || idx < 0 || idx >= cycles.length) idx = cycles.length - 1;
+  const cy = cycles[idx] || { deposits: [], withdrawals: [], number: 1, clientTotal: 0, adminTotal: 0, complete: false };
+  const pct = Math.round((cy.deposits.length / CYCLE_SIZE) * 100);
+  const clientAll = cycles.reduce((s, c) => s + c.clientTotal, 0) + openingBalanceOf(custTx);
+  const adminAll = cycles.reduce((s, c) => s + c.adminTotal, 0);
+
+  /* ── entries of the selected cycle with running client balance ── */
+  const combined = [
+    ...cy.deposits.map((d) => ({ ...d, isDep: true })),
+    ...cy.withdrawals.map((w) => ({ ...w, isDep: false })),
+  ].sort(
+    (a, b) =>
+      String(a.date || "").localeCompare(String(b.date || "")) ||
+      String(a.created || "").localeCompare(String(b.created || ""))
+  );
+  const buildEntries = () => {
+    let run = 0;
+    for (let i = 0; i < idx; i++) run += cycles[i].clientTotal;
+    let depCount = 0;
+    const out = [];
+    combined.forEach((tx) => {
+      let isAdmin = false;
+      if (tx.isDep) {
+        depCount += 1;
+        isAdmin = depCount === CYCLE_SIZE;
+        if (!isAdmin) run += tx.amount;
+      } else {
+        run -= tx.amount;
+      }
+      const isEditable = tx.isDep && !isAdmin && userRole !== "teller" && !isLocked(tx);
+      out.push({ tx, no: tx.isDep ? depCount : null, isAdmin, bal: run, isEditable });
+    });
+    return out;
+  };
+  const entries = buildEntries();
+
+  /* ── transactions: period filter + day navigation ── */
+  const pad = (n) => String(n).padStart(2, "0");
+  const nowD = new Date();
+  const weekStart = new Date(nowD);
+  const dow = (weekStart.getDay() + 6) % 7; // Monday-first
+  weekStart.setDate(weekStart.getDate() - dow);
+  const weekStartS = `${weekStart.getFullYear()}-${pad(weekStart.getMonth() + 1)}-${pad(weekStart.getDate())}`;
+  const monthS = `${nowD.getFullYear()}-${pad(nowD.getMonth() + 1)}`;
+  const prevD = new Date(nowD.getFullYear(), nowD.getMonth() - 1, 1);
+  const lastS = `${prevD.getFullYear()}-${pad(prevD.getMonth() + 1)}`;
+
+  const mFiltered = custTx.filter((t) => {
+    const d = String(t.date || "");
+    if (!d) return false;
+    if (mPeriod === "week") return d >= weekStartS;
+    if (mPeriod === "month") return d.startsWith(monthS);
+    if (mPeriod === "last") return d.startsWith(lastS);
+    if (mPeriod === "custom") return (!mFrom || d >= mFrom) && (!mTo || d <= mTo);
+    return true;
+  });
+  const mDates = [...new Set(mFiltered.map((t) => t.date))].sort().reverse();
+  const activeDate = mDates.includes(mDay) ? mDay : mDates[0] || null;
+  const dayTx = mFiltered
+    .filter((t) => t.date === activeDate)
+    .sort(
+      (a, b) =>
+        String(b.created || "").localeCompare(String(a.created || "")) ||
+        String(b.id || "").localeCompare(String(a.id || ""))
+    );
+  const dayDep = dayTx.filter((t) => t.type === "deposit").reduce((s, t) => s + Number(t.amount || 0), 0);
+  const dayWdr = dayTx.filter((t) => t.type === "withdrawal").reduce((s, t) => s + Number(t.amount || 0), 0);
+  const dayNet = dayDep - dayWdr;
+
+  const dnLabel = activeDate
+    ? new Date(`${activeDate}T00:00:00`).toLocaleDateString("en-GB", {
+        weekday: "long", day: "numeric", month: "long", year: "numeric",
+      })
+    : "—";
+  const activeIdx = activeDate ? mDates.indexOf(activeDate) : -1;
+
+  const printDayCard = (t) =>
+    printSavingsReceipt({
+      institutionName: settings?.savingsPrintName || settings?.institutionName || "Microfinance",
+      institutionAddress: settings?.address || "",
+      institutionPhone: settings?.phone || "",
+      logo: settings?.savingsPrintLogo || "",
+      isDeposit: t.type !== "withdrawal",
+      member: { name: viewCustomer.name, memberId: viewCustomer.memberId || "" },
+      amount: Number(t.amount || 0),
+      newBalance: Number(t.balanceAfter || 0),
+      description: t.description || "",
+      date: fmtDate(t.date || t.created),
+    });
+
+  const segBtn = (id, label) => (
+    <button
+      key={id}
+      className={`sm-seg ${memberTab === id ? "active" : ""}`}
+      onClick={() => setMemberTab(id)}
+    >
+      {label}
+    </button>
+  );
+
+  const periodChip = (id, label) => (
+    <button
+      key={id}
+      className={`sm-chip ${mPeriod === id ? "active" : ""}`}
+      onClick={() => setMPeriod(id)}
+    >
+      {label}
+    </button>
+  );
+
+  return (
+    <div className="sm-page">
+      <button className="back-btn" onClick={() => setViewCustomer(null)}>← Back to accounts</button>
+
+      {/* ── hero ── */}
+      <section className="sm-hero">
+        <div className="sm-hero-top">
+          <div className="sm-avatar">{initials(viewCustomer.name)}</div>
+          <div className="sm-hero-id">
+            <div className="sm-hero-name">{viewCustomer.name}</div>
+            <div className="sm-hero-meta">
+              {viewCustomer.memberId} · {viewCustomer.phone || "—"}
+            </div>
+          </div>
+          <button
+            className="sm-chip-edit"
+            onClick={() => {
+              setEditAmountModal(viewCustomer);
+              setNewCustomAmount(viewCustomer.customAmount || 0);
+            }}
+          >
+            {fmtCur(viewCustomer.customAmount || 0)} / dep ✎
+          </button>
+        </div>
+        <div className="sm-hero-stats">
+          <div>
+            <div className="sm-hs-label">Client balance</div>
+            <div className="sm-hs-value green">{fmtCur(clientAll)}</div>
+          </div>
+          <div>
+            <div className="sm-hs-label">To admin</div>
+            <div className="sm-hs-value amber">{fmtCur(adminAll)}</div>
+          </div>
+        </div>
+      </section>
+
+      {/* ── segmented tabs ── */}
+      <div className="sm-segmented">
+        {segBtn("grid", "Savings")}
+        {segBtn("transactions", "Transactions")}
+      </div>
+
+      {/* ── Savings: cycles ── */}
+      {memberTab === "grid" && (
+        <>
+          <div className="sm-strip">
+            {cycles.map((c, i) => (
+              <button
+                key={i}
+                className={`sm-cchip ${c.complete ? "complete" : ""} ${i === idx ? "active" : ""}`}
+                onClick={() => setActiveCycleIdx(i)}
+              >
+                <span className="cc-num">C{c.number}</span>
+                <span className="cc-sub">
+                  {c.complete ? "✓ 31" : c.deposits.length ? `${c.deposits.length}/31` : "new"}
+                </span>
+              </button>
+            ))}
+          </div>
+
+          {/* cycle summary card + 31-segment bar */}
+          <div className="sm-card">
+            <div className="sm-cc-head">
+              <div>
+                <div className="sm-cc-title">
+                  Cycle {cy.number}
+                  {cy.complete ? " · complete" : ""}
+                </div>
+                <div className="sm-cc-sub">
+                  {cy.deposits.length} of {CYCLE_SIZE} deposits
+                </div>
+              </div>
+              <div className="sm-cc-pct">{pct}%</div>
+            </div>
+            <div className="sm-segments">
+              {Array.from({ length: CYCLE_SIZE }, (_, i) => {
+                const n = i + 1;
+                const filled = n <= cy.deposits.length;
+                const isAdminSeg = n === CYCLE_SIZE;
+                return (
+                  <i
+                    key={n}
+                    className={filled ? (isAdminSeg ? "admin" : "on") : ""}
+                  />
+                );
+              })}
+            </div>
+            <div className="sm-cc-foot">
+              <div className="sm-cc-stat">
+                <span>Client</span>
+                <b className="sm-green">{fmtCur(cy.clientTotal)}</b>
+              </div>
+              <div className="sm-cc-stat">
+                <span>Admin</span>
+                <b className="sm-amber">{fmtCur(cy.adminTotal)}</b>
+              </div>
+            </div>
+          </div>
+
+          <div className="sm-list-head">
+            <span>Cycle entries</span>
+            <span className="muted">{entries.length}</span>
+          </div>
+
+          <div className="sm-tx-list">
+            {entries.length === 0 ? (
+              <div className="sm-empty">No entries in this cycle yet.</div>
+            ) : (
+              entries.map(({ tx, no, isAdmin, bal, isEditable }) => {
+                const isDep = tx.isDep;
+                const cls = !isDep ? "wd" : isAdmin ? "admin" : "";
+                const idxLabel = isDep ? (isAdmin ? "31" : no) : "−";
+                const amtCls = isDep ? (isAdmin ? "adm" : "pos") : "neg";
+                const sign = isDep ? "+" : "−";
+                const note = isAdmin ? "→ Admin" : `Bal ${fmtCur(bal)}`;
+                return (
+                  <div key={tx.id} className="sm-tx-row">
+                    <div className={`sm-tx-index ${cls}`}>{idxLabel}</div>
+                    <div className="sm-tx-body">
+                      <div className="sm-tx-date">{fmtDay(tx.date)}</div>
+                      <div className="sm-tx-desc">
+                        {tx.description || "—"}
+                        {isAdmin && <span className="to-admin">admin</span>}
+                      </div>
+                    </div>
+                    <div className="sm-tx-amounts">
+                      <div className={`sm-tx-amt ${amtCls}`}>
+                        {sign}
+                        {fmtCur(tx.amount)}
+                      </div>
+                      <div className="sm-tx-bal">{note}</div>
+                    </div>
+                    {isEditable && (
+                      <button
+                        className="sm-tx-edit"
+                        onClick={() => {
+                          setEditTxModal(tx);
+                          setEditTxForm({ amount: tx.amount, description: tx.description || "" });
+                        }}
+                      >
+                        ✎
+                      </button>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {cy.complete ? (
+            <div className="sm-pending done">
+              Cycle complete ✓ · the 31st deposit went to admin income.
+            </div>
+          ) : (
+            <div className="sm-pending">
+              <b>{CYCLE_SIZE - cy.deposits.length}</b> more deposit
+              {CYCLE_SIZE - cy.deposits.length === 1 ? "" : "s"} to close this cycle.
+              The 31st goes to admin income.
+            </div>
+          )}
+        </>
+      )}
+
+      {/* ── Transactions: day-navigated cards ── */}
+      {memberTab === "transactions" && (
+        <>
+          <div className="sm-chips">
+            {periodChip("all", "All time")}
+            {periodChip("week", "This week")}
+            {periodChip("month", "This month")}
+            {periodChip("last", "Last month")}
+            {periodChip("custom", "Custom…")}
+          </div>
+
+          {mPeriod === "custom" && (
+            <div className="sm-range">
+              <input
+                type="date"
+                aria-label="From date"
+                value={mFrom}
+                onChange={(e) => setMFrom(e.target.value)}
+              />
+              <input
+                type="date"
+                aria-label="To date"
+                value={mTo}
+                onChange={(e) => setMTo(e.target.value)}
+              />
+            </div>
+          )}
+
+          <div className="sm-datenav">
+            <button
+              className="sm-dn-btn"
+              aria-label="Older"
+              disabled={activeIdx >= mDates.length - 1}
+              onClick={() => activeIdx < mDates.length - 1 && setMDay(mDates[activeIdx + 1])}
+            >
+              ‹
+            </button>
+            <div className="sm-dn-label">{dnLabel}</div>
+            <button
+              className="sm-dn-btn"
+              aria-label="Newer"
+              disabled={activeIdx <= 0}
+              onClick={() => activeIdx > 0 && setMDay(mDates[activeIdx - 1])}
+            >
+              ›
+            </button>
+          </div>
+
+          <div className="sm-day-stats">
+            <div className="sm-ds-card">
+              <div className="sm-ds-l">Deposits</div>
+              <div className="sm-ds-v pos">+{fmtCur(dayDep).replace(`${settings?.currency || "GHS"} `, "")}</div>
+            </div>
+            <div className="sm-ds-card">
+              <div className="sm-ds-l">Withdrawals</div>
+              <div className="sm-ds-v neg">−{fmtCur(dayWdr).replace(`${settings?.currency || "GHS"} `, "")}</div>
+            </div>
+            <div className="sm-ds-card">
+              <div className="sm-ds-l">Net</div>
+              <div className={`sm-ds-v ${dayNet >= 0 ? "pos" : "neg"}`}>
+                {dayNet >= 0 ? "+" : "−"}
+                {fmtCur(Math.abs(dayNet)).replace(`${settings?.currency || "GHS"} `, "")}
+              </div>
+            </div>
+          </div>
+
+          <div className="sm-list-head">
+            <span>Transactions</span>
+            <span className="sm-head-right">
+              <button
+                className="sm-icon-btn"
+                aria-label="Print statement"
+                onClick={() => setPrintPicker({ title: "Print statement", items: memberStmtMenu })}
+              >
+                🖨
+              </button>
+              <span className="muted">{dayTx.length}</span>
+            </span>
+          </div>
+
+          <div className="sm-tx-list">
+            {dayTx.length === 0 ? (
+              <div className="sm-empty">No transactions on this day.</div>
+            ) : (
+              dayTx.map((t) => {
+                const kind = t.type === "withdrawal" ? "wd" : t.type === "opening" ? "opening" : "dep";
+                const isDep = t.type !== "withdrawal";
+                const sign = isDep ? "+" : "−";
+                return (
+                  <article key={t.id} className="sm-txcard">
+                    <div className="sm-tc-row">
+                      <div className="sm-tc-info">
+                        <span className={`sm-badge ${kind}`}>
+                          {t.type === "opening" ? "Opening" : isDep ? "Deposit" : "Withdrawal"}
+                        </span>
+                        <div className="sm-tc-member">{viewCustomer.name}</div>
+                        <div className="sm-tc-desc">{t.description || "—"}</div>
+                      </div>
+                      <div className="sm-tc-figures">
+                        <div className={`sm-tc-amt ${isDep ? "pos" : "neg"}`}>
+                          {sign}
+                          {fmtCur(t.amount)}
+                        </div>
+                        <div className="sm-tc-bal">
+                          Bal {t.balanceAfter != null ? fmtCur(t.balanceAfter) : "—"}
+                        </div>
+                      </div>
+                      <button
+                        className="sm-tc-print"
+                        aria-label="Print receipt"
+                        onClick={() => printDayCard(t)}
+                      >
+                        🖨
+                      </button>
+                    </div>
+                  </article>
+                );
+              })
+            )}
+          </div>
+        </>
+      )}
+
+      {/* ── sticky actions ── */}
+      <div className="sm-action-bar">
+        <button className="sm-act-btn deposit" onClick={() => openModal("deposit", viewCustomer)}>
+          <span className="sign">＋</span> Deposit
+        </button>
+        <button className="sm-act-btn withdraw" onClick={() => openModal("withdrawal", viewCustomer)}>
+          <span className="sign">−</span> Withdraw
+        </button>
+      </div>
     </div>
   );
 }

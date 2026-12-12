@@ -51,12 +51,12 @@ export function can(role, action) {
  */
 export function allowedNavItems(role) {
   const ALL = [
-    "dashboard", "loans", "loanCustomers", "savings", "savingsCustomers", "shares",
+    "dashboard", "dailyTransactions", "loans", "loanCustomers", "savings", "savingsCustomers", "shares",
     "employees", "reports", "accounting", "activitylog", "settings",
   ];
   if (role === "admin")   return ALL;
-  if (role === "manager") return ["dashboard","loans","loanCustomers","savings","savingsCustomers","shares","employees","reports","accounting","activitylog"];
-  if (role === "teller")  return ["dashboard","loans","loanCustomers","savings","savingsCustomers","shares"];
+  if (role === "manager") return ["dashboard","dailyTransactions","loans","loanCustomers","savings","savingsCustomers","shares","employees","reports","accounting","activitylog"];
+  if (role === "teller")  return ["dashboard","dailyTransactions","loans","loanCustomers","savings","savingsCustomers","shares","settings"];
   if (role === "auditor") return ["dashboard","reports","accounting","activitylog"];
   return ALL; // fallback — show everything
 }

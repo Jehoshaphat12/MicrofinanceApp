@@ -674,7 +674,7 @@ try {
   // ── SAVINGS: picker opens, Escape closes ──
   await nav("Savings");
   console.log("STEP: savings → Transactions tab");
-  await page.locator('button:has-text("Transactions")').first().click({ timeout: 8000 });
+  await page.locator('button:text-is("Transactions")').first().click({ timeout: 8000 });
   await page.waitForTimeout(500);
   console.log("STEP: savings toolbar Print click");
   await page.locator('button:has-text("Print")').first().click({ timeout: 8000 });
@@ -1044,25 +1044,38 @@ try {
     ? ok("REGISTRY: savings customer hidden from Loan Customers page")
     : fail("REGISTRY: loan page", "savings-only customer leaked into Loan Customers");
 
-  // Loans member picker: legacy members still visible, savings-only hidden
+  // Loans member picker: strict — only loan-tagged members ("loan"/"both");
+  // legacy untagged and savings-only members are hidden
   await nav("Loans");
   await page.locator('button:has-text("New Loan")').first().click({ timeout: 8000 });
   await page.waitForSelector('.m-select-input', { timeout: 8000 });
   const msInput = page.locator('.m-select-input').first();
   await msInput.click();
+  await msInput.fill("Kofi");
+  await page.waitForTimeout(400);
+  const loanTaggedShown = (await page.locator('.m-select-item:has-text("Kofi")').count()) > 0;
   await msInput.fill("Afua");
   await page.waitForTimeout(400);
-  const legacyShown = (await page.locator('.m-select-item:has-text("Afua")').count()) > 0;
+  const legacyHidden = (await page.locator('.m-select-item:has-text("Afua")').count()) === 0;
   await msInput.fill("Reg Save");
   await page.waitForTimeout(400);
   const savingsHidden =
     (await page.locator('.m-select-item:has-text("Reg Save")').count()) === 0 &&
     (await page.locator('.m-select-empty').count()) > 0;
-  legacyShown && savingsHidden
-    ? ok("REGISTRY: Loans picker keeps legacy members, hides savings-only")
-    : fail("REGISTRY: Loans picker", `legacy=${legacyShown} hidden=${savingsHidden}`);
+  loanTaggedShown && legacyHidden && savingsHidden
+    ? ok("REGISTRY: Loans picker strict — loan-tagged shown, legacy & savings-only hidden")
+    : fail("REGISTRY: Loans picker", `loanTagged=${loanTaggedShown} legacyHidden=${legacyHidden} savingsHidden=${savingsHidden}`);
   await page.locator('button:text-is("Cancel")').first().click({ timeout: 8000 });
   await page.waitForTimeout(400);
+
+  // Loan Customers LIST is strict too: untagged legacy members live on the
+  // Savings side only
+  await nav("Loan Customers");
+  await page.locator('input[placeholder*="Search by name"]').fill("Afua");
+  await page.waitForTimeout(400);
+  !(await page.locator("body").innerText()).includes("Afua Danso")
+    ? ok("REGISTRY: Loan Customers list hides legacy untagged members")
+    : fail("REGISTRY: loan list", "legacy untagged customer still visible");
 
   // The opening balance really shows on the Savings page (tx-derived)
   await nav("Savings");
@@ -1273,6 +1286,36 @@ try {
     ? ok("TELLER: over-threshold amount goes to approval queue")
     : fail("TELLER: approval queue", pendTxt.slice(0, 120).replace(/\n/g, "|"));
 
+  // ── repayment opens its OWN modal; only LOAN-registry customers listed ──
+  await tp.locator('[data-testid="teller-action-repayment"]').click();
+  await tp.locator('[data-testid="teller-repay-modal"]').waitFor({ state: "visible", timeout: 5000 });
+  (await tp.locator('[data-testid="teller-tx-modal"]').count()) === 0
+    ? ok("TELLER: repayment opens a SEPARATE modal (savings dialog closed)")
+    : fail("TELLER: repayment modal", "savings dialog still open");
+  await tp.locator('[data-testid="teller-repay-member"]').fill("Kwabena");
+  await tp.waitForTimeout(300);
+  const repayLoanN = await tp.locator('[data-testid="teller-repay-member-option"]').count();
+  repayLoanN >= 1
+    ? ok("TELLER: repayment picker lists loan-registry customer", `Kwabena ×${repayLoanN}`)
+    : fail("TELLER: repayment picker", "loan customer missing");
+  await tp.locator('[data-testid="teller-repay-member"]').fill("Sena");
+  await tp.waitForTimeout(300);
+  const repayHiddenN = await tp.locator('[data-testid="teller-repay-member-option"]').count();
+  repayHiddenN === 0
+    ? ok("TELLER: repayment picker hides untagged/savings-only members")
+    : fail("TELLER: repayment filter", `Sena shown ×${repayHiddenN}`);
+  await tp.locator('[data-testid="teller-repay-modal"] button:has-text("Cancel")').click();
+  // savings deposit dialog still searches EVERY customer
+  await tp.locator('[data-testid="teller-action-deposit"]').click();
+  await tp.locator('[data-testid="teller-tx-modal"]').waitFor({ state: "visible", timeout: 5000 });
+  await tp.locator('[data-testid="teller-tx-member"]').fill("Sena");
+  await tp.waitForTimeout(300);
+  const savAllN = await tp.locator('[data-testid="teller-tx-member-option"]').count();
+  savAllN >= 1
+    ? ok("TELLER: savings picker unchanged — every customer searchable", `Sena ×${savAllN}`)
+    : fail("TELLER: savings picker", "Sena missing from deposit search");
+  await tp.locator('[data-testid="teller-tx-modal"] button:has-text("Cancel")').click();
+
   // cash drawer: open with float, close balanced
   await tp.locator('[data-testid="teller-open-drawer"]').click();
   await tp.locator('[data-testid="teller-float-input"]').fill("1000");
@@ -1288,6 +1331,45 @@ try {
     ? ok("TELLER: end-of-day count balances (variance 0)")
     : fail("TELLER: drawer close", drTxt.slice(0, 120).replace(/\n/g, "|"));
 
+  // ── desk toggle: My Transactions Today splits savings ↔ loans ──
+  await tp.locator('[data-testid="teller-today-tab-loans"]').click();
+  const deskLoansTxt = (await tp.locator('[data-testid="teller-today-table"]').innerText()).toLowerCase();
+  !deskLoansTxt.includes("deposit")
+    ? ok("TELLER: desk Loans toggle shows no savings rows")
+    : fail("TELLER: desk toggle", "deposit visible on Loans side");
+  await tp.locator('[data-testid="teller-today-tab-savings"]').click();
+  const deskSavTxt = (await tp.locator('[data-testid="teller-today-table"]').innerText()).toLowerCase();
+  deskSavTxt.includes("deposit") && !deskSavTxt.includes("repayment")
+    ? ok("TELLER: desk Savings toggle shows deposits only")
+    : fail("TELLER: desk toggle", deskSavTxt.slice(0, 120).replace(/\n/g, "|"));
+
+  // ── dedicated Daily Transactions page (teller = own transactions) ──
+  await tp.locator("nav button", { hasText: /^Daily Transactions$/ }).first().click();
+  await tp.waitForSelector('[data-testid="daily-transactions"]', { timeout: 5000 });
+  const dtSavTxt = (await tp.locator('[data-testid="daily-tx-table"]').innerText()).toLowerCase();
+  dtSavTxt.includes("deposit")
+    ? ok("TELLER: Daily Transactions — savings list default (own deposit)")
+    : fail("TELLER: daily page", dtSavTxt.slice(0, 120).replace(/\n/g, "|"));
+  await tp.locator('[data-testid="daily-tab-loans"]').click();
+  const dtLoanTxt = (await tp.locator('[data-testid="daily-tx-table"]').innerText()).toLowerCase();
+  !dtLoanTxt.includes("deposit") && !dtLoanTxt.includes("withdrawal")
+    ? ok("TELLER: Daily Transactions — loans list separate from savings")
+    : fail("TELLER: daily loans", dtLoanTxt.slice(0, 120).replace(/\n/g, "|"));
+
+  // per-row Print opens the real receipt document
+  await tp.locator('[data-testid="daily-tab-savings"]').click();
+  const [tPrintPop] = await Promise.all([
+    tp.waitForEvent("popup", { timeout: 8000 }),
+    tp.locator('[data-testid="daily-tx-table"] button:has-text("Print")').first().click(),
+  ]);
+  await tPrintPop.waitForLoadState("domcontentloaded", { timeout: 8000 });
+  const tPrintHtml = await tPrintPop.content();
+  tPrintHtml.includes("CUSTOMER COPY") && tPrintHtml.includes("OFFICE COPY") &&
+  (tPrintHtml.includes("SAVINGS DEPOSIT") || tPrintHtml.includes("SAVINGS WITHDRAWAL"))
+    ? ok("TELLER: daily-tx Print = ORIGINAL two-copy savings receipt", `len=${tPrintHtml.length}`)
+    : fail("TELLER: print receipt", `len=${tPrintHtml.length} not the original savings receipt`);
+  await tPrintPop.close();
+
   // ── dedicated teller settings: user menu never opens the admin page ──
   await tp.locator('[data-testid="header-user-menu"]').click();
   await tp.waitForSelector('[data-testid="header-user-dropdown"]', { timeout: 3000 });
@@ -1300,6 +1382,15 @@ try {
   tsTxt.includes("GHS 5,000") && tsTxt.includes("GHS 1,000")
     ? ok("TELLER: settings shows daily limit + approval threshold")
     : fail("TELLER: limits shown", tsTxt.slice(0, 160).replace(/\n/g, "|"));
+
+  // sidebar carries a Settings entry for tellers → opens the SAME teller settings
+  const navSetN = await tp.locator('nav button:has-text("Settings")').count();
+  navSetN >= 1
+    ? ok("TELLER: sidebar shows the Settings entry")
+    : fail("TELLER: sidebar settings", "no Settings button in teller nav");
+  await tp.locator('nav button:has-text("Settings")').first().click();
+  await tp.waitForSelector('[data-testid="teller-settings"]', { timeout: 5000 });
+  ok("TELLER: sidebar Settings opens the dedicated teller settings page");
 
   // change password: wrong current password rejected
   await tp.fill('[data-testid="teller-pw-current"]', "wrongpw");
@@ -1330,6 +1421,26 @@ try {
     ? ok("TELLER: password fields cleared after change")
     : fail("TELLER: fields cleared", `current=${cleared}`);
 
+  // restore the seed password so `teller@rant.com / password` keeps working
+  // after the run (the mock DB persists until the next reset)
+  await tp.fill('[data-testid="teller-pw-current"]', "TellerNew123");
+  await tp.fill('[data-testid="teller-pw-new"]', "password");
+  await tp.fill('[data-testid="teller-pw-confirm"]', "password");
+  await tp.locator('[data-testid="teller-pw-save"]').click();
+  try {
+    await tp.waitForFunction(
+      () => {
+        const el = document.querySelector('[data-testid="teller-pw-current"]');
+        return el && el.value === "";
+      },
+      null,
+      { timeout: 8000 }
+    );
+    ok("TELLER: seed password restored after test");
+  } catch {
+    fail("TELLER: restore password", "fields did not clear — seed password NOT restored");
+  }
+
   // admin approves the pending request from the Dashboard
   await nav("Dashboard");
   await page.locator('[data-testid="approvals-section"]').waitFor({ state: "visible", timeout: 8000 });
@@ -1341,6 +1452,37 @@ try {
   await page.waitForTimeout(800);
   const goneCount = await page.locator('[data-testid="approvals-section"]').count();
   goneCount === 0 ? ok("ADMIN: approval posts and clears the queue") : fail("ADMIN: approval", "section still visible");
+
+  // ── admin: shared Daily Transactions page (all tellers) ──
+  await nav("Daily Transactions");
+  await page.waitForSelector('[data-testid="daily-transactions"]', { timeout: 5000 });
+  await page.locator('[data-testid="daily-tab-loans"]').click();
+  const admLoanTxt = (await page.locator('[data-testid="daily-tx-table"]').innerText()).toLowerCase();
+  admLoanTxt.includes("repayment")
+    ? ok("ADMIN: Daily Transactions — repayments list populated")
+    : fail("ADMIN: daily loans", admLoanTxt.slice(0, 120).replace(/\n/g, "|"));
+  await page.locator('[data-testid="daily-tab-savings"]').click();
+  const admSavTxt = (await page.locator('[data-testid="daily-tx-table"]').innerText()).toLowerCase();
+  admSavTxt.includes("deposit") || admSavTxt.includes("withdrawal")
+    ? ok("ADMIN: Daily Transactions — savings list populated")
+    : fail("ADMIN: daily savings", admSavTxt.slice(0, 120).replace(/\n/g, "|"));
+
+  // ── admin ledgers: Print button on every transaction row ──
+  await nav("Loans");
+  await page.locator('[data-testid="tab-loans-transactions"]').click({ timeout: 8000 });
+  const loanPrintN = await page.locator('[data-testid="loans-payments-table"] [data-testid^="loan-tx-print"]').count();
+  loanPrintN > 0
+    ? ok("ADMIN: Loans Transactions ledger — Print on each row", `${loanPrintN} rows`)
+    : fail("ADMIN: loans print", "no Print buttons in payments table");
+
+  await nav("Savings");
+  await page.locator('button:text-is("Transactions")').first().click({ timeout: 8000 });
+  await page.waitForTimeout(500);
+  const savPrintN = await page.locator('[data-testid^="savings-tx-print"]').count();
+  savPrintN > 0
+    ? ok("ADMIN: Savings Transactions — Print on each row", `${savPrintN} rows`)
+    : fail("ADMIN: savings print", "no Print buttons in savings transactions");
+
   await tCtx.close();
 
   // ── popup-blocked environment (sandboxed preview): in-app document viewer ──
@@ -1374,7 +1516,7 @@ try {
   gone ? ok("BLOCKED: Close dismisses the viewer") : fail("BLOCKED: close", "fbOverlay still visible");
   await ctx2.close();
 } catch (e) {
-  fail("UNCAUGHT", e.message.split("\n")[0]);
+  fail("UNCAUGHT", e.message.split("\n").slice(0, 5).join(" ⏎ "));
 } finally {
   await browser.close();
   // leave the demo data clean (seed state) for humans

@@ -1,11 +1,47 @@
 # PocketBase Setup — Required Fields for the Updated App
 
 > ⚠️ **Do this before pointing the updated web app at your existing PocketBase.**
-> The app was rebuilt across several rounds; two collections now carry fields
-> that didn't exist in the original schema. Everything else in your PocketBase
-> is already compatible — no other collections, field types, or data changes are
-> needed. (Already added the first six fields in an earlier round? Skip them —
-> only the fee + capital fields below are new since then.)
+> The app was rebuilt across several rounds; newer rounds need extra
+> collections and fields (`audit_logs`, teller limits, registry fields…).
+> Run the **automatic updater** below — or work through the sections in order —
+> until a re-run reports *"Everything is already up to date"*.
+
+## ⚡ Automatic updater (recommended)
+
+Instead of adding everything by hand, run the updater — it creates any missing
+collections, adds any missing fields/options, and repairs known type mistakes:
+
+```bash
+# Node.js (Mac / Linux / Windows with Node installed)
+node update-pocketbase-schema.mjs                               # prompts for everything
+node update-pocketbase-schema.mjs http://127.0.0.1:8090 admin@example.com yourpw
+
+# Windows without Node.js — PowerShell (ships with every Windows PC)
+update-pocketbase-powershell.bat                                # double-click
+#   or: powershell -NoProfile -ExecutionPolicy Bypass -File update-pocketbase-schema.ps1
+
+# Windows with Node.js — double-click
+update-pocketbase.bat
+```
+
+> The Node (`.mjs`) and PowerShell (`.ps1`) versions are the same updater —
+> use whichever fits the machine. The `.ps1` needs nothing installed.
+
+It asks for your PocketBase URL and an **admin (superuser) account**
+(Admin UI → Settings → Superusers), then:
+
+- creates `cash_sessions`, `pending_approvals`, and `audit_logs` if missing;
+- adds every field and select option listed in this guide (teller limits,
+  `scheduleSplit`, `source`, the `opening` option, `role`, …);
+- **repairs `loan_payments.date`** if it is an `autodate` field — autodate
+  silently overwrites the date the app sends, and the Daily Transactions /
+  Teller Desk pages compare dates exactly, so payments would vanish from those
+  views — and rewrites existing timestamp values as `YYYY-MM-DD`;
+- changes **nothing else**: no amounts, balances, or existing field types are
+  touched (only those date strings are rewritten).
+
+Safe to re-run any time: a second run reports *"Everything is already up to
+date"*. Works with current PocketBase (v0.23+) and older v0.13–0.22 servers.
 
 ## Fields to add — 14 fields, 2 collections
 
@@ -120,8 +156,9 @@ the Teller Desk cannot save drawer sessions or approval requests.
 | decidedAt | text | ISO timestamp |
 | receiptNo | text | Receipt of the posted transaction (filled on approve) |
 
-> Each user record's `role` field (text) should use `teller` for teller
-> accounts — they log in and land on the Teller Desk.
+> Each user record's `role` field — **text or select** with the values
+> `admin`, `manager`, `auditor`, `teller` — should use `teller` for teller
+> accounts; they log in and land on the Teller Desk.
 
 ## Fields to add — Registries, Balance Lock & Weekly Split (4 fields + 1 option)
 
@@ -144,6 +181,42 @@ balance but is **never** company cash and never consumes a cycle slot.
 > If `type` is a select field, add `opening` to its options; if it is plain
 > text, there is nothing to do.
 
+## Fields to add — Activity Log & member details (1 collection + 4 fields)
+
+The Activity Log page and the savings *per-deposit amount* feature need these.
+Your schema may already have some — the updater adds only what's missing.
+
+### New collection: `audit_logs`
+
+| Field | Type | Notes |
+|-------|------|-------|
+| action | text | e.g. `LOAN_APPROVED`, `CUSTOMER_CREATED` |
+| entity | text | Collection name, e.g. `loans` |
+| entityId | text | Record ID the action touched |
+| details | text (size ≥ 500000) | JSON string with amounts/names |
+| performedBy | text | Username of who did it |
+| performedByRole | text | Their role (`admin` / `teller` / …) |
+
+> Without this collection the app still runs — logging failures are swallowed —
+> but **Activity Log stays empty** and every action is lost.
+
+### Fields to add
+
+| Collection | Field | Type | Notes |
+|------------|-------|------|-------|
+| `savings_transactions` | `performedBy` | text | User ID of the teller/admin |
+| `savings_transactions` | `performedByName` | text | Display name shown on transactions |
+| `customers` | `customAmount` | number | Per-deposit target amount on the member (Savings page chip) |
+| `users` | `role` | text **or** select `admin`, `manager`, `auditor`, `teller` | `teller` lands on the Teller Desk |
+
+### ⚠️ `loan_payments.date` must be plain **text**
+
+It must be a **text** field holding `YYYY-MM-DD` — **not** an `autodate`
+field. Autodate replaces the date the app sends with a creation timestamp, and
+the Daily Transactions + Teller Desk pages compare dates exactly (`===`), so
+every loan payment would disappear from those views. The automatic updater
+converts the field and rewrites existing values automatically.
+
 ## If you skip this
 
 Depending on your PocketBase version, either:
@@ -162,8 +235,8 @@ writes:
   work with no schema change;
 - loan payments (`receiptNo`, `principalPart`, `interestPart`,
   `balanceBefore`/`balanceAfter`…), loan schedule rows, guarantors;
-- savings & share transactions, employees, audit-log actions — all unchanged
-  from the app you ran before;
+- savings & share transactions, employees — unchanged from the app you ran
+  before (their audit fields are listed above);
 - `customers.photo` (file field) already exists — the member picker's profile
   photos use it.
 

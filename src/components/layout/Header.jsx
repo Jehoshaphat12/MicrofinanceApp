@@ -5,6 +5,7 @@ import Icon from "../common/Icon";
 
 const TITLES = {
   dashboard:   "Dashboard",
+  dailyTransactions: "Daily Transactions",
   loans:       "Loan Management",
   loanCustomers:    "Loan Customers",
   savings:     "Savings Accounts",

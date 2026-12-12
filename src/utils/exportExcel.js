@@ -300,7 +300,7 @@ export function printSavingsReceipt(opts) {
   ${half("✂ CUSTOMER COPY", "#ffffff")}
   <div class="cut">✂ &nbsp; FOLD & CUT HERE &nbsp; ✂</div>
   ${half("📁 OFFICE COPY", "#f8fafc")}
-  <script>window.onload=()=>{window.print();}<\/script>
+  <script>window.onload=()=>{window.print();}</script>
   </body></html>`;
 
   openPrint(html, 500, 960, win);
@@ -541,7 +541,7 @@ export function printLoanApplicationForm(opts) {
     ${institutionName}. &nbsp;|&nbsp; Printed: ${printed}
   </div>
 
-  <script>window.onload=()=>{window.print();}<\/script>
+  <script>window.onload=()=>{window.print();}</script>
   </body></html>`;
 
   openPrint(html, 820, 1100, win);
@@ -590,7 +590,7 @@ export function printReceipt(receipt) {
       Printed: ${new Date().toLocaleString()}
     </div>
   </div>
-  <script>window.onload=()=>{window.print();}<\/script>
+  <script>window.onload=()=>{window.print();}</script>
   </body></html>`;
 
   openPrint(html, 480, 720, win);

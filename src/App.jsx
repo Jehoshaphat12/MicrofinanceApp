@@ -18,6 +18,7 @@ import "./mobile.css";
 import Dashboard from "./pages/Dashboard.jsx";
 import TellerDashboard from "./pages/TellerDashboard.jsx";
 import TellerSettings from "./pages/TellerSettings.jsx";
+import DailyTransactions from "./pages/DailyTransactions.jsx";
 import Customers from "./pages/Customers.jsx";
 import Loans from "./pages/Loans.jsx";
 import Savings from "./pages/Savings.jsx";
@@ -160,6 +161,7 @@ function AppContent() {
           {page === "employees"  && <Employees  showToast={showToast} setModal={setModal} />}
           {page === "reports"    && <Reports />}
           {page === "accounting" && <Accounting showToast={showToast} />}
+          {page === "dailyTransactions" && <DailyTransactions />}
           {page === "settings"   && (userRole === "teller"
             ? <TellerSettings showToast={showToast} />
             : <Settings showToast={showToast} />)}

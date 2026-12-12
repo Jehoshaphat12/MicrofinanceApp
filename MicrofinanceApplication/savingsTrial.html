@@ -1,0 +1,1462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Savings — 31-Deposit Cycles</title>
+<style>
+  :root {
+    --bg-primary: #f6f8fb;
+    --bg-secondary: #eef2f7;
+    --bg-card: #ffffff;
+    --border: #e5eaf0;
+    --border-light: #f0f4f8;
+    --text-primary: #0f172a;
+    --text-secondary: #475569;
+    --text-muted: #64748b;
+    --text-subtle: #94a3b8;
+    --green: #10b981;
+    --green-bg: #f0fdf4;
+    --green-light: #d1fae5;
+    --green-dark: #065f46;
+    --red: #ef4444;
+    --red-bg: #fef2f2;
+    --red-light: #fee2e2;
+    --red-dark: #991b1b;
+    --blue: #3b82f6;
+    --amber: #f59e0b;
+    --amber-bg: #fffbeb;
+    --amber-border: #fde68a;
+    --amber-dark: #92400e;
+    --radius: 14px;
+    --shadow-sm: 0 1px 2px rgba(0,0,0,0.04);
+    --shadow: 0 2px 10px rgba(15,23,42,0.06);
+    --shadow-lg: 0 10px 30px rgba(15,23,42,0.12);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font-family: inherit; cursor: pointer; }
+  input { font-family: inherit; }
+  .app { max-width: 1120px; margin: 0 auto; padding: 24px 20px 60px; }
+
+  .page-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 24px; gap: 16px; flex-wrap: wrap;
+  }
+  .page-title { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+  .page-sub { font-size: 13px; color: var(--text-muted); margin-top: 2px; }
+
+  /* Tabs & Controls */
+  .controls-row {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 20px; gap: 16px; flex-wrap: wrap;
+  }
+  .tabs-container {
+    display: flex; gap: 4px; background: var(--bg-secondary);
+    padding: 4px; border-radius: 12px;
+  }
+  .tab-btn {
+    background: transparent; border: none; padding: 8px 20px;
+    font-size: 13.5px; font-weight: 600; color: var(--text-muted);
+    border-radius: 9px; transition: all 0.2s; border: 1px solid transparent;
+  }
+  .tab-btn.active {
+    background: var(--bg-card); color: var(--text-primary);
+    border-color: var(--green); box-shadow: var(--shadow-sm);
+  }
+  .btn-export {
+    background: var(--bg-card); border: 1px solid var(--border);
+    padding: 8px 16px; border-radius: 8px; font-size: 13px;
+    font-weight: 600; color: var(--text-secondary);
+    display: inline-flex; align-items: center; gap: 6px;
+    box-shadow: var(--shadow-sm); transition: background 0.15s;
+  }
+  .btn-export:hover { background: var(--bg-secondary); }
+
+  /* Stats */
+  .stats-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 14px; margin-bottom: 24px;
+  }
+  .stat-card {
+    background: var(--bg-card); border-radius: var(--radius);
+    padding: 18px 20px; box-shadow: var(--shadow-sm);
+    border: 1px solid var(--border-light);
+    display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .stat-label {
+    font-size: 11px; color: var(--text-muted); font-weight: 600;
+    margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  .stat-value { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; }
+  .stat-sub {
+    font-size: 11.5px; color: var(--text-subtle); margin-top: 6px;
+    display: flex; align-items: center; gap: 4px; font-weight: 500;
+  }
+  .stat-up { color: var(--green); font-weight: 600; }
+  .stat-down { color: var(--red); font-weight: 600; }
+
+  /* Toolbar & Search */
+  .toolbar { display: flex; gap: 12px; align-items: center; margin-bottom: 18px; flex-wrap: wrap; }
+  .search-box {
+    display: flex; align-items: center; gap: 8px; background: var(--bg-card);
+    border: 1px solid var(--border); border-radius: 10px; padding: 9px 14px;
+    flex: 1; max-width: 100%; box-shadow: var(--shadow-sm);
+  }
+  .search-box input {
+    border: none; outline: none; background: transparent; flex: 1;
+    font-size: 14px; color: var(--text-primary);
+  }
+  .search-box svg { color: var(--text-subtle); flex-shrink: 0; }
+
+  /* Customer Cards */
+  .customer-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+    gap: 14px;
+  }
+  .customer-card {
+    background: var(--bg-card); border-radius: var(--radius); padding: 18px;
+    border: 1px solid var(--border-light); box-shadow: var(--shadow-sm);
+    cursor: pointer; display: flex; flex-direction: column; gap: 12px;
+    transition: transform 0.15s, box-shadow 0.15s, border-color 0.15s;
+  }
+  .customer-card:hover {
+    transform: translateY(-2px); box-shadow: var(--shadow); border-color: #cbd5e1;
+  }
+  .cc-top { display: flex; align-items: center; gap: 12px; }
+  .avatar {
+    width: 44px; height: 44px; border-radius: 50%; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: 15px; color: #fff;
+  }
+  .cc-name {
+    font-weight: 700; font-size: 15px; color: var(--text-primary);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .cc-meta { font-size: 12px; color: var(--text-subtle); margin-top: 2px; }
+  .cc-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 4px;
+    background: var(--bg-secondary); color: var(--text-secondary);
+    font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 20px;
+    white-space: nowrap;
+  }
+  .chip-amount { background: rgba(16,185,129,0.12); color: #047857; }
+  .chip-cycle { background: rgba(59,130,246,0.1); color: #1d4ed8; }
+
+  .progress { display: flex; gap: 2px; }
+  .seg { flex: 1; height: 6px; border-radius: 2px; background: #e8edf3; min-width: 2px; }
+  .seg-filled { background: var(--green); }
+  .seg-admin { background: var(--amber); }
+
+  .cc-bottom {
+    display: flex; align-items: flex-end; justify-content: space-between;
+    padding-top: 12px; border-top: 1px solid var(--border-light); gap: 10px;
+  }
+  .cc-balance-label {
+    font-size: 10px; color: var(--text-subtle); text-transform: uppercase;
+    letter-spacing: 0.05em; font-weight: 600; margin-bottom: 2px;
+  }
+  .cc-balance { font-size: 19px; font-weight: 700; color: var(--green); letter-spacing: -0.02em; }
+  .cc-admin-value { font-size: 14px; font-weight: 700; color: var(--amber-dark); }
+
+  /* Global Transactions Table */
+  .table-container {
+    background: var(--bg-card); border-radius: var(--radius);
+    border: 1px solid var(--border-light); box-shadow: var(--shadow-sm);
+    overflow: hidden;
+  }
+  .table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  table.global-table { width: 100%; border-collapse: collapse; min-width: 900px; font-size: 13.5px; }
+  .global-table thead th {
+    text-align: left; padding: 14px 16px; font-size: 11px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-subtle);
+    background: #fafbfd; border-bottom: 1px solid var(--border); white-space: nowrap;
+  }
+  .global-table tbody td {
+    padding: 13px 16px; border-bottom: 1px solid var(--border-light);
+    color: var(--text-secondary); vertical-align: middle;
+  }
+  .global-table tbody tr:hover td { background: #fafbfd; }
+  .global-table tbody tr:last-child td { border-bottom: none; }
+  
+  .badge-type {
+    display: inline-block; font-size: 11px; font-weight: 600;
+    padding: 2px 8px; border-radius: 12px; text-transform: capitalize;
+  }
+  .badge-deposit { background: var(--green-light); color: var(--green-dark); }
+  .badge-withdrawal { background: var(--red-light); color: var(--red-dark); }
+  
+  .tx-amount-pos { color: var(--green); font-weight: 700; }
+  .tx-amount-neg { color: var(--red); font-weight: 700; }
+  
+  .badge-id {
+    background: var(--green-bg); color: var(--green-dark);
+    font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 4px;
+  }
+
+  /* Back button & Ledger view */
+  .back-btn {
+    display: inline-flex; align-items: center; gap: 6px; background: var(--bg-card);
+    border: 1px solid var(--border); border-radius: 10px; padding: 8px 14px;
+    font-size: 13px; font-weight: 600; color: var(--text-secondary);
+    margin-bottom: 18px; box-shadow: var(--shadow-sm);
+  }
+  .back-btn:hover { background: var(--bg-secondary); }
+
+  .ledger-hero {
+    background: linear-gradient(135deg, #0b3b2e 0%, #0d5241 55%, #10b981 150%);
+    border-radius: 20px; padding: 24px 28px; color: #fff; margin-bottom: 20px;
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 20px; flex-wrap: wrap;
+    box-shadow: 0 12px 32px rgba(16,185,129,0.22);
+    position: relative; overflow: hidden;
+  }
+  .ledger-hero::before {
+    content: ''; position: absolute; top: -70px; right: -70px;
+    width: 260px; height: 260px;
+    background: radial-gradient(circle, rgba(255,255,255,0.10), transparent 70%);
+    border-radius: 50%; pointer-events: none;
+  }
+  .lh-left { display: flex; align-items: center; gap: 16px; position: relative; z-index: 1; }
+  .lh-avatar {
+    width: 56px; height: 56px; border-radius: 16px;
+    background: rgba(255,255,255,0.15); display: flex; align-items: center;
+    justify-content: center; font-size: 20px; font-weight: 700;
+    backdrop-filter: blur(8px); flex-shrink: 0;
+  }
+  .lh-name { font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
+  .lh-meta { font-size: 12.5px; color: rgba(255,255,255,0.72); margin-top: 4px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .lh-chips { display: flex; gap: 6px; margin-top: 9px; flex-wrap: wrap; }
+  .hero-chip {
+    background: rgba(255,255,255,0.14); color: #fff;
+    border: 1px solid rgba(255,255,255,0.22);
+    font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 20px;
+    display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
+  }
+  button.hero-chip { cursor: pointer; transition: background 0.15s; }
+  button.hero-chip:hover { background: rgba(255,255,255,0.26); }
+  .hero-chip-cycle { background: rgba(255,255,255,0.1); }
+
+  .lh-right { text-align: right; position: relative; z-index: 1; }
+  .lh-bal-label { font-size: 10px; color: rgba(255,255,255,0.65); text-transform: uppercase; letter-spacing: 0.07em; font-weight: 700; }
+  .lh-balance { font-size: 30px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; margin-top: 4px; }
+  .lh-ci { font-size: 11.5px; color: rgba(255,255,255,0.72); margin-top: 7px; }
+  .lh-ci strong { color: #fbbf24; }
+
+  .ledger-card {
+    background: var(--bg-card); border-radius: var(--radius);
+    border: 1px solid var(--border-light); box-shadow: var(--shadow-sm);
+    overflow: hidden;
+  }
+  .ledger-card-head {
+    padding: 16px 20px; border-bottom: 1px solid var(--border-light);
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 14px; flex-wrap: wrap;
+  }
+  .lc-title { font-size: 15px; font-weight: 700; }
+  .lc-sub { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+  .head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+  .month-nav {
+    display: flex; align-items: center; gap: 4px;
+    background: var(--bg-secondary); border-radius: 10px; padding: 4px;
+  }
+  .mn-btn {
+    width: 32px; height: 32px; border-radius: 8px; border: none;
+    background: var(--bg-card); color: var(--text-secondary);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 17px; font-weight: 700; box-shadow: var(--shadow-sm);
+    transition: background 0.15s, transform 0.1s; line-height: 1;
+  }
+  .mn-btn:hover:not(:disabled) { background: #e2e8f0; }
+  .mn-btn:active:not(:disabled) { transform: scale(0.94); }
+  .mn-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+  .mn-label { min-width: 104px; text-align: center; font-weight: 700; font-size: 12.5px; color: var(--text-primary); padding: 0 6px; white-space: nowrap; }
+
+  .cycle-strip { display: flex; gap: 6px; padding: 10px 16px; overflow-x: auto; border-bottom: 1px solid var(--border-light); background: #fbfcfe; }
+  .cycle-chip {
+    display: flex; flex-direction: column; align-items: center; gap: 0;
+    border: 1px solid var(--border); background: var(--bg-card);
+    border-radius: 9px; padding: 4px 11px; min-width: 56px;
+    color: var(--text-muted); flex-shrink: 0; transition: all 0.15s;
+  }
+  .cycle-chip .cc-num { font-weight: 700; font-size: 12px; color: var(--text-secondary); }
+  .cycle-chip .cc-status { font-size: 9.5px; font-weight: 600; }
+  .cycle-chip.complete { border-color: var(--green-light); background: var(--green-bg); }
+  .cycle-chip.complete .cc-num { color: var(--green-dark); }
+  .cycle-chip.complete .cc-status { color: var(--green); }
+  .cycle-chip.active { border-color: var(--green); background: #fff; box-shadow: 0 0 0 2px rgba(16,185,129,0.15); }
+  .cycle-chip.active .cc-num { color: var(--green-dark); }
+
+  .ledger-scroll { overflow: auto; max-height: 620px; -webkit-overflow-scrolling: touch; }
+  table.ledger { width: 100%; border-collapse: collapse; min-width: 560px; font-size: 13.5px; }
+  .ledger thead th {
+    text-align: left; padding: 10px 16px; font-size: 11px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-subtle);
+    background: #fafbfd; border-bottom: 1px solid var(--border); white-space: nowrap;
+    position: sticky; top: 0; z-index: 2;
+  }
+  .ledger thead th.center { text-align: center; }
+  .ledger thead th.num { text-align: right; }
+  .ledger tbody td { padding: 8px 16px; border-bottom: 1px solid var(--border-light); vertical-align: middle; transition: background 0.12s; }
+  .ledger tbody tr:hover td { background: #fafbfd; }
+
+  .no-cell { text-align: center; font-weight: 600; color: var(--text-muted); font-variant-numeric: tabular-nums; width: 62px; font-size: 12.5px; }
+  .date-cell { color: var(--text-secondary); white-space: nowrap; font-size: 13px; }
+  .date-cell .tx-time { font-size: 10.5px; color: var(--text-subtle); margin-left: 6px; font-variant-numeric: tabular-nums; }
+  .date-cell .today-badge { display: inline-block; background: var(--blue); color: #fff; font-size: 9px; font-weight: 700; padding: 1.5px 6px; border-radius: 20px; margin-left: 6px; letter-spacing: 0.04em; text-transform: uppercase; vertical-align: 1px; }
+  .ledger td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+  .deposit-row td { background: var(--green-bg); }
+  .deposit-row:hover td { background: #e9fbf2 !important; }
+  .deposit-row .amount-cell { color: var(--green); font-weight: 700; }
+  .deposit-row .total-cell { color: var(--text-primary); font-weight: 600; }
+
+  .withdraw-row td { background: var(--red-bg); }
+  .withdraw-row:hover td { background: #fee9e9 !important; }
+  .withdraw-row .amount-cell { color: var(--red); font-weight: 700; }
+  .withdraw-row .total-cell { color: var(--text-primary); font-weight: 600; }
+
+  .admin-row td { background: var(--amber-bg); }
+  .admin-row:hover td { background: #fff6df !important; }
+  .admin-row .amount-cell { color: var(--amber-dark); font-weight: 700; }
+  .admin-row .total-cell { color: var(--green-dark); font-weight: 600; }
+
+  .pending-row td { color: #cbd5e1; }
+  .pending-row:hover td { background: #fafbfd !important; }
+  .next-row td { background: #f8fafc; }
+  .next-row td:first-child { box-shadow: inset 3px 0 0 var(--blue); }
+  .empty-cell { color: #cbd5e1; }
+
+  .badge { display: inline-flex; align-items: center; gap: 3px; font-size: 9.5px; font-weight: 700; padding: 1.5px 6px; border-radius: 20px; margin-left: 6px; letter-spacing: 0.02em; vertical-align: 1px; white-space: nowrap; }
+  .badge-admin { background: #fef3c7; color: var(--amber-dark); border: 1px solid var(--amber-border); }
+  .badge-withdrawal { background: var(--red-light); color: var(--red-dark); }
+  .kept-label { font-size: 9px; color: var(--green-dark); background: var(--green-light); padding: 1px 5px; border-radius: 4px; margin-left: 4px; font-weight: 700; vertical-align: 1px; }
+  .edit-btn { background: rgba(59,130,246,0.12); color: #1d4ed8; border: none; font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 20px; margin-left: 6px; vertical-align: 1px; display: inline-flex; align-items: center; gap: 3px; transition: background 0.15s; cursor: pointer; white-space: nowrap; }
+  .edit-btn:hover { background: rgba(59,130,246,0.22); }
+
+  .cycle-summary-row td { background: var(--green-bg) !important; font-weight: 700; color: var(--green-dark); font-size: 12px; padding: 11px 16px; border-top: 1.5px solid var(--green-light); }
+  .cycle-summary-row td.admin-cell { color: var(--amber-dark); }
+  .cycle-summary-row td.client-cell { color: var(--green-dark); }
+  .grand-total-row td { background: #0f172a !important; color: #fff !important; font-weight: 700; padding: 14px 16px; border: none; font-size: 12.5px; }
+  .grand-total-row td.admin-cell { color: #fbbf24 !important; }
+  .grand-total-row td.client-cell { color: #4ade80 !important; }
+
+  .empty-state { padding: 60px 20px; text-align: center; color: var(--text-subtle); }
+  .empty-state svg { color: #cbd5e1; margin-bottom: 12px; }
+  .empty-state p { font-size: 14px; }
+
+  .btn-confirm { border: none; border-radius: 10px; padding: 9px 16px; font-weight: 700; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; transition: background 0.15s, transform 0.1s, box-shadow 0.15s; }
+  .btn-confirm:active { transform: scale(0.97); }
+  .btn-deposit { background: var(--green); color: #fff; box-shadow: 0 4px 12px rgba(16,185,129,0.3); }
+  .btn-deposit:hover { background: #0ea271; }
+  .btn-withdraw { background: var(--red); color: #fff; box-shadow: 0 4px 12px rgba(239,68,68,0.3); }
+  .btn-withdraw:hover { background: #dc2626; }
+
+  /* Modal */
+  .overlay { position: fixed; inset: 0; background: rgba(15,23,42,0.5); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 100; animation: fadeIn 0.15s ease; }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes slideUp { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+  .modal { background: var(--bg-card); border-radius: 20px; padding: 24px; width: 100%; max-width: 420px; box-shadow: var(--shadow-lg); animation: slideUp 0.2s ease; max-height: 90vh; overflow-y: auto; }
+  .modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+  .modal-head h2 { font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+  .modal-x { width: 32px; height: 32px; border-radius: 50%; border: none; background: var(--bg-secondary); color: var(--text-secondary); display: flex; align-items: center; justify-content: center; font-size: 14px; }
+  .modal-x:hover { background: var(--border); }
+
+  .type-toggle { display: flex; gap: 4px; padding: 4px; background: var(--bg-secondary); border-radius: 10px; margin-bottom: 18px; }
+  .type-btn { flex: 1; padding: 9px; border: none; border-radius: 7px; background: transparent; font-weight: 600; font-size: 13px; color: var(--text-muted); cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; transition: all 0.15s; }
+  .type-btn.active[data-type="deposit"] { background: var(--green); color: #fff; box-shadow: 0 2px 6px rgba(16,185,129,0.3); }
+  .type-btn.active[data-type="withdrawal"] { background: var(--red); color: #fff; box-shadow: 0 2px 6px rgba(239,68,68,0.3); }
+
+  .form-group { margin-bottom: 14px; }
+  .form-group label { display: block; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px; }
+  .form-group input { width: 100%; padding: 11px 14px; border: 1px solid var(--border); border-radius: 10px; font-size: 14px; color: var(--text-primary); background: var(--bg-card); outline: none; transition: border-color 0.15s, box-shadow 0.15s; }
+  .form-group input:focus { border-color: var(--green); box-shadow: 0 0 0 3px rgba(16,185,129,0.12); }
+  .form-group input.withdraw:focus { border-color: var(--red); box-shadow: 0 0 0 3px rgba(239,68,68,0.12); }
+  .hint-text { font-size: 11.5px; color: var(--text-muted); margin-top: 5px; }
+  .warning-box { font-size: 12px; padding: 10px 12px; border-radius: 8px; background: var(--amber-bg); color: var(--amber-dark); border: 1px solid var(--amber-border); margin-top: 6px; }
+  .split-box { font-size: 12px; padding: 10px 12px; border-radius: 8px; background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe; margin-top: 6px; }
+  .edit-hint { font-size: 12px; padding: 8px 12px; border-radius: 8px; background: var(--amber-bg); color: var(--amber-dark); border: 1px solid var(--amber-border); margin-bottom: 16px; }
+
+  .modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 22px; }
+  .btn-cancel { background: var(--bg-secondary); color: var(--text-secondary); border: none; border-radius: 10px; padding: 11px 18px; font-weight: 600; font-size: 13.5px; }
+  .btn-cancel:hover { background: var(--border); }
+
+  .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(20px); background: #0f172a; color: #fff; padding: 12px 20px; border-radius: 10px; font-size: 13.5px; font-weight: 600; box-shadow: 0 10px 30px rgba(0,0,0,0.2); opacity: 0; transition: all 0.3s; z-index: 200; pointer-events: none; white-space: nowrap; }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  @media (max-width: 600px) {
+    .ledger-card-head { flex-direction: column; align-items: stretch; }
+    .head-actions { justify-content: space-between; }
+    .lh-balance { font-size: 26px; }
+    .controls-row { flex-direction: column; align-items: stretch; }
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <!-- Header -->
+  <div class="page-header">
+    <div>
+      <div class="page-title">Savings</div>
+      <div class="page-sub">31 deposits per cycle · 30 to client · 1 to admin</div>
+    </div>
+  </div>
+
+  <!-- Main Tab Navigation -->
+  <div id="mainTabs">
+    <div class="controls-row">
+      <div class="tabs-container">
+        <button class="tab-btn active" id="tabAccounts" onclick="switchMainTab('accounts')">Accounts</button>
+        <button class="tab-btn" id="tabTransactions" onclick="switchMainTab('transactions')">Transactions</button>
+      </div>
+      <button class="btn-export" onclick="showToast('Exporting to Excel...')">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Export Excel
+      </button>
+    </div>
+  </div>
+
+  <!-- ACCOUNTS VIEW -->
+  <div id="accountsView">
+    <div class="stats-grid" id="statsGrid"></div>
+    
+    <div class="toolbar">
+      <div class="search-box">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
+        <input id="searchInput" placeholder="Search member name or ID…" />
+      </div>
+    </div>
+
+    <div class="customer-grid" id="customerGrid"></div>
+  </div>
+
+  <!-- TRANSACTIONS VIEW (Global History) -->
+  <div id="transactionsView" style="display:none">
+    <div class="toolbar">
+      <div class="search-box">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
+        <input id="txSearchInput" placeholder="Search by name, ID, description…" />
+      </div>
+    </div>
+
+    <div class="table-container">
+      <div class="table-scroll">
+        <table class="global-table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Member ID</th>
+              <th>Member</th>
+              <th>Type</th>
+              <th class="num" style="text-align:right">Amount</th>
+              <th>Description</th>
+              <th class="num" style="text-align:right">Balance After</th>
+              <th>Processed By</th>
+            </tr>
+          </thead>
+          <tbody id="globalTxBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- LEDGER VIEW (Individual Customer) -->
+  <div id="ledgerView" style="display:none">
+    <button class="back-btn" onclick="goBack()">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12" /><polyline points="12 19 5 12 12 5" /></svg>
+      Back to accounts
+    </button>
+
+    <div class="ledger-hero" id="ledgerHero"></div>
+
+    <div class="ledger-card">
+      <div class="ledger-card-head">
+        <div>
+          <div class="lc-title">Deposit Grid</div>
+          <div class="lc-sub">Every 31 deposits · 30 to client · 1 to admin income</div>
+        </div>
+        <div class="head-actions">
+          <button class="btn-confirm btn-deposit" onclick="openPayModal('deposit')">+ Deposit</button>
+          <button class="btn-confirm btn-withdraw" onclick="openPayModal('withdrawal')">− Withdraw</button>
+          <div class="month-nav">
+            <button class="mn-btn" id="prevCycle" onclick="changeCycle(-1)" title="Previous cycle (←)">‹</button>
+            <div class="mn-label" id="cycleLabel">Cycle 1 of 1</div>
+            <button class="mn-btn" id="nextCycle" onclick="changeCycle(1)" title="Next cycle (→)">›</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="cycle-strip" id="cycleStrip"></div>
+
+      <div class="ledger-scroll">
+        <table class="ledger">
+          <thead>
+            <tr>
+              <th class="center">No.</th>
+              <th>Date</th>
+              <th class="num">Amount</th>
+              <th class="num">Total</th>
+            </tr>
+          </thead>
+          <tbody id="ledgerBody"></tbody>
+          <tfoot id="ledgerFoot"></tfoot>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- RECORD TRANSACTION MODAL -->
+<div class="overlay" id="modalOverlay" style="display:none">
+  <div class="modal">
+    <div class="modal-head">
+      <h2 id="payModalTitle">Record Deposit</h2>
+      <button class="modal-x" onclick="closePayModal()">✕</button>
+    </div>
+    
+    <div class="type-toggle">
+      <button class="type-btn active" id="typeDeposit" data-type="deposit" onclick="setPayType('deposit')">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg>
+        Deposit
+      </button>
+      <button class="type-btn" id="typeWithdraw" data-type="withdrawal" onclick="setPayType('withdrawal')">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+        Withdrawal
+      </button>
+    </div>
+
+    <div class="form-group">
+      <label>Date</label>
+      <input type="date" id="payDate" />
+    </div>
+    <div class="form-group">
+      <label>Amount (GHS)</label>
+      <input type="number" id="payAmount" placeholder="0.00" step="0.01" oninput="updatePayHint()" />
+      <div id="payHint" class="hint-text"></div>
+    </div>
+    <div class="form-group">
+      <label>Description (optional)</label>
+      <input type="text" id="payDesc" placeholder="e.g. Weekly savings" />
+    </div>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closePayModal()">Cancel</button>
+      <button class="btn-confirm btn-deposit" id="paySubmit" onclick="savePayment()">Record Deposit</button>
+    </div>
+  </div>
+</div>
+
+<!-- EDIT DEPOSIT MODAL -->
+<div class="overlay" id="editOverlay" style="display:none">
+  <div class="modal">
+    <div class="modal-head">
+      <h2>Edit Deposit</h2>
+      <button class="modal-x" onclick="closeEdit()">✕</button>
+    </div>
+    <div class="edit-hint" id="editHint"></div>
+    <div class="form-group">
+      <label>Amount (GHS)</label>
+      <input type="number" id="editAmount" placeholder="0.00" step="0.01" />
+    </div>
+    <div class="form-group">
+      <label>Description</label>
+      <input type="text" id="editDesc" placeholder="Deposit" />
+    </div>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeEdit()">Cancel</button>
+      <button class="btn-confirm btn-deposit" onclick="saveEdit()">Save Changes</button>
+    </div>
+  </div>
+</div>
+
+<!-- CUSTOM AMOUNT MODAL -->
+<div class="overlay" id="amountOverlay" style="display:none">
+  <div class="modal">
+    <div class="modal-head">
+      <h2>Custom Deposit Amount</h2>
+      <button class="modal-x" onclick="closeCustomAmount()">✕</button>
+    </div>
+    <div class="form-group">
+      <label>Amount per deposit (GHS)</label>
+      <input type="number" id="customAmountInput" placeholder="0.00" step="0.01" />
+      <div class="hint-text">Pre-filled by default when recording a deposit for this client.</div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeCustomAmount()">Cancel</button>
+      <button class="btn-confirm btn-deposit" onclick="saveCustomAmount()">Save</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ─────────────────────────────────────────────
+   Helpers
+───────────────────────────────────────────── */
+const fmtCur = (n) =>
+  'GHS ' + Number(n).toLocaleString('en-US', {
+    minimumFractionDigits: 2, maximumFractionDigits: 2,
+  });
+
+const fmtDate = (d) =>
+  d.toLocaleDateString('en-US', { day: '2-digit', month: 'short', year: 'numeric' });
+
+const dstr = (d) => {
+  const x = new Date(d);
+  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+};
+
+const AVATAR_COLORS = ['#3b82f6','#8b5cf6','#ec4899','#f59e0b','#10b981','#06b6d4','#ef4444','#6366f1'];
+const avatarColor = (id) => AVATAR_COLORS[id % AVATAR_COLORS.length];
+const initials = (name) =>
+  name.trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
+
+const CYCLE_SIZE = 31;
+const CLIENT_KEEP = 30;
+const EDIT_WINDOW_MS = 15 * 60 * 1000;
+
+/* ─────────────────────────────────────────────
+   Business rules
+───────────────────────────────────────────── */
+function isLocked(tx) {
+  if (!tx.createdAt) return true;
+  return Date.now() - new Date(tx.createdAt).getTime() >= EDIT_WINDOW_MS;
+}
+
+function getCycles(c) {
+  const allTx = [...c.transactions].sort((a, b) =>
+    (a.date || '').localeCompare(b.date || '') ||
+    (a.createdAt || '').localeCompare(b.createdAt || '')
+  );
+
+  const cycles = [];
+  let currentDeps = [];
+  let currentWiths = [];
+
+  allTx.forEach(tx => {
+    if (tx.type === 'deposit') {
+      currentDeps.push(tx);
+      if (currentDeps.length === CYCLE_SIZE) {
+        cycles.push({ deposits: [...currentDeps], withdrawals: [...currentWiths] });
+        currentDeps = [];
+        currentWiths = [];
+      }
+    } else {
+      currentWiths.push(tx);
+    }
+  });
+
+  if (currentDeps.length > 0 || currentWiths.length > 0 || cycles.length === 0) {
+    cycles.push({ deposits: currentDeps, withdrawals: currentWiths });
+  }
+
+  cycles.forEach((cy, i) => {
+    cy.number = i + 1;
+    cy.complete = cy.deposits.length === CYCLE_SIZE;
+    cy.clientTotal = cy.deposits.slice(0, CLIENT_KEEP).reduce((s, d) => s + d.amount, 0) 
+                   - cy.withdrawals.reduce((s, w) => s + w.amount, 0);
+    cy.adminDeposit = cy.deposits[CLIENT_KEEP] || null;
+    cy.adminTotal = cy.adminDeposit ? cy.adminDeposit.amount : 0;
+  });
+
+  return cycles;
+}
+
+function getCustomerTotals(c) {
+  const cycles = getCycles(c);
+  let client = 0, admin = 0;
+  cycles.forEach(cy => { client += cy.clientTotal; admin += cy.adminTotal; });
+  
+  const currentCycle = cycles[cycles.length - 1];
+  const isCycleComplete = currentCycle.deposits.length === CYCLE_SIZE || currentCycle.deposits.length === 0;
+  const reserved = isCycleComplete ? 0 : Number(c.customAmount);
+
+  return { client, admin, cycles, reserved };
+}
+
+/* ─────────────────────────────────────────────
+   Sample data
+───────────────────────────────────────────── */
+function makeSample() {
+  const now = new Date();
+
+  function genTx(count, amount, daysAgoStart = 0) {
+    const out = [];
+    const base = new Date(now);
+    base.setHours(10, 0, 0, 0);
+    for (let i = 0; i < count; i++) {
+      const d = new Date(base);
+      d.setDate(d.getDate() - (daysAgoStart + i * 2));
+      out.push({
+        id: Math.floor(Math.random() * 1e9),
+        type: 'deposit',
+        date: dstr(d),
+        amount,
+        description: 'Savings deposit',
+        createdAt: d.toISOString(),
+      });
+    }
+    return out;
+  }
+
+  const amaDeps = genTx(45, 20, 4);
+  amaDeps.push({
+    id: 999001, type: 'deposit', date: dstr(now), amount: 20, description: 'Today morning',
+    createdAt: new Date(Date.now() - 4 * 60 * 60 * 1000).toISOString(),
+  });
+  amaDeps.push({
+    id: 999002, type: 'deposit', date: dstr(now), amount: 20, description: 'Today noon',
+    createdAt: new Date(Date.now() - 1 * 60 * 60 * 1000).toISOString(),
+  });
+  amaDeps.push({
+    id: 999003, type: 'withdrawal', date: dstr(now), amount: 50, description: 'School fees',
+    createdAt: new Date(Date.now() - 30 * 60 * 1000).toISOString(),
+  });
+
+  const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
+  amaDeps.push({
+    id: 999004, type: 'deposit', date: dstr(yesterday), amount: 40, description: 'Yesterday double',
+    createdAt: yesterday.toISOString(),
+  });
+
+  return [
+    { id: 1, memberId: 'M-001', name: 'Ama Mensah', phone: '0244 123 456', customAmount: 20, transactions: amaDeps },
+    { id: 2, memberId: 'M-002', name: 'Kofi Owusu', phone: '0201 987 654', customAmount: 50, transactions: genTx(31, 50, 30) },
+    { id: 3, memberId: 'M-003', name: 'Akosua Boateng', phone: '0555 333 222', customAmount: 30, transactions: genTx(12, 30, 24) },
+    { id: 4, memberId: 'M-004', name: 'Yaw Antwi', phone: '0277 444 555', customAmount: 100, transactions: genTx(1, 100, 2) },
+    { id: 5, memberId: 'M-005', name: 'Esi Adjei', phone: '0244 777 888', customAmount: 10, transactions: genTx(65, 10, 40) },
+  ];
+}
+
+/* ─────────────────────────────────────────────
+   State
+───────────────────────────────────────────── */
+const STATE = {
+  customers: makeSample(),
+  mainTab: 'accounts',
+  view: 'list', // list or ledger
+  activeId: null,
+  activeCycleIdx: null,
+  search: '',
+  txSearch: '',
+  payType: 'deposit',
+  editingId: null,
+};
+
+/* ─────────────────────────────────────────────
+   Navigation
+───────────────────────────────────────────── */
+function switchMainTab(tab) {
+  STATE.mainTab = tab;
+  document.getElementById('tabAccounts').classList.toggle('active', tab === 'accounts');
+  document.getElementById('tabTransactions').classList.toggle('active', tab === 'transactions');
+  
+  document.getElementById('accountsView').style.display = tab === 'accounts' ? 'block' : 'none';
+  document.getElementById('transactionsView').style.display = tab === 'transactions' ? 'block' : 'none';
+
+  if (tab === 'accounts') renderList();
+  else renderTransactions();
+}
+
+function openLedger(id) {
+  STATE.activeId = id;
+  STATE.view = 'ledger';
+  STATE.activeCycleIdx = null;
+  document.getElementById('mainTabs').style.display = 'none';
+  document.getElementById('accountsView').style.display = 'none';
+  document.getElementById('transactionsView').style.display = 'none';
+  document.getElementById('ledgerView').style.display = 'block';
+  window.scrollTo(0, 0);
+  renderLedger();
+}
+
+function goBack() {
+  STATE.view = 'list';
+  STATE.activeId = null;
+  STATE.activeCycleIdx = null;
+  document.getElementById('ledgerView').style.display = 'none';
+  document.getElementById('mainTabs').style.display = 'block';
+  switchMainTab(STATE.mainTab);
+}
+
+/* ─────────────────────────────────────────────
+   Global Transactions View
+───────────────────────────────────────────── */
+function getAllTransactions() {
+  let all = [];
+  STATE.customers.forEach(c => {
+    const sorted = [...c.transactions].sort((a, b) => 
+      (a.date || '').localeCompare(b.date || '') || 
+      (a.createdAt || '').localeCompare(b.createdAt || '')
+    );
+    
+    let balance = 0;
+    let depositCount = 0;
+
+    sorted.forEach(tx => {
+      if (tx.type === 'withdrawal') {
+        balance -= tx.amount;
+      } else if (tx.type === 'deposit') {
+        depositCount++;
+        const isAdmin = (depositCount % CYCLE_SIZE) === 0;
+        if (!isAdmin) balance += tx.amount;
+      }
+
+      all.push({
+        ...tx,
+        customerName: c.name,
+        memberId: c.memberId,
+        balanceAfter: balance,
+        processedBy: tx.processedBy || 'admin'
+      });
+    });
+  });
+
+  all.sort((a, b) => 
+    (b.date || '').localeCompare(a.date || '') || 
+    (b.createdAt || '').localeCompare(a.createdAt || '')
+  );
+  return all;
+}
+
+function renderTransactions() {
+  const all = getAllTransactions();
+  const q = STATE.txSearch.toLowerCase();
+  
+  const filtered = all.filter(tx => 
+    (tx.customerName || '').toLowerCase().includes(q) ||
+    (tx.memberId || '').toLowerCase().includes(q) ||
+    (tx.description || '').toLowerCase().includes(q)
+  );
+
+  const tbody = document.getElementById('globalTxBody');
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="8" class="empty-state">No transactions found</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = filtered.map(tx => {
+    const isDep = tx.type === 'deposit';
+    const badgeCls = isDep ? 'badge-deposit' : 'badge-withdrawal';
+    const amtCls = isDep ? 'tx-amount-pos' : 'tx-amount-neg';
+    const sign = isDep ? '+' : '−';
+
+    return `
+      <tr>
+        <td>${tx.date}</td>
+        <td><span class="badge-id">${tx.memberId}</span></td>
+        <td style="font-weight:600; color:var(--text-primary)">${tx.customerName}</td>
+        <td><span class="badge-type ${badgeCls}">${tx.type}</span></td>
+        <td class="num ${amtCls}" style="text-align:right">${sign}${fmtCur(tx.amount)}</td>
+        <td>${tx.description || '—'}</td>
+        <td class="num" style="text-align:right">${fmtCur(tx.balanceAfter)}</td>
+        <td style="color:var(--text-muted)">${tx.processedBy || '—'}</td>
+      </tr>`;
+  }).join('');
+}
+
+/* ─────────────────────────────────────────────
+   Accounts View
+───────────────────────────────────────────── */
+function renderList() {
+  let totalClient = 0, totalAdmin = 0, activeSavers = 0;
+  let todayDeposits = 0, yesterdayDeposits = 0;
+
+  const todayStr = dstr(new Date());
+  const yestObj = new Date(); yestObj.setDate(yestObj.getDate() - 1);
+  const yestStr = dstr(yestObj);
+
+  STATE.customers.forEach(c => {
+    const t = getCustomerTotals(c);
+    totalClient += t.client;
+    totalAdmin += t.admin;
+    if (t.client > 0) activeSavers++;
+
+    c.transactions.forEach(tx => {
+      if (tx.type === 'deposit' && tx.date === todayStr) todayDeposits += tx.amount;
+      if (tx.type === 'deposit' && tx.date === yestStr) yesterdayDeposits += tx.amount;
+    });
+  });
+
+  let diffHtml = '';
+  if (yesterdayDeposits > 0) {
+    if (todayDeposits >= yesterdayDeposits) {
+      diffHtml = `<span class="stat-up">↑ ${fmtCur(todayDeposits - yesterdayDeposits)}</span> vs ${fmtCur(yesterdayDeposits)} yesterday`;
+    } else {
+      diffHtml = `<span class="stat-down">↓ ${fmtCur(yesterdayDeposits - todayDeposits)}</span> vs ${fmtCur(yesterdayDeposits)} yesterday`;
+    }
+  } else {
+    diffHtml = `vs ${fmtCur(yesterdayDeposits)} yesterday`;
+  }
+
+  document.getElementById('statsGrid').innerHTML = [
+    { label: 'Client Savings Pool', value: fmtCur(totalClient), color: '#10b981', sub: '' },
+    { label: 'Admin Income',        value: fmtCur(totalAdmin),  color: '#f59e0b', sub: '' },
+    { label: 'Active Savers',       value: activeSavers,        color: '#3b82f6', sub: '' },
+    { label: 'Deposits Today',      value: fmtCur(todayDeposits), color: '#8b5cf6', sub: `<div class="stat-sub">${diffHtml}</div>` },
+  ].map(s => `
+    <div class="stat-card">
+      <div>
+        <div class="stat-label">${s.label}</div>
+        <div class="stat-value" style="color:${s.color}">${s.value}</div>
+      </div>
+      ${s.sub}
+    </div>`).join('');
+
+  const q = STATE.search.toLowerCase();
+  const filtered = STATE.customers.filter(
+    c => c.name.toLowerCase().includes(q) || c.memberId.toLowerCase().includes(q)
+  );
+
+  const grid = document.getElementById('customerGrid');
+  if (filtered.length === 0) {
+    grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1"><p>No members found</p></div>';
+    return;
+  }
+
+  grid.innerHTML = filtered.map(c => {
+    const totals = getCustomerTotals(c);
+    const cycles = totals.cycles;
+    const cur = cycles[cycles.length - 1];
+
+    let pb = '<div class="progress">';
+    for (let n = 1; n <= CYCLE_SIZE; n++) {
+      const dep = cur.deposits[n - 1];
+      let cls = 'seg';
+      if (dep) cls += n === CYCLE_SIZE ? ' seg-admin' : ' seg-filled';
+      pb += `<span class="${cls}"></span>`;
+    }
+    pb += '</div>';
+
+    return `
+      <div class="customer-card" onclick="openLedger(${c.id})">
+        <div class="cc-top">
+          <div class="avatar" style="background:${avatarColor(c.id)}">${initials(c.name)}</div>
+          <div style="min-width:0;flex:1">
+            <div class="cc-name">${c.name}</div>
+            <div class="cc-meta">${c.memberId} · ${c.phone}</div>
+          </div>
+        </div>
+
+        <div class="cc-chips">
+          <span class="chip chip-amount">${fmtCur(c.customAmount)} / deposit</span>
+          <span class="chip chip-cycle">Cycle ${cur.number} · ${cur.deposits.length}/${CYCLE_SIZE}</span>
+        </div>
+
+        ${pb}
+
+        <div class="cc-bottom">
+          <div>
+            <div class="cc-balance-label">Client Balance</div>
+            <div class="cc-balance">${fmtCur(totals.client)}</div>
+          </div>
+          <div style="text-align:right">
+            <div class="cc-balance-label">To Admin</div>
+            <div class="cc-admin-value">${fmtCur(totals.admin)}</div>
+          </div>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+/* ─────────────────────────────────────────────
+   Ledger View (Individual)
+───────────────────────────────────────────── */
+function changeCycle(dir) {
+  const c = STATE.customers.find(x => x.id === STATE.activeId);
+  if (!c) return;
+  const cycles = getCycles(c);
+  const idx = STATE.activeCycleIdx == null ? cycles.length - 1 : STATE.activeCycleIdx;
+  const t = idx + dir;
+  if (t < 0 || t >= cycles.length) return;
+  STATE.activeCycleIdx = t;
+  renderLedger();
+}
+
+function selectCycle(i) {
+  STATE.activeCycleIdx = i;
+  renderLedger();
+}
+
+function renderLedger() {
+  const c = STATE.customers.find(x => x.id === STATE.activeId);
+  if (!c) return;
+
+  const totals = getCustomerTotals(c);
+  const cycles = totals.cycles;
+
+  let idx = STATE.activeCycleIdx;
+  if (idx == null || idx < 0 || idx >= cycles.length) {
+    idx = cycles.length - 1;
+    while (idx > 0 && cycles[idx].deposits.length === 0 && cycles[idx].withdrawals.length === 0) idx--;
+  }
+  STATE.activeCycleIdx = idx;
+
+  const cycle = cycles[idx];
+  const current = cycles[cycles.length - 1];
+
+  document.getElementById('ledgerHero').innerHTML = `
+    <div class="lh-left">
+      <div class="lh-avatar">${initials(c.name)}</div>
+      <div>
+        <div class="lh-name">${c.name}</div>
+        <div class="lh-meta"><span>${c.memberId}</span><span>·</span><span>${c.phone}</span></div>
+        <div class="lh-chips">
+          <button class="hero-chip" onclick="openCustomAmount()" title="Change custom amount">
+            ${fmtCur(c.customAmount)} / deposit ✎
+          </button>
+          <span class="hero-chip hero-chip-cycle">
+            Cycle ${current.number} · ${current.deposits.length}/${CYCLE_SIZE}
+          </span>
+        </div>
+      </div>
+    </div>
+    <div class="lh-right">
+      <div class="lh-bal-label">Client Balance</div>
+      <div class="lh-balance">${fmtCur(totals.client)}</div>
+      <div class="lh-ci">To admin: <strong>${fmtCur(totals.admin)}</strong></div>
+    </div>`;
+
+  document.getElementById('cycleLabel').textContent = `Cycle ${cycle.number} of ${cycles.length}`;
+  document.getElementById('prevCycle').disabled = idx === 0;
+  document.getElementById('nextCycle').disabled = idx === cycles.length - 1;
+
+  document.getElementById('cycleStrip').innerHTML = cycles.map((cy, i) => {
+    const activeCls = i === idx ? 'active' : '';
+    const completeCls = cy.complete ? 'complete' : '';
+    const status = cy.complete ? '✓ 31' : cy.deposits.length ? `${cy.deposits.length}/31` : 'new';
+    return `<button class="cycle-chip ${activeCls} ${completeCls}" onclick="selectCycle(${i})">
+      <span class="cc-num">C${cy.number}</span>
+      <span class="cc-status">${status}</span>
+    </button>`;
+  }).join('');
+
+  const todayStr = dstr(new Date());
+
+  let combinedTx = [
+    ...cycle.deposits.map(d => ({ ...d, isCycleDeposit: true })),
+    ...cycle.withdrawals.map(w => ({ ...w, isCycleDeposit: false }))
+  ];
+  
+  combinedTx.sort((a, b) => 
+    (a.date || '').localeCompare(b.date || '') || 
+    (a.createdAt || '').localeCompare(b.createdAt || '')
+  );
+
+  let running = 0;
+  let depositCount = 0;
+  let bodyHtml = '';
+
+  combinedTx.forEach(tx => {
+    let isAdmin = false;
+    const cls = [];
+    let noHtml = '';
+    let amountHtml = '';
+    
+    if (tx.isCycleDeposit) {
+      depositCount++;
+      isAdmin = depositCount === CYCLE_SIZE;
+      if (!isAdmin) running += tx.amount;
+      
+      cls.push('deposit-row');
+      if (isAdmin) cls.push('admin-row');
+      
+      noHtml = depositCount;
+      amountHtml = `+${fmtCur(tx.amount)}`;
+      if (isAdmin) amountHtml += ' <span class="badge badge-admin">→ Admin</span>';
+    } else {
+      running -= tx.amount;
+      cls.push('withdraw-row');
+      noHtml = '<span class="empty-cell">—</span>';
+      amountHtml = `−${fmtCur(tx.amount)}`;
+    }
+
+    let dateHtml = fmtDate(new Date(tx.date + 'T00:00:00'));
+    if (tx.date === todayStr && tx.createdAt) {
+      const t = new Date(tx.createdAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
+      dateHtml += ` <span class="tx-time">${t}</span> <span class="today-badge">Today</span>`;
+    }
+
+    if (tx.isCycleDeposit && !isLocked(tx)) {
+      const mins = Math.max(0, Math.ceil((EDIT_WINDOW_MS - (Date.now() - new Date(tx.createdAt).getTime())) / 60000));
+      dateHtml += ` <button class="edit-btn" onclick="openEditDeposit(${tx.id})">✎ ${mins}m</button>`;
+    }
+
+    let totalHtml = fmtCur(running);
+    if (isAdmin) totalHtml += ' <span class="kept-label">kept</span>';
+
+    bodyHtml += `<tr class="${cls.join(' ')}">
+      <td class="no-cell">${noHtml}</td>
+      <td class="date-cell">${dateHtml}</td>
+      <td class="num amount-cell">${amountHtml}</td>
+      <td class="num total-cell">${totalHtml}</td>
+    </tr>`;
+  });
+
+  for (let n = depositCount + 1; n <= CYCLE_SIZE; n++) {
+    const isAdmin = n === CYCLE_SIZE;
+    const cls = ['pending-row'];
+    
+    if (idx === cycles.length - 1 && n === depositCount + 1 && n <= CYCLE_SIZE) {
+      cls.push('next-row');
+    }
+
+    bodyHtml += `<tr class="${cls.join(' ')}">
+      <td class="no-cell">${n}</td>
+      <td class="date-cell"><span class="empty-cell">—</span></td>
+      <td class="num amount-cell"><span class="empty-cell">—</span></td>
+      <td class="num total-cell"><span class="empty-cell">—</span></td>
+    </tr>`;
+  }
+
+  document.getElementById('ledgerBody').innerHTML = bodyHtml;
+
+  let footHtml = '';
+  if (cycle.complete) {
+    footHtml += `<tr class="cycle-summary-row">
+      <td colspan="2">Cycle ${cycle.number} complete · 31 of 31 deposits</td>
+      <td class="num admin-cell">Admin: +${fmtCur(cycle.adminTotal)}</td>
+      <td class="num client-cell">Client: ${fmtCur(cycle.clientTotal)}</td>
+    </tr>`;
+  } else {
+    const adminNote = depositCount === CLIENT_KEEP ? 'Next deposit → Admin' : 'Admin: —';
+    footHtml += `<tr class="cycle-summary-row">
+      <td colspan="2">Cycle ${cycle.number} in progress · ${depositCount} of 31 deposits</td>
+      <td class="num admin-cell">${adminNote}</td>
+      <td class="num client-cell">Client so far: ${fmtCur(running)}</td>
+    </tr>`;
+  }
+
+  const cycleCount = cycles.filter(cy => cy.deposits.length > 0 || cy.withdrawals.length > 0).length;
+  footHtml += `<tr class="grand-total-row">
+    <td colspan="2">All cycles (${cycleCount}) · client balance</td>
+    <td class="num admin-cell">Admin: ${fmtCur(totals.admin)}</td>
+    <td class="num client-cell">${fmtCur(totals.client)}</td>
+  </tr>`;
+
+  document.getElementById('ledgerFoot').innerHTML = footHtml;
+}
+
+/* ─────────────────────────────────────────────
+   Record Transaction
+───────────────────────────────────────────── */
+function setPayType(type) {
+  STATE.payType = type;
+  document.querySelectorAll('.type-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.type === type);
+  });
+  const isDep = type === 'deposit';
+  document.getElementById('payModalTitle').textContent = isDep ? 'Record Deposit' : 'Record Withdrawal';
+  const btn = document.getElementById('paySubmit');
+  btn.textContent = isDep ? 'Record Deposit' : 'Record Withdrawal';
+  btn.className = 'btn-confirm ' + (isDep ? 'btn-deposit' : 'btn-withdraw');
+  document.getElementById('payAmount').classList.toggle('withdraw', !isDep);
+  updatePayHint();
+}
+
+function updatePayHint() {
+  const c = STATE.customers.find(x => x.id === STATE.activeId);
+  if (!c) return;
+
+  const inputVal = parseFloat(document.getElementById('payAmount').value);
+  const hint = document.getElementById('payHint');
+
+  if (STATE.payType === 'withdrawal') {
+    const totals = getCustomerTotals(c);
+    const maxWithdraw = Math.max(0, totals.client - totals.reserved);
+    
+    if (inputVal > maxWithdraw) {
+      hint.className = 'warning-box';
+      hint.innerHTML = `<strong>⚠ Exceeds Limit</strong><br>You can withdraw up to ${fmtCur(maxWithdraw)}.<br>${fmtCur(totals.reserved)} is reserved for admin's cut.`;
+    } else {
+      hint.className = 'hint-text';
+      hint.textContent = `Max withdrawal: ${fmtCur(maxWithdraw)} (${fmtCur(totals.reserved)} reserved for admin)`;
+    }
+    return;
+  }
+
+  // Deposit logic
+  const base = Number(c.customAmount);
+  if (isNaN(inputVal) || inputVal <= 0) {
+    hint.className = 'hint-text';
+    hint.textContent = `Custom amount is ${fmtCur(base)}.`;
+    return;
+  }
+
+  let times = 0, remainder = 0;
+  if (inputVal >= base) {
+    times = Math.floor(inputVal / base);
+    remainder = inputVal % base;
+  }
+
+  let splitHtml = '';
+  if (times > 1) {
+    splitHtml = `<div class="split-box"><strong>✨ Auto-Split:</strong> This will be recorded as <strong>${times} deposits</strong> of ${fmtCur(base)}`;
+    if (remainder > 0.001) splitHtml += ` and 1 deposit of ${fmtCur(remainder)}`;
+    splitHtml += `.</div>`;
+  } else if (times === 1 && remainder > 0.001) {
+    splitHtml = `<div class="split-box"><strong>✨ Auto-Split:</strong> This will be recorded as 1 deposit of ${fmtCur(base)} and 1 deposit of ${fmtCur(remainder)}.</div>`;
+  }
+
+  const cycles = getCycles(c);
+  const current = cycles[cycles.length - 1];
+  const nextN = current.deposits.length + 1;
+  
+  let hitsAdmin = false;
+  if (times > 0) {
+    for (let i = 0; i < times + (remainder > 0.001 ? 1 : 0); i++) {
+       const slot = nextN + i;
+       if (slot % 31 === 0 || slot === 31) { hitsAdmin = true; break; }
+    }
+  } else if (nextN === CYCLE_SIZE) {
+    hitsAdmin = true;
+  }
+
+  if (hitsAdmin) {
+    hint.className = 'warning-box';
+    hint.innerHTML = `<strong>⚠ Admin Slot Alert</strong><br>One of these deposits will land on slot #31 and be taken as admin income.<br>${splitHtml}`;
+  } else {
+    hint.className = splitHtml ? '' : 'hint-text';
+    hint.innerHTML = splitHtml ? splitHtml : `Deposit #${nextN} of 31 in cycle ${current.number}`;
+  }
+}
+
+function openPayModal(type) {
+  const c = STATE.customers.find(x => x.id === STATE.activeId);
+  if (!c) return;
+
+  document.getElementById('payDate').value = dstr(new Date());
+  document.getElementById('payAmount').value = Number(c.customAmount).toFixed(2);
+  document.getElementById('payDesc').value = '';
+  
+  setPayType(type);
+  document.getElementById('modalOverlay').style.display = 'flex';
+  setTimeout(() => document.getElementById('payAmount').select(), 100);
+}
+
+function closePayModal() {
+  document.getElementById('modalOverlay').style.display = 'none';
+}
+
+function savePayment() {
+  const date = document.getElementById('payDate').value;
+  const amount = parseFloat(document.getElementById('payAmount').value);
+  const desc = document.getElementById('payDesc').value.trim();
+
+  if (!date) return showToast('Please choose a date', true);
+  if (!amount || amount <= 0) return showToast('Enter a valid amount', true);
+
+  const c = STATE.customers.find(x => x.id === STATE.activeId);
+  if (!c) return;
+
+  const nowStr = new Date().toISOString();
+
+  if (STATE.payType === 'withdrawal') {
+    const totals = getCustomerTotals(c);
+    const maxWithdraw = Math.max(0, totals.client - totals.reserved);
+    
+    if (amount > maxWithdraw) {
+      return showToast(`Max withdrawal is ${fmtCur(maxWithdraw)}. Admin cut is protected.`, true);
+    }
+
+    c.transactions.push({
+      id: Date.now(),
+      type: 'withdrawal',
+      date,
+      amount,
+      description: desc || 'Withdrawal',
+      createdAt: nowStr,
+    });
+  } else {
+    // Deposit
+    const base = Number(c.customAmount);
+    const depositsToCreate = [];
+    
+    if (amount >= base) {
+      const times = Math.floor(amount / base);
+      const rem = amount % base;
+      for (let i = 0; i < times; i++) {
+        depositsToCreate.push({
+          id: Date.now() + i,
+          type: 'deposit',
+          date,
+          amount: base,
+          description: desc || 'Savings deposit',
+          createdAt: nowStr,
+        });
+      }
+      if (rem > 0.001) {
+        depositsToCreate.push({
+          id: Date.now() + times + 1,
+          type: 'deposit',
+          date,
+          amount: rem,
+          description: desc || 'Savings deposit (partial)',
+          createdAt: nowStr,
+        });
+      }
+    } else {
+      depositsToCreate.push({
+        id: Date.now(),
+        type: 'deposit',
+        date,
+        amount: amount,
+        description: desc || 'Savings deposit',
+        createdAt: nowStr,
+      });
+    }
+    depositsToCreate.forEach(d => c.transactions.push(d));
+  }
+
+  closePayModal();
+  renderLedger();
+  showToast(`Transaction of ${fmtCur(amount)} recorded`);
+}
+
+/* ─────────────────────────────────────────────
+   Edit & Custom Amount
+───────────────────────────────────────────── */
+function openEditDeposit(id) {
+  const c = STATE.customers.find(x => x.id === STATE.activeId);
+  if (!c) return;
+  const dep = c.transactions.find(d => d.id === id);
+  if (!dep || isLocked(dep)) return showToast('This deposit is no longer editable', true);
+
+  STATE.editingId = id;
+  document.getElementById('editAmount').value = dep.amount;
+  document.getElementById('editDesc').value = dep.description || '';
+
+  const mins = Math.max(0, Math.ceil((EDIT_WINDOW_MS - (Date.now() - new Date(dep.createdAt).getTime())) / 60000));
+  document.getElementById('editHint').textContent = `⏱ Editable for ${mins} more minute${mins === 1 ? '' : 's'} (15-minute window).`;
+
+  document.getElementById('editOverlay').style.display = 'flex';
+  setTimeout(() => document.getElementById('editAmount').focus(), 100);
+}
+
+function closeEdit() {
+  STATE.editingId = null;
+  document.getElementById('editOverlay').style.display = 'none';
+}
+
+function saveEdit() {
+  const c = STATE.customers.find(x => x.id === STATE.activeId);
+  if (!c) return;
+  const dep = c.transactions.find(d => d.id === STATE.editingId);
+  if (!dep || isLocked(dep)) {
+    closeEdit();
+    return showToast('Edit window has expired', true);
+  }
+  const amt = parseFloat(document.getElementById('editAmount').value);
+  if (!amt || amt <= 0) return showToast('Enter a valid amount', true);
+
+  dep.amount = amt;
+  dep.description = document.getElementById('editDesc').value.trim() || 'Savings deposit';
+  dep.editedAt = new Date().toISOString();
+
+  closeEdit();
+  renderLedger();
+  showToast('Deposit updated');
+}
+
+function openCustomAmount() {
+  const c = STATE.customers.find(x => x.id === STATE.activeId);
+  if (!c) return;
+  document.getElementById('customAmountInput').value = Number(c.customAmount).toFixed(2);
+  document.getElementById('amountOverlay').style.display = 'flex';
+  setTimeout(() => document.getElementById('customAmountInput').focus(), 100);
+}
+
+function closeCustomAmount() {
+  document.getElementById('amountOverlay').style.display = 'none';
+}
+
+function saveCustomAmount() {
+  const c = STATE.customers.find(x => x.id === STATE.activeId);
+  if (!c) return;
+  const v = parseFloat(document.getElementById('customAmountInput').value);
+  if (!v || v <= 0) return showToast('Enter a valid amount', true);
+  c.customAmount = v;
+  closeCustomAmount();
+  renderLedger();
+  showToast(`Custom amount set to ${fmtCur(v)} per deposit`);
+}
+
+/* ─────────────────────────────────────────────
+   Toast & Events
+───────────────────────────────────────────── */
+let toastTimer;
+function showToast(msg, isError) {
+  let t = document.getElementById('toast');
+  if (!t) {
+    t = document.createElement('div');
+    t.id = 'toast'; t.className = 'toast';
+    document.body.appendChild(t);
+  }
+  t.textContent = msg;
+  t.style.background = isError ? '#ef4444' : '#0f172a';
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2800);
+}
+
+document.getElementById('searchInput').addEventListener('input', e => {
+  STATE.search = e.target.value;
+  renderList();
+});
+
+document.getElementById('txSearchInput').addEventListener('input', e => {
+  STATE.txSearch = e.target.value;
+  renderTransactions();
+});
+
+document.getElementById('payAmount').addEventListener('keydown', e => {
+  if (e.key === 'Enter') savePayment();
+});
+document.getElementById('editAmount').addEventListener('keydown', e => {
+  if (e.key === 'Enter') saveEdit();
+});
+document.getElementById('customAmountInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') saveCustomAmount();
+});
+
+document.getElementById('modalOverlay').addEventListener('click', e => {
+  if (e.target.id === 'modalOverlay') closePayModal();
+});
+document.getElementById('editOverlay').addEventListener('click', e => {
+  if (e.target.id === 'editOverlay') closeEdit();
+});
+document.getElementById('amountOverlay').addEventListener('click', e => {
+  if (e.target.id === 'amountOverlay') closeCustomAmount();
+});
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closePayModal(); closeEdit(); closeCustomAmount(); }
+  if (STATE.view === 'ledger') {
+    if (e.key === 'ArrowLeft') changeCycle(-1);
+    if (e.key === 'ArrowRight') changeCycle(1);
+  }
+});
+
+setInterval(() => {
+  if (STATE.view !== 'ledger') return;
+  if (document.getElementById('modalOverlay').style.display === 'flex') return;
+  const c = STATE.customers.find(x => x.id === STATE.activeId);
+  if (!c) return;
+  if (c.transactions.some(d => !isLocked(d))) renderLedger();
+}, 20000);
+
+/* Boot */
+renderList();
+</script>
+</body>
+</html>

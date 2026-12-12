@@ -4,6 +4,7 @@ import { allowedNavItems, ROLE_LABELS } from "../../utils/permissions";
 
 const ALL_NAV_ITEMS = [
   { id: "dashboard",   label: "Dashboard",    icon: "dashboard"   },
+  { id: "dailyTransactions", label: "Daily Transactions", icon: "calendar" },
   { id: "loans",       label: "Loans",        icon: "loans"       },
   { id: "loanCustomers",    label: "Loan Customers",    icon: "customers" },
   { id: "savings",     label: "Savings",      icon: "savings"     },

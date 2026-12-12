@@ -1,0 +1,183 @@
+import React, { useState } from "react";
+import { styles, getContentStyle } from "./utils/styles";
+import { useResponsive } from "./hooks/useResponsive";
+import Sidebar from "./components/layout/Sidebar.jsx";
+import Header from "./components/layout/Header.jsx";
+import BottomNav from "./components/layout/BottomNav.jsx";
+import Login from "./components/auth/Login.jsx";
+import Modal from "./components/layout/Modal.jsx";
+import Toast from "./components/common/Toast.jsx";
+import { AppProvider, useApp } from "./contexts/AppContext.jsx";
+import { ThemeProvider } from "./contexts/ThemeContext.jsx";
+import "./responsive.css";
+// Mobile design system LAST so its metrics override the base stylesheet
+import "./mobile.css";
+
+// Pages
+import Dashboard from "./pages/Dashboard.jsx";
+import Customers from "./pages/Customers.jsx";
+import Loans from "./pages/Loans.jsx";
+import Savings from "./pages/Savings.jsx";
+import Employees from "./pages/Employees.jsx";
+import Reports from "./pages/Reports.jsx";
+import Accounting from "./pages/Accounting.jsx";
+import Settings from "./pages/Settings.jsx";
+import ActivityLog from "./pages/ActivityLog.jsx";
+
+/** Full-screen loading spinner */
+export function LoadingSpinner() {
+  return (
+    <div style={{
+      display: "flex",
+      justifyContent: "center",
+      alignItems: "center",
+      height: "100vh",
+      width: "100%",
+      flexDirection: "column",
+      background: "#0f172a",
+      gap: 16,
+    }}>
+      <div style={{
+        width: 50,
+        height: 50,
+        border: "5px solid #252a55",
+        borderTop: "5px solid #2d76ff",
+        borderRadius: "50%",
+        animation: "spin 1s linear infinite",
+      }} />
+      <div style={{ color: "#94a3b8", fontSize: 14 }}>Loading…</div>
+    </div>
+  );
+}
+
+/** Main authenticated app content */
+function AppContent() {
+  const { login, loading, isAuthenticated, logout, currentUser, userRole } = useApp();
+  const { isMobile, isTablet, breakpoint } = useResponsive();
+  const [page, setPage] = useState("dashboard");
+
+  // Desktop: sidebar starts open; tablet/mobile: starts closed
+  const [sidebarOpen, setSidebarOpen] = useState(!isMobile && !isTablet);
+  const [modal, setModal] = useState(null);
+  const [toast, setToast] = useState(null);
+  const [loginForm, setLoginForm] = useState({ user: "", pass: "", error: "" });
+
+  const showToast = (msg, type = "success") => {
+    setToast({ msg, type });
+    setTimeout(() => setToast(null), 3000);
+  };
+
+  const handleLogin = async () => {
+    const result = await login(loginForm.user, loginForm.pass);
+    if (!result.success) {
+      setLoginForm(f => ({ ...f, error: result.error || "Invalid username or password" }));
+    }
+  };
+
+  const handleLogout = () => logout();
+
+  // Toggle sidebar; on mobile closing also removes overlay
+  const toggleSidebar = () => setSidebarOpen(o => !o);
+  const closeSidebar = () => setSidebarOpen(false);
+
+  if (loading) return <LoadingSpinner />;
+  if (!isAuthenticated) {
+    return <Login form={loginForm} setForm={setLoginForm} onLogin={handleLogin} />;
+  }
+
+  /**
+   * Layout rules:
+   * - Desktop  : fixed sidebar (collapsible icon-only), no BottomNav
+   * - Tablet   : sidebar slides in as overlay (no icon mode), hamburger to open
+   * - Mobile   : no sidebar, BottomNav at bottom
+   */
+  const showSidebar = true;               // sidebar visible on tablet + desktop
+  const showBottomNav = isMobile;              // bottom nav only on mobile
+  const sidebarAsOverlay = isTablet || isMobile;           // tablet sidebar is full overlay
+
+  // Sidebar width contributed to layout margin
+  let mainMarginLeft = 0;
+  if (showSidebar && !sidebarAsOverlay) {
+    // Desktop: sidebar takes real space
+    mainMarginLeft = sidebarOpen ? 260 : 72;
+  }
+
+  return (
+    <div style={styles.app}>
+      {/* Sidebar — desktop always, tablet as overlay */}
+      {showSidebar && (
+        <>
+          {/* Tablet overlay backdrop */}
+          {sidebarAsOverlay && (
+            <div
+              className={`sidebar-overlay${sidebarOpen ? " visible" : ""}`}
+              onClick={closeSidebar}
+              aria-hidden="true"
+            />
+          )}
+          <Sidebar
+            open={sidebarAsOverlay ? sidebarOpen : sidebarOpen}
+            asOverlay={sidebarAsOverlay}
+            page={page}
+            setPage={(p) => { setPage(p); if (sidebarAsOverlay) closeSidebar(); }}
+            onLogout={handleLogout}
+            userRole={userRole}
+            currentUser={currentUser}
+            isMobile={isMobile}
+          />
+        </>
+      )}
+
+      {/* Main content area */}
+      <div style={{ ...styles.main, marginLeft: mainMarginLeft }}>
+        <Header
+          page={page}
+          setSidebarOpen={toggleSidebar}
+          sidebarOpen={sidebarOpen}
+          isMobile={isMobile}
+          currentUser={currentUser}
+        />
+
+        {/* Page content */}
+        <div style={getContentStyle(breakpoint)}>
+          {page === "dashboard"  && <Dashboard  setPage={setPage} />}
+          {page === "customers"  && <Customers  setModal={setModal} showToast={showToast} />}
+          {page === "loans"      && <Loans      setModal={setModal} showToast={showToast} />}
+          {page === "savings"    && <Savings    setModal={setModal} showToast={showToast} />}
+          {page === "employees"  && <Employees  showToast={showToast} setModal={setModal} />}
+          {page === "reports"    && <Reports />}
+          {page === "accounting" && <Accounting showToast={showToast} />}
+          {page === "settings"   && <Settings   showToast={showToast} />}
+          {page === "activitylog" && <ActivityLog />}
+        </div>
+      </div>
+
+      {/* Bottom nav — mobile only */}
+      {showBottomNav && <BottomNav page={page} setPage={setPage} />}
+
+      {/* Modal */}
+      {modal && (
+        <Modal
+          modal={modal}
+          setModal={setModal}
+          showToast={showToast}
+          breakpoint={breakpoint}
+        />
+      )}
+
+      {/* Toast */}
+      {toast && <Toast msg={toast.msg} type={toast.type} />}
+    </div>
+  );
+}
+
+/** Root app with context provider */
+export default function App() {
+  return (
+    <ThemeProvider>
+      <AppProvider>
+        <AppContent />
+      </AppProvider>
+    </ThemeProvider>
+  );
+}

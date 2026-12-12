@@ -1,0 +1,1738 @@
+import { useState, useRef, useEffect } from "react";
+import { useApp } from "../contexts/AppContext.jsx";
+import Icon from "../components/common/Icon.jsx";
+import StatusBadge from "../components/common/StatusBadge.jsx";
+import { styles } from "../utils/styles";
+import { fmtCur, fmtDate, fmtDateOnly } from "../utils/formatters";
+import { healLoanSchedule } from "../utils/scheduleHeal";
+import { LoadingSpinner } from "../App";
+import { LOAN_TYPES, RATE_BASES, generateSchedule } from "../utils/loanEngine";
+import MemberSelect from "../components/common/MemberSelect.jsx";
+import { exportExcel, beginPrint, printReceipt, printLoanApplicationForm, printLoanSchedule, printLoanPaymentHistory, printGuarantorForm } from "../utils/exportExcel";
+import PrintPicker from "../components/common/PrintPicker.jsx";
+import pb from "../services/pocketbase";
+import PhotoUpload, { getPhotoUrl } from "../components/common/PhotoUpload.jsx";
+import ConfirmDialog from "../components/common/ConfirmDialog.jsx";
+
+// Responsive table container style (allows horizontal scroll on mobile)
+const tableContainerStyle = {
+  overflowX: "auto",
+  WebkitOverflowScrolling: "touch",
+  marginBottom: 0,
+};
+
+const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+// Total the member must repay (principal + interest). Uses the stored figure;
+// falls back to regenerating the schedule with the loan's own calculation version.
+const totalDue = (l) => {
+  const stored = Number(l?.totalRepayable);
+  if (stored > 0) return stored;
+  if (l && Number(l.amount) > 0 && Number(l.term) > 0) {
+    const r = generateSchedule({ ...l, disbursed: l.disbursed || new Date().toISOString() });
+    if (r.totalRepayable > 0) return round2(r.totalRepayable);
+  }
+  return Number(l?.amount) || 0;
+};
+const progressOf = (l) => {
+  const t = totalDue(l);
+  return t > 0 ? Math.max(0, Math.min(100, Math.round(((t - Number(l.balance || 0)) / t) * 100))) : 0;
+};
+
+// ─── Repayment Schedule ────────────────────────────────────────────────────────
+function ScheduleTable({ loanId, loan, showToast, onPaymentDone }) {
+  const [schedule, setSchedule] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [payModal, setPayModal] = useState(null);
+  const [paying, setPaying] = useState(false);
+  const { recordLoanPayment, closeLoan, settings, updateLoan } = useApp();
+
+  // Strict collection: the exact amount due on the selected row (read-only)
+  const payDue = payModal
+    ? Math.max(
+        0,
+        Math.round((Number(payModal.installment) - Number(payModal.paidAmount || 0)) * 100) / 100
+      )
+    : 0;
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      // Self-heal: backfills periods lost to earlier bugs and repairs the loan's
+      // totals/balance so what you see is the schedule the member really owes.
+      const { items, patch } = await healLoanSchedule(loan);
+      if (patch && Object.keys(patch).length) await updateLoan(loan.id, patch);
+      setSchedule(items);
+    } catch {
+      setSchedule([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handlePayPrint = async () => {
+    if (!(payDue > 0)) return;
+    const printWin = beginPrint(480, 720);
+    setPaying(true);
+    const r = await recordLoanPayment(
+      loanId,
+      payDue,
+      payModal.id,
+      `Repayment – period ${payModal.period}`
+    );
+    if (r.success) {
+      printReceipt({
+        title: "LOAN REPAYMENT RECEIPT",
+        institutionName: settings?.loansPrintName || settings?.institutionName,
+        logo: settings?.loansPrintLogo || "",
+        fields: [
+          { label: "Receipt No", value: r.receiptNo },
+          { label: "Loan ID", value: loan.loanId },
+          { label: "Member", value: loan.customer },
+          { label: "Period", value: `${payModal.period} of ${loan.term}` },
+          { label: "Due Date", value: fmtDateOnly(payModal.dueDate) },
+          { label: "Amount Paid", value: fmtCur(payDue) },
+          { label: "New Balance", value: fmtCur(r.newBalance) },
+          { label: "Date", value: new Date().toLocaleDateString() },
+        ],
+        win: printWin,
+      });
+      if (r.warning) showToast(r.warning, "error");
+      else showToast(`Payment recorded! Receipt ${r.receiptNo}`);
+      setPayModal(null);
+      await load();
+      onPaymentDone?.();
+    } else {
+      if (printWin) { try { printWin.close(); } catch { /* window already closed */ } }
+      showToast(r.error || "Payment failed", "error");
+    }
+    setPaying(false);
+  };
+  const handlePay = async () => {
+    if (!(payDue > 0)) return;
+    setPaying(true);
+    const r = await recordLoanPayment(
+      loanId,
+      payDue,
+      payModal.id,
+      `Repayment – period ${payModal.period}`
+    );
+    if (r.success) {
+      if (r.warning) showToast(r.warning, "error");
+      else showToast(`Payment recorded! Receipt ${r.receiptNo}`);
+      setPayModal(null);
+      await load();
+      onPaymentDone?.();
+    } else {
+      showToast(r.error || "Payment failed", "error");
+    }
+    setPaying(false);
+  };
+
+  const handleCloseLoan = async () => {
+    const r = await closeLoan(loanId);
+    if (r.success) showToast("Loan closed");
+    else showToast(r.error || "Could not close loan", "error");
+  };
+
+  if (schedule === null)
+    return (
+      <button style={{ ...styles.btnSm, marginTop: 8 }} onClick={load}>
+        Load Repayment Schedule
+      </button>
+    );
+  if (loading) return <p style={{ color: "var(--text-subtle)", padding: 12 }}>Loading…</p>;
+  if (schedule.length === 0)
+    return (
+      <p style={{ color: "var(--text-subtle)", padding: 12 }}>
+        No schedule yet. Approve loan to auto-generate.
+      </p>
+    );
+
+  const today = new Date().toISOString();
+  const paid = schedule.filter((s) => s.status === "paid").length;
+  const od = schedule.filter(
+    (s) => s.status === "pending" && s.dueDate < today
+  ).length;
+  // Only the next unpaid period can be paid
+  const nextPendingId = [...schedule]
+    .sort((a, b) => Number(a.period) - Number(b.period))
+    .find((x) => x.status === "pending")?.id;
+
+  const fullyPaid =
+    schedule.length > 0 && schedule.every((x) => x.status === "paid");
+  const needsClosing =
+    loan.status === "active" && (fullyPaid || Number(loan.balance) <= 0.01);
+
+  return (
+    <div style={{ marginTop: 8 }}>
+      {needsClosing && (
+        <div
+          style={{
+            background: "#fef3c7",
+            border: "1px solid #fcd34d",
+            borderRadius: 10,
+            padding: "10px 14px",
+            marginBottom: 10,
+            fontSize: 13,
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: 10,
+            flexWrap: "wrap",
+          }}
+        >
+          <span style={{ color: "#92400e" }}>
+            {fullyPaid
+              ? "Every installment is paid, but this loan is still marked active."
+              : "The balance is zero, but this loan is still marked active."}
+          </span>
+          <button
+            style={{ ...styles.btnSm, background: "#d1fae5", color: "#065f46" }}
+            onClick={handleCloseLoan}
+          >
+            Mark as closed
+          </button>
+        </div>
+      )}
+      <div style={{ display: "flex", gap: 10, marginBottom: 10 }}>
+        <span
+          style={{
+            background: "#d1fae5",
+            color: "#065f46",
+            padding: "2px 10px",
+            borderRadius: 20,
+            fontSize: 12,
+            fontWeight: 600,
+          }}
+        >
+          {paid} paid
+        </span>
+        {od > 0 && (
+          <span
+            style={{
+              background: "#fee2e2",
+              color: "#991b1b",
+              padding: "2px 10px",
+              borderRadius: 20,
+              fontSize: 12,
+              fontWeight: 600,
+            }}
+          >
+            {od} overdue
+          </span>
+        )}
+        <span style={{ color: "var(--text-subtle)", fontSize: 12 }}>
+          {schedule.length - paid} remaining
+        </span>
+      </div>
+
+      <div style={tableContainerStyle}>
+        <table style={{ ...styles.table, fontSize: 13, minWidth: "800px" }}>
+          <thead>
+            <tr>
+              {[
+                "#",
+                "Due Date",
+                "Principal",
+                "Interest",
+                "Installment",
+                "Balance",
+                "Status",
+                "",
+              ].map((h) => (
+                <th key={h} style={{ ...styles.th, fontSize: 12, whiteSpace: "nowrap" }}>
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {schedule.map((s) => {
+              const isOd = s.status === "pending" && s.dueDate < today;
+              return (
+                <tr
+                  key={s.id}
+                  style={{
+                    ...styles.tr,
+                    background:
+                      s.status === "paid" ? "#f0fdf4" : isOd ? "#fff7ed" : "white",
+                  }}
+                >
+                  <td style={{ ...styles.td, whiteSpace: "nowrap" }}>{s.period}</td>
+                  <td
+                    style={{
+                      ...styles.td,
+                      color: isOd ? "#ef4444" : "inherit",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {fmtDateOnly(s.dueDate)}
+                  </td>
+                  <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
+                    {fmtCur(s.principal)}
+                  </td>
+                  <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
+                    {fmtCur(s.interest)}
+                  </td>
+                  <td
+                    style={{
+                      ...styles.td,
+                      fontWeight: 700,
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {fmtCur(s.installment)}
+                  </td>
+                  <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
+                    {fmtCur(s.balance)}
+                  </td>
+                  <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
+                    <span
+                      style={{
+                        background:
+                          s.status === "paid"
+                            ? "#d1fae5"
+                            : isOd
+                            ? "#fee2e2"
+                            : "#f3f4f6",
+                        color:
+                          s.status === "paid"
+                            ? "#065f46"
+                            : isOd
+                            ? "#991b1b"
+                            : "#6b7280",
+                        padding: "2px 8px",
+                        borderRadius: 12,
+                        fontSize: 11,
+                        fontWeight: 600,
+                        textTransform: "capitalize",
+                      }}
+                    >
+                      {isOd ? "overdue" : s.status}
+                    </span>
+                  </td>
+                  <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
+                    {s.status === "pending" && s.id === nextPendingId && loan.status === "active" && (
+                      <button
+                        style={{
+                          ...styles.btnSm,
+                          background: "#dbeafe",
+                          color: "#1d4ed8",
+                          padding: "2px 8px",
+                          fontSize: 12,
+                        }}
+                        onClick={() => setPayModal(s)}
+                      >
+                        Pay
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      {payModal && (
+        <div style={styles.overlay} onClick={() => setPayModal(null)}>
+          <div
+            style={{ ...styles.modal, maxWidth: 500 }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button style={styles.modalClose} onClick={() => setPayModal(null)}>
+              <Icon name="x" size={18} />
+            </button>
+            <h2 style={styles.modalTitle}>
+              Record Payment — Period {payModal.period}
+            </h2>
+            <div
+              style={{
+                background: "var(--bg-app)",
+                borderRadius: 10,
+                padding: 14,
+                marginBottom: 16,
+                fontSize: 13,
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between" }}>
+                <span style={{ color: "var(--text-muted)" }}>Due date</span>
+                <strong>{fmtDateOnly(payModal.dueDate)}</strong>
+              </div>
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  marginTop: 6,
+                }}
+              >
+                <span style={{ color: "var(--text-muted)" }}>Scheduled installment</span>
+                <strong>{fmtCur(payModal.installment)}</strong>
+              </div>
+            </div>
+            <label style={styles.label}>Amount due — exact, read-only</label>
+            <div
+              style={{
+                ...styles.input,
+                background: "var(--bg-app)",
+                fontWeight: 800,
+                fontSize: 17,
+                display: "flex",
+                alignItems: "center",
+                cursor: "default",
+              }}
+            >
+              {fmtCur(payDue)}
+            </div>
+            <p style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 6 }}>
+              Balance owed: {fmtCur(loan.balance)}. This collects the installment's full
+              principal plus scheduled interest and unlocks the next one — several
+              installments can be collected in sequence.
+            </p>
+            <div style={styles.modalActions}>
+              <button style={styles.btnSecondary} onClick={() => setPayModal(null)}>
+                Cancel
+              </button>
+              <button
+                style={{ ...styles.btnPrimary, opacity: paying ? 0.7 : 1 }}
+                onClick={handlePayPrint}
+                disabled={paying}
+              >
+                {paying ? "Processing…" : "Confirm & Print Receipt"}
+              </button>
+              <button
+                style={{ ...styles.btnPrimary, opacity: paying ? 0.7 : 1 }}
+                onClick={handlePay}
+                disabled={paying}
+              >
+                {paying ? "Processing…" : "Confirm"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── Payment History (ledger) ──────────────────────────────────────────────────
+function PaymentHistory({ loan }) {
+  const { settings } = useApp();
+  const [rows, setRows] = useState(null);
+
+  useEffect(() => {
+    let alive = true;
+    pb.getLoanPayments(loan.id).then((r) => {
+      if (alive) setRows(r.success ? r.data : []);
+    });
+    return () => { alive = false; };
+  }, [loan.id]);
+
+  const reprint = (p) =>
+    printReceipt({
+      title: "LOAN REPAYMENT RECEIPT (COPY)",
+      institutionName: settings?.loansPrintName || settings?.institutionName,
+      logo: settings?.loansPrintLogo || "",
+      fields: [
+        { label: "Receipt No", value: p.receiptNo },
+        { label: "Loan ID", value: p.loanRef || loan.loanId },
+        { label: "Member", value: p.customer || loan.customer },
+        { label: "Period", value: String(p.period) },
+        { label: "Amount Paid", value: fmtCur(p.amount) },
+        { label: "Balance After", value: fmtCur(p.balanceAfter) },
+        { label: "Received By", value: p.tellerName || "—" },
+        { label: "Date", value: fmtDate(p.created) },
+      ],
+    });
+
+  if (rows === null)
+    return <p style={{ color: "var(--text-subtle)", padding: 12 }}>Loading…</p>;
+  if (rows.length === 0)
+    return (
+      <p style={{ color: "var(--text-subtle)", padding: 12 }}>
+        No payments recorded in the ledger yet.
+      </p>
+    );
+
+  const totalPaid = rows.reduce((s, p) => s + Number(p.amount || 0), 0);
+  const totalInterest = rows.reduce((s, p) => s + Number(p.interestPart || 0), 0);
+
+  return (
+    <div>
+      <div style={{ display: "flex", gap: 10, marginBottom: 10, flexWrap: "wrap" }}>
+        <span style={{ background: "#d1fae5", color: "#065f46", padding: "2px 10px", borderRadius: 20, fontSize: 12, fontWeight: 600 }}>
+          {rows.length} payment{rows.length > 1 ? "s" : ""} · {fmtCur(totalPaid)}
+        </span>
+        <span style={{ color: "var(--text-subtle)", fontSize: 12, alignSelf: "center" }}>
+          of which interest {fmtCur(totalInterest)}
+        </span>
+      </div>
+      <div style={tableContainerStyle}>
+        <table style={{ ...styles.table, fontSize: 13, minWidth: "820px" }}>
+          <thead>
+            <tr>
+              {["Receipt No", "Date", "Period", "Amount", "Principal", "Interest", "Balance After", "Received By", ""].map((h) => (
+                <th key={h} style={{ ...styles.th, fontSize: 12, whiteSpace: "nowrap" }}>{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((p) => (
+              <tr key={p.id} style={styles.tr}>
+                <td style={{ ...styles.td, whiteSpace: "nowrap" }}>{p.receiptNo}</td>
+                <td style={{ ...styles.td, whiteSpace: "nowrap" }}>{fmtDate(p.created)}</td>
+                <td style={styles.td}>{p.period}</td>
+                <td style={{ ...styles.td, fontWeight: 700, whiteSpace: "nowrap" }}>{fmtCur(p.amount)}</td>
+                <td style={{ ...styles.td, whiteSpace: "nowrap" }}>{fmtCur(p.principalPart)}</td>
+                <td style={{ ...styles.td, whiteSpace: "nowrap" }}>{fmtCur(p.interestPart)}</td>
+                <td style={{ ...styles.td, whiteSpace: "nowrap" }}>{fmtCur(p.balanceAfter)}</td>
+                <td style={{ ...styles.td, whiteSpace: "nowrap" }}>{p.tellerName || "—"}</td>
+                <td style={styles.td}>
+                  <button style={{ ...styles.btnSm, padding: "2px 8px", fontSize: 12 }} onClick={() => reprint(p)}>
+                    <Icon name="printer" size={13} /> Receipt
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+// ─── Guarantors Panel (full details + photo) ───────────────────────────────────
+const EMPTY_G = {
+  name: "",
+  phone: "",
+  email: "",
+  address: "",
+  occupation: "",
+  relationship: "",
+  nationalId: "",
+};
+
+function GuarantorsPanel({ loanId }) {
+  const [guarantors, setGuarantors] = useState(null);
+  const [showForm, setShowForm] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [form, setForm] = useState(EMPTY_G);
+  const [photoFile, setPhotoFile] = useState(null);
+  const [photoPreview, setPhotoPreview] = useState(null);
+  const photoRef = useRef(null);
+  const [confirm, setConfirm] = useState(null);
+
+  const set = (k, v) => setForm((p) => ({ ...p, [k]: v }));
+
+  const load = async () => {
+    const r = await pb.getGuarantors(loanId);
+    setGuarantors(r.success ? r.data : []);
+  };
+
+  // Auto-load when the panel opens — no "Load Guarantors" click required
+  useEffect(() => {
+    let alive = true;
+    pb.getGuarantors(loanId).then((r) => {
+      if (alive) setGuarantors(r.success ? r.data : []);
+    });
+    return () => { alive = false; };
+  }, [loanId]);
+
+  const handlePhotoChange = (file) => {
+    setPhotoFile(file);
+    if (!file) {
+      setPhotoPreview(null);
+    }
+  };
+
+  const add = async () => {
+    if (!form.name || !form.phone) return;
+    setAdding(true);
+
+    const formData = new FormData();
+    Object.keys(form).forEach((key) => {
+      if (form[key]) formData.append(key, form[key]);
+    });
+    formData.append("loanId", loanId);
+
+    if (photoFile) {
+      formData.append("photo", photoFile);
+    }
+
+    await pb.createGuarantor(formData);
+
+    await load();
+    setForm(EMPTY_G);
+    setPhotoFile(null);
+    setPhotoPreview(null);
+    setShowForm(false);
+    setAdding(false);
+  };
+
+  const remove = async (id) => {
+    await pb.deleteGuarantor(id);
+    await load();
+  };
+
+  if (guarantors === null)
+    return (
+      <button style={{ ...styles.btnSm, marginTop: 8 }} onClick={load}>
+        Load Guarantors
+      </button>
+    );
+
+  return (
+    <div style={{ marginTop: 8 }}>
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          marginBottom: 10,
+        }}
+      >
+        <h4
+          style={{
+            fontSize: 13,
+            fontWeight: 700,
+            color: "var(--text-secondary)",
+            margin: 0,
+          }}
+        >
+          Guarantors ({guarantors.length})
+        </h4>
+        <button
+          style={{ ...styles.btnSm, background: "#dbeafe", color: "#1d4ed8" }}
+          onClick={() => setShowForm((f) => !f)}
+        >
+          {showForm ? "Cancel" : "+ Add Guarantor"}
+        </button>
+      </div>
+
+      {/* Existing guarantors list */}
+      {guarantors.map((g) => (
+        <div
+          key={g.id}
+          style={{
+            background: "var(--bg-app)",
+            borderRadius: 10,
+            padding: "10px 12px",
+            marginBottom: 10,
+            display: "flex",
+            gap: 10,
+            alignItems: "flex-start",
+          }}
+        >
+          {/* Photo thumbnail */}
+          {g.photo ? (
+            <img
+              src={getPhotoUrl(g, "photo")}
+              alt={g.name}
+              style={{
+                width: 42,
+                height: 50,
+                objectFit: "cover",
+                borderRadius: 6,
+                border: "1.5px solid #e5e7eb",
+                flexShrink: 0,
+              }}
+            />
+          ) : (
+            <div
+              style={{
+                width: 42,
+                height: 50,
+                background: "linear-gradient(135deg,#3b82f6,#8b5cf6)",
+                borderRadius: 6,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                color: "#fff",
+                fontWeight: 800,
+                fontSize: 16,
+                flexShrink: 0,
+              }}
+            >
+              {g.name?.[0]?.toUpperCase() || "?"}
+            </div>
+          )}
+          {/* Details */}
+          <div style={{ flex: 1, fontSize: 13 }}>
+            <div style={{ fontWeight: 700 }}>{g.name}</div>
+            <div style={{ color: "var(--text-muted)", fontSize: 12, marginTop: 2 }}>
+              {g.phone}
+              {g.relationship ? ` · ${g.relationship}` : ""}
+              {g.occupation ? ` · ${g.occupation}` : ""}
+            </div>
+            {g.email && (
+              <div style={{ color: "var(--text-subtle)", fontSize: 11 }}>{g.email}</div>
+            )}
+            {g.nationalId && (
+              <div style={{ color: "var(--text-subtle)", fontSize: 11 }}>
+                ID: {g.nationalId}
+              </div>
+            )}
+            {g.address && (
+              <div style={{ color: "var(--text-subtle)", fontSize: 11 }}>{g.address}</div>
+            )}
+          </div>
+          <button
+            style={{
+              ...styles.btnSm,
+              background: "#fee2e2",
+              color: "#991b1b",
+              padding: "2px 8px",
+              flexShrink: 0,
+            }}
+            onClick={() =>
+              setConfirm({
+                message: `Remove guarantor ${g.name}?`,
+                action: () => remove(g.id),
+              })
+            }
+          >
+            Remove
+          </button>
+        </div>
+      ))}
+      {confirm && (
+        <ConfirmDialog
+          message={confirm.message}
+          onConfirm={() => {
+            confirm.action();
+            setConfirm(null);
+          }}
+          onCancel={() => setConfirm(null)}
+        />
+      )}
+
+      {/* Add guarantor form */}
+      {showForm && (
+        <div
+          style={{
+            background: "#eff6ff",
+            border: "1px solid #bfdbfe",
+            borderRadius: 12,
+            padding: 16,
+            marginTop: 8,
+          }}
+        >
+          <h5
+            style={{
+              fontSize: 13,
+              fontWeight: 700,
+              color: "#1d4ed8",
+              margin: "0 0 12px",
+            }}
+          >
+            New Guarantor Details
+          </h5>
+
+          <div
+            style={{
+              display: "flex",
+              gap: 16,
+              alignItems: "flex-start",
+              marginBottom: 12,
+            }}
+          >
+            {/* Photo upload */}
+            <div style={{ flexShrink: 0 }}>
+              <PhotoUpload
+                currentPhotoUrl={null}
+                onChange={handlePhotoChange}
+                size={80}
+                label="Guarantor Photo"
+              />
+            </div>
+
+            {/* Text fields */}
+            <div
+              style={{
+                flex: 1,
+                display: "grid",
+                gridTemplateColumns: "1fr 1fr",
+                gap: "0 12px",
+              }}
+            >
+              {[
+                { label: "Full Name *", key: "name", col: 2 },
+                { label: "Phone Number *", key: "phone" },
+                { label: "Email Address", key: "email", type: "email" },
+                { label: "National ID / Ghana Card", key: "nationalId" },
+                { label: "Occupation / Employer", key: "occupation" },
+                { label: "Relationship to Customer", key: "relationship" },
+                { label: "Residential Address", key: "address", col: 2 },
+              ].map((f) => (
+                <div
+                  key={f.key}
+                  style={{
+                    marginBottom: 10,
+                    gridColumn: f.col === 2 ? "1/-1" : undefined,
+                  }}
+                >
+                  <label style={{ ...styles.label, fontSize: 12 }}>
+                    {f.label}
+                  </label>
+                  <input
+                    type={f.type || "text"}
+                    style={{ ...styles.input, padding: "7px 10px", fontSize: 13 }}
+                    value={form[f.key]}
+                    onChange={(e) => set(f.key, e.target.value)}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+            <button
+              style={styles.btnSecondary}
+              onClick={() => {
+                setShowForm(false);
+                setForm(EMPTY_G);
+                setPhotoPreview(null);
+              }}
+            >
+              Cancel
+            </button>
+            <button
+              style={{ ...styles.btnPrimary, opacity: adding ? 0.7 : 1 }}
+              onClick={add}
+              disabled={adding}
+            >
+              {adding ? "Saving…" : "Save Guarantor"}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── Main Loans Page ───────────────────────────────────────────────────────────
+export default function Loans({ setModal, showToast }) {
+  const { loans, customers, settings, approveLoan, rejectLoan, addLoan, loading } =
+    useApp();
+  const [search, setSearch] = useState("");
+  const [tab, setTab] = useState("active");
+  const [detailModalLoan, setDetailModalLoan] = useState(null); // full‑screen detail modal
+  const [showNewLoan, setShowNewLoan] = useState(false);
+  const [loanForm, setLoanForm] = useState({
+    type: "flat_rate_monthly",
+    rateBasis: "whole_term",
+    rate: "",
+    term: "",
+    amount: "",
+    purpose: "",
+    security: "",
+    customerId: "",
+  });
+  const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
+  const [refresh, setRefresh] = useState(0);
+  const [payRefresh, setPayRefresh] = useState(0);
+  const [printPicker, setPrintPicker] = useState(null);
+  const [isMobile, setIsMobile] = useState(false);
+
+  // Responsive detection for full‑screen modal
+  useEffect(() => {
+    const checkMobile = () => setIsMobile(window.innerWidth < 768);
+    checkMobile();
+    window.addEventListener("resize", checkMobile);
+    return () => window.removeEventListener("resize", checkMobile);
+  }, []);
+
+  if (loading) return <LoadingSpinner />;
+
+  const loansList = Array.from(new Map((loans || []).map((l) => [l.id, l])).values());
+  const detailLoan = detailModalLoan
+  ? loansList.find((l) => l.id === detailModalLoan.id) || detailModalLoan
+  : null;
+  const custList = (customers || []).filter((c) => c?.status === "active");
+  const filtered = loansList.filter(
+    (l) =>
+      l?.status === tab &&
+      (l?.customer?.toLowerCase().includes(search.toLowerCase()) ||
+        l?.loanId?.toLowerCase().includes(search.toLowerCase()))
+  );
+
+  const getCount = (s) => loansList.filter((l) => l?.status === s).length;
+  const totalActive = loansList
+    .filter((l) => l?.status === "active")
+    .reduce((s, l) => s + (l?.balance || 0), 0);
+  const totalPending = loansList
+    .filter((l) => l?.status === "pending")
+    .reduce((s, l) => s + (l?.amount || 0), 0);
+
+  const handleApprove = async (id) => {
+    const r = await approveLoan(id);
+    if (r.success) {
+      showToast("Loan approved! Schedule generated.");
+      setRefresh((n) => n + 1);
+    } else showToast(r.error || "Failed", "error");
+  };
+
+  const handleReject = async (id) => {
+    const r = await rejectLoan(id);
+    if (r.success) showToast("Application rejected");
+    else showToast(r.error || "Failed", "error");
+  };
+
+  const handleNewLoan = async () => {
+    if (!loanForm.customerId || !loanForm.amount)
+      return showToast("Select member and enter amount", "error");
+    if (Number(loanForm.amount) <= 0 || Number(loanForm.amount) % 1 !== 0)
+      return showToast("Principal must be a whole cedi amount (e.g. 5000)", "error");
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+    const cust = custList.find((c) => c.id === loanForm.customerId);
+    setSubmitting(true);
+    const newId = `L-${new Date().getFullYear()}-${Date.now().toString(36).toUpperCase().slice(-6)}`;
+    const r = await addLoan({
+      loanId: newId,
+      customerId: loanForm.customerId,
+      customer: cust.name,
+      amount: Number(loanForm.amount),
+      balance: Number(loanForm.amount),
+      rate: Number(loanForm.rate) || (settings?.loanInterestRate || 18),
+      rateBasis: loanForm.rateBasis || "whole_term",
+      calcVersion: 4,
+      term: Number(loanForm.term) || 12,
+      type: loanForm.type,
+      purpose: loanForm.purpose,
+      security: loanForm.security,
+      status: "pending",
+      disbursed: null,
+    });
+    submittingRef.current = false;
+    setSubmitting(false);
+    if (r.success) {
+      showToast("Loan application submitted!");
+      setShowNewLoan(false);
+      setLoanForm({
+        type: "flat_rate_monthly",
+        rateBasis: "whole_term",
+        rate: "",
+        term: "",
+        amount: "",
+        purpose: "",
+        security: "",
+        customerId: "",
+      });
+      setTab("pending");
+    } else showToast(r.error || "Failed", "error");
+  };
+
+  const handlePrintForm = async (loan) => {
+    const win = beginPrint(820, 1100);
+    try {
+      const cust = customers?.find((c) => c.id === loan.customerId) || {
+        name: loan.customer,
+      };
+      const gr = await pb.getGuarantors(loan.id);
+      printLoanApplicationForm({
+        institutionName: settings?.loansPrintName || settings?.institutionName,
+        institutionAddress: settings?.address,
+        institutionPhone: settings?.phone,
+        logo: settings?.loansPrintLogo || "",
+        loan,
+        customer: cust,
+        guarantors: gr.success ? gr.data : [],
+        win,
+      });
+    } catch {
+      try { win.close(); } catch { /* window already closed */ }
+    }
+  };
+
+  // ── Print menu: load schedule / payments / guarantors on demand ─────────
+  const loadLoanDocs = async (loan) => {
+    const [sch, pay, guar] = await Promise.all([
+      pb.getLoanSchedule(loan.id).catch(() => ({ success: false })),
+      pb.getLoanPayments(loan.id).catch(() => ({ success: false })),
+      pb.getGuarantors(loan.id).catch(() => ({ success: false })),
+    ]);
+    return {
+      schedule: sch.success ? sch.data : [],
+      payments: pay.success ? pay.data : [],
+      guarantors: guar.success ? guar.data : [],
+    };
+  };
+
+  const loanPrintSettings = () => ({
+    institutionName: settings?.loansPrintName || settings?.institutionName,
+    institutionAddress: settings?.address,
+    institutionPhone: settings?.phone,
+    loansPrintLogo: settings?.loansPrintLogo || "",
+  });
+
+  const loanPrintMenu = (loan) => [
+    { label: "Loan application form", icon: "file-text", onClick: () => handlePrintForm(loan) },
+    {
+      label: "Payment schedule",
+      icon: "calendar",
+      onClick: () => {
+        const win = beginPrint(560, 800);
+        loadLoanDocs(loan)
+          .then((d) => printLoanSchedule({ loan, schedule: d.schedule, settings: loanPrintSettings(), win }))
+          .catch(() => { try { win.close(); } catch { /* window already closed */ } });
+      },
+    },
+    {
+      label: "Payment history",
+      icon: "coins",
+      onClick: () => {
+        const win = beginPrint(560, 800);
+        loadLoanDocs(loan)
+          .then((d) => printLoanPaymentHistory({ loan, payments: d.payments, settings: loanPrintSettings(), win }))
+          .catch(() => { try { win.close(); } catch { /* window already closed */ } });
+      },
+    },
+    {
+      label: "Guarantor form",
+      icon: "users",
+      onClick: () => {
+        const win = beginPrint(560, 820);
+        loadLoanDocs(loan)
+          .then((d) =>
+            printGuarantorForm({
+              loan,
+              customer: customers?.find((c) => c.id === loan.customerId) || { name: loan.customer },
+              guarantors: d.guarantors,
+              settings: loanPrintSettings(),
+              win,
+            })
+          )
+          .catch(() => { try { win.close(); } catch { /* window already closed */ } });
+      },
+    },
+  ];
+
+  const handleExport = () => {
+    exportExcel(
+      [
+        {
+          name: "Loans",
+          data: loansList.map((l) => ({
+            "Loan ID": l.loanId,
+            Member: l.customer,
+            Type: l.type || "—",
+            Amount: l.amount,
+            Balance: l.balance,
+            Rate: l.rate,
+            Term: l.term,
+            Status: l.status,
+            Disbursed: fmtDate(l.disbursed) || "—",
+            Purpose: l.purpose || "—",
+          })),
+        },
+      ],
+      "loans_export"
+    );
+    showToast("Exporting…");
+  };
+
+  // Live quote with the v4 policy — shows exactly what would be booked
+  const previewQuote =
+    loanForm.amount && loanForm.rate !== "" && loanForm.term && loanForm.type
+      ? generateSchedule({
+          amount: Number(loanForm.amount),
+          rate: Number(loanForm.rate),
+          term: Number(loanForm.term),
+          type: loanForm.type,
+          rateBasis: loanForm.rateBasis || "whole_term",
+          calcVersion: 4,
+          disbursed: new Date().toISOString(),
+        })
+      : null;
+  const previewInstallment =
+    previewQuote && previewQuote.schedule.length ? previewQuote.installment : null;
+  const previewTotal =
+    previewQuote && previewQuote.schedule.length ? previewQuote.totalRepayable : null;
+  const previewError = previewQuote && previewQuote.error ? previewQuote.error : null;
+
+  // Full‑screen modal styles
+  const overlayStyle = isMobile
+    ? { ...styles.overlay, alignItems: "stretch", padding: 0, backgroundColor: "rgba(0,0,0,0.6)" }
+    : styles.overlay;
+
+  const modalStyle = isMobile
+    ? {
+        position: "relative",
+        width: "100%",
+        height: "100%",
+        maxHeight: "100vh",
+        margin: 0,
+        borderRadius: 0,
+        backgroundColor: "#fff",
+        overflowY: "auto",
+        padding: "20px 16px 32px",
+        boxShadow: "none",
+      }
+    : {
+        ...styles.modal,
+        maxWidth: 900,
+        maxHeight: "90vh",
+        overflowY: "auto",
+      };
+
+  return (
+    <div>
+      <PrintPicker
+        open={!!printPicker}
+        title={printPicker?.title || "Select document to print"}
+        items={printPicker?.items || []}
+        onClose={() => setPrintPicker(null)}
+      />
+      {getCount("pending") > 0 && (
+        <div style={{ ...styles.alert, marginBottom: 20 }}>
+          <Icon name="alert" size={16} />
+          <span style={{ marginLeft: 8 }}>
+            {getCount("pending")} application
+            {getCount("pending") > 1 ? "s" : ""} awaiting approval —{" "}
+            {fmtCur(totalPending)} requested
+          </span>
+        </div>
+      )}
+
+      <div className="stats-grid" style={{ marginBottom: 24 }}>
+        {[
+          { label: "Active Loan Book", value: fmtCur(totalActive), color: "#2d76ff" },
+          { label: "Active Loans", value: getCount("active"), color: "#3b82f6" },
+          { label: "Pending Approval", value: getCount("pending"), color: "#ef4444" },
+          { label: "Closed Loans", value: getCount("closed"), color: "#10b981" },
+        ].map((s, i) => (
+          <div key={i} style={styles.statCard}>
+            <p style={styles.statLabel}>{s.label}</p>
+            <p style={{ ...styles.statValue, color: s.color }}>{s.value}</p>
+          </div>
+        ))}
+      </div>
+
+      <div className="page-actions">
+        <div className="search-box">
+          <Icon name="search" size={16} />
+          <input
+            style={styles.searchInput}
+            placeholder="Search member or loan ID…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+        <div style={{ display: "flex", gap: 10 }}>
+          <button style={styles.btnSecondary} onClick={handleExport}>
+            <Icon name="download" size={14} /> Export Excel
+          </button>
+          <button style={styles.btnPrimary} onClick={() => setShowNewLoan(true)}>
+            <Icon name="plus" size={16} /> New Loan
+          </button>
+        </div>
+      </div>
+
+      <div style={styles.tabs}>
+        {["active", "pending", "closed", "rejected"].map((t) => (
+          <button
+            key={t}
+            onClick={() => setTab(t)}
+            style={{ ...styles.tab, ...(tab === t ? styles.tabActive : {}) }}
+          >
+            {t.charAt(0).toUpperCase() + t.slice(1)} ({getCount(t)})
+          </button>
+        ))}
+      </div>
+
+      {/* ── MOBILE: card list ── */}
+      {isMobile ? (
+        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          {filtered.length === 0 ? (
+            <div style={{
+              background: "var(--bg-card)", borderRadius: 16, padding: 40,
+              textAlign: "center", color: "var(--text-subtle)",
+              boxShadow: "0 2px 8px rgba(0,0,0,0.04)",
+            }}>
+              No loans found
+            </div>
+          ) : filtered.map((l) => {
+            const loanTypeLabel = LOAN_TYPES.find((t) => t.value === l.type)?.label || l.type || "Standard";
+            const progress = progressOf(l);
+            const STATUS_COLORS = {
+              active:   { bg: "#d1fae5", color: "#065f46" },
+              pending:  { bg: "#fef9c3", color: "#854d0e" },
+              closed:   { bg: "#f1f5f9", color: "var(--text-secondary)" },
+              rejected: { bg: "#fee2e2", color: "#991b1b" },
+            };
+            const sc = STATUS_COLORS[l.status] || STATUS_COLORS.active;
+            return (
+              <div
+                key={l.id}
+                onClick={() => setDetailModalLoan(l)}
+                style={{
+                  background: "var(--bg-card)",
+                  borderRadius: 18,
+                  padding: "16px 18px",
+                  boxShadow: "0 2px 12px rgba(0,0,0,0.06)",
+                  border: "1px solid var(--border-light)",
+                  cursor: "pointer",
+                  transition: "box-shadow 0.15s",
+                }}
+                onMouseEnter={e => e.currentTarget.style.boxShadow = "0 6px 20px rgba(0,0,0,0.1)"}
+                onMouseLeave={e => e.currentTarget.style.boxShadow = "0 2px 12px rgba(0,0,0,0.06)"}
+              >
+                {/* ── Row 1: ID + member + status badge ── */}
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 12 }}>
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
+                      <span style={styles.badge}>{l.loanId}</span>
+                      <span style={{
+                        background: sc.bg, color: sc.color,
+                        padding: "2px 8px", borderRadius: 6,
+                        fontSize: 11, fontWeight: 700, textTransform: "capitalize",
+                      }}>
+                        {l.status}
+                      </span>
+                    </div>
+                    <p style={{
+                      margin: 0, fontWeight: 700, fontSize: 16, color: "var(--text-primary)",
+                      whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
+                    }}>
+                      {l.customer}
+                    </p>
+                    <p style={{ margin: "2px 0 0", fontSize: 12, color: "#94a3b8" }}>
+                      {loanTypeLabel} · {l.rate}% · {l.term}{l.type?.includes("weekly") ? "wk" : "mo"}
+                    </p>
+                  </div>
+                </div>
+
+                {/* ── Row 2: amount vs balance ── */}
+                <div style={{
+                  display: "flex", gap: 0,
+                  background: "var(--bg-app)", borderRadius: 12,
+                  overflow: "hidden", marginBottom: 12,
+                }}>
+                  <div style={{ flex: 1, padding: "10px 14px", borderRight: "1px solid #f1f5f9" }}>
+                    <p style={{ margin: 0, fontSize: 11, color: "var(--text-subtle)", fontWeight: 600, textTransform: "uppercase", letterSpacing: 0.3 }}>
+                      Loan Amount
+                    </p>
+                    <p style={{ margin: "3px 0 0", fontSize: 15, fontWeight: 700, color: "var(--text-secondary)" }}>
+                      {fmtCur(l.amount)}
+                    </p>
+                  </div>
+                  <div style={{ flex: 1, padding: "10px 14px" }}>
+                    <p style={{ margin: 0, fontSize: 11, color: "var(--text-subtle)", fontWeight: 600, textTransform: "uppercase", letterSpacing: 0.3 }}>
+                      Balance
+                    </p>
+                    <p style={{ margin: "3px 0 0", fontSize: 15, fontWeight: 800, color: "#2d76ff" }}>
+                      {fmtCur(l.balance)}
+                    </p>
+                  </div>
+                </div>
+
+                {/* ── Row 3: repayment progress bar ── */}
+                {l.status === "active" && (
+                  <div style={{ marginBottom: 12 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
+                      <span style={{ fontSize: 11, color: "var(--text-subtle)" }}>Repayment progress</span>
+                      <span style={{ fontSize: 11, fontWeight: 700, color: "#10b981" }}>{progress}%</span>
+                    </div>
+                    <div style={{ background: "var(--bg-secondary)", borderRadius: 6, height: 6, overflow: "hidden" }}>
+                      <div style={{
+                        width: `${progress}%`, height: "100%",
+                        background: progress >= 75 ? "#10b981" : progress >= 40 ? "#2d76ff" : "#3b82f6",
+                        borderRadius: 6, transition: "width 0.3s",
+                      }} />
+                    </div>
+                  </div>
+                )}
+
+                {/* ── Row 4: action buttons — stop propagation ── */}
+                <div
+                  style={{
+                    display: "flex", gap: 8,
+                    paddingTop: 12, borderTop: "1px solid var(--border-light)",
+                    flexWrap: "wrap",
+                  }}
+                  onClick={e => e.stopPropagation()}
+                >
+                  {l.status === "pending" && (
+                    <>
+                      <button
+                        style={{ ...styles.btnSm, background: "#d1fae5", color: "#065f46", flex: 1, justifyContent: "center" }}
+                        onClick={() => handleApprove(l.id)}
+                      >
+                        <Icon name="check" size={13} /> Approve
+                      </button>
+                      <button
+                        style={{ ...styles.btnSm, ...styles.btnDanger, flex: 1, justifyContent: "center" }}
+                        onClick={() => handleReject(l.id)}
+                      >
+                        Reject
+                      </button>
+                    </>
+                  )}
+                  <div style={{ flex: 1, display: "flex", minWidth: 0 }}>
+                    <button
+                      className="btn-export"
+                      onClick={() => setPrintPicker({ title: "Print loan documents", items: loanPrintMenu(l) })}
+                    >
+                      <Icon name="printer" size={15} /> Print
+                    </button>
+                  </div>
+                  <button
+                    style={{ ...styles.btnSm, flex: 1, justifyContent: "center" }}
+                    onClick={() => setDetailModalLoan(l)}
+                  >
+                    Details
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        /* ── DESKTOP: table ── */
+        <div style={{ ...styles.card, padding: 0 }}>
+          <div style={tableContainerStyle}>
+            <table style={{ ...styles.table, minWidth: "1000px" }}>
+              <thead>
+                <tr>
+                  {[
+                    "Loan ID", "Member", "Type", "Amount",
+                    "Balance", "Rate", "Term", "Status", "Actions",
+                  ].map((h) => (
+                    <th key={h} style={{ ...styles.th, whiteSpace: "nowrap" }}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.length === 0 ? (
+                  <tr>
+                    <td colSpan={9} style={{ ...styles.td, textAlign: "center", color: "var(--text-subtle)", padding: 32 }}>
+                      No loans found
+                    </td>
+                  </tr>
+                ) : (
+                  filtered.map((l) => (
+                    <tr key={l.id} style={styles.tr}>
+                      <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
+                        <span style={styles.badge}>{l.loanId}</span>
+                      </td>
+                      <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
+                        <span style={{ fontWeight: 600 }}>{l.customer}</span>
+                      </td>
+                      <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
+                        <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
+                          {LOAN_TYPES.find((t) => t.value === l.type)?.label || l.type || "Standard"}
+                        </span>
+                      </td>
+                      <td style={{ ...styles.td, whiteSpace: "nowrap" }}>{fmtCur(l.amount)}</td>
+                      <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
+                        <span style={{ color: "#2d76ff", fontWeight: 700 }}>{fmtCur(l.balance)}</span>
+                      </td>
+                      <td style={{ ...styles.td, whiteSpace: "nowrap" }}>{l.rate}%</td>
+                      <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
+                        {l.term}{l.type?.includes("weekly") ? "wk" : "mo"}
+                      </td>
+                      <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
+                        <StatusBadge status={l.status} />
+                      </td>
+                      <td style={{ ...styles.td, whiteSpace: "normal", minWidth: "220px" }}>
+                        {l.status === "pending" && (
+                          <>
+                            <button
+                              style={{ ...styles.btnSm, background: "#d1fae5", color: "#065f46" }}
+                              onClick={() => handleApprove(l.id)}
+                            >
+                              <Icon name="check" size={13} /> Approve
+                            </button>
+                            <button
+                              style={{ ...styles.btnSm, ...styles.btnDanger }}
+                              onClick={() => handleReject(l.id)}
+                            >
+                              Reject
+                            </button>
+                          </>
+                        )}
+                        <button
+                          className="btn-export"
+                          onClick={() => setPrintPicker({ title: "Print loan documents", items: loanPrintMenu(l) })}
+                        >
+                          <Icon name="printer" size={15} /> Print
+                        </button>
+                        <button style={styles.btnSm} onClick={() => setDetailModalLoan(l)}>
+                          ▼ Details
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* ── FULL‑SCREEN LOAN DETAIL MODAL ── */}
+      {detailLoan && (
+        <div style={overlayStyle} onClick={() => setDetailModalLoan(null)}>
+          <div style={modalStyle} onClick={(e) => e.stopPropagation()}>
+            <button
+              style={{
+                ...styles.modalClose,
+                position: isMobile ? "sticky" : "absolute",
+                top: isMobile ? 12 : 16,
+                right: isMobile ? 12 : 16,
+                zIndex: 10,
+                background: isMobile ? "#f1f5f9" : "transparent",
+              }}
+              onClick={() => setDetailModalLoan(null)}
+            >
+              <Icon name="x" size={18} />
+            </button>
+
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 12,
+                marginBottom: 20,
+                paddingRight: isMobile ? 44 : 40,
+              }}
+            >
+              <h2 style={{ ...styles.modalTitle, marginBottom: 0 }}>
+                Loan Details — {detailLoan.loanId}
+              </h2>
+              <button
+                className="btn-export"
+                onClick={() => setPrintPicker({ title: "Print loan documents", items: loanPrintMenu(detailLoan) })}
+              >
+                <Icon name="printer" size={15} /> Print
+              </button>
+            </div>
+
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr",
+                gap: 24,
+              }}
+            >
+              {/* Loan meta */}
+              <div>
+                <h4
+                  style={{
+                    fontSize: 13,
+                    fontWeight: 700,
+                    color: "var(--text-secondary)",
+                    marginBottom: 10,
+                  }}
+                >
+                  Loan Information
+                </h4>
+                {[
+                  ["Member", detailLoan.customer],
+                  ["Type", LOAN_TYPES.find((t) => t.value === detailLoan.type)?.label || detailLoan.type],
+                  ["Purpose", detailLoan.purpose || "—"],
+                  ["Security", detailLoan.security || "—"],
+                  ["Disbursed", fmtDate(detailLoan.disbursed) || "Pending"],
+                  ["Total repayable", fmtCur(totalDue(detailLoan))],
+                  ["Repaid", fmtCur(Math.max(0, totalDue(detailLoan) - (detailLoan.balance || 0)))],
+                  ["Balance owed", fmtCur(detailLoan.balance || 0)],
+                  ["Progress", `${progressOf(detailLoan)}%`],
+                ].map(([k, v]) => (
+                  <div
+                    key={k}
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      padding: "5px 0",
+                      borderBottom: "1px solid var(--border-light)",
+                      fontSize: 13,
+                    }}
+                  >
+                    <span style={{ color: "var(--text-subtle)" }}>{k}</span>
+                    <span style={{ fontWeight: 600 }}>{v}</span>
+                  </div>
+                ))}
+                <div
+                  style={{
+                    marginTop: 12,
+                    background: "var(--bg-secondary)",
+                    borderRadius: 8,
+                    height: 8,
+                    overflow: "hidden",
+                  }}
+                >
+                  <div
+                    style={{
+                      width: `${progressOf(detailLoan)}%`,
+                      height: "100%",
+                      background: "#10b981",
+                      borderRadius: 8,
+                    }}
+                  />
+                </div>
+                <div style={{ marginTop: 14, display: "flex", justifyContent: "center" }}>
+                  <button
+                    className="btn-export"
+                    onClick={() => setPrintPicker({ title: "Print loan documents", items: loanPrintMenu(detailLoan) })}
+                  >
+                    <Icon name="printer" size={15} /> Print documents
+                  </button>
+                </div>
+              </div>
+
+              {/* Guarantors */}
+              <GuarantorsPanel loanId={detailLoan.id} />
+            </div>
+
+            {/* Repayment schedule */}
+            <div style={{ marginTop: 24 }}>
+              <h4
+                style={{
+                  fontSize: 13,
+                  fontWeight: 700,
+                  color: "var(--text-secondary)",
+                  marginBottom: 8,
+                }}
+              >
+                Repayment Schedule
+              </h4>
+              <ScheduleTable
+                key={refresh}
+                loanId={detailLoan.id}
+                loan={detailLoan}
+                showToast={showToast}
+                onPaymentDone={() => setPayRefresh((n) => n + 1)}
+              />
+            </div>
+
+            {/* Payment history (ledger) */}
+            <div style={{ marginTop: 24 }}>
+              <h4
+                style={{
+                  fontSize: 13,
+                  fontWeight: 700,
+                  color: "var(--text-secondary)",
+                  marginBottom: 8,
+                }}
+              >
+                Payment History
+              </h4>
+              <PaymentHistory key={payRefresh} loan={detailLoan} />
+            </div>
+
+            <div style={{ marginTop: 20, display: "flex", justifyContent: "flex-end" }}>
+              <button style={styles.btnSecondary} onClick={() => setDetailModalLoan(null)}>
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── NEW LOAN MODAL ── */}
+      {showNewLoan && (
+        <div style={styles.overlay} onClick={() => setShowNewLoan(false)}>
+          <div
+            style={{ ...styles.modal, maxWidth: 580 }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              style={styles.modalClose}
+              onClick={() => setShowNewLoan(false)}
+            >
+              <Icon name="x" size={18} />
+            </button>
+            <h2 style={styles.modalTitle}>New Loan Application</h2>
+
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "1fr 1fr",
+                gap: "0 16px",
+              }}
+            >
+              <div style={{ marginBottom: 14, gridColumn: "1/-1" }}>
+                <label style={styles.label}>Member *</label>
+                <MemberSelect
+                  customers={custList}
+                  value={loanForm.customerId}
+                  onChange={(id) =>
+                    setLoanForm((p) => ({ ...p, customerId: id }))
+                  }
+                  placeholder="Search active member by name, ID or phone…"
+                />
+              </div>
+
+              <div style={{ marginBottom: 14, gridColumn: "1/-1" }}>
+                <label style={styles.label}>Loan Product Type *</label>
+                <select
+                  style={styles.input}
+                  value={loanForm.type}
+                  onChange={(e) =>
+                    setLoanForm((p) => ({ ...p, type: e.target.value }))
+                  }
+                >
+                  {LOAN_TYPES.map((t) => (
+                    <option key={t.value} value={t.value}>
+                      {t.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div style={{ marginBottom: 14, gridColumn: "1/-1" }}>
+                <label style={styles.label}>Rate Basis *</label>
+                <select
+                  style={styles.input}
+                  value={loanForm.rateBasis || "whole_term"}
+                  onChange={(e) =>
+                    setLoanForm((p) => ({ ...p, rateBasis: e.target.value }))
+                  }
+                >
+                  {RATE_BASES.map((b) => (
+                    <option key={b.value} value={b.value}>
+                      {b.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {[
+                {
+                  label: "Principal Amount (GHS, whole cedis) *",
+                  key: "amount",
+                  type: "number",
+                  placeholder: "e.g. 5000",
+                },
+                {
+                  label: `Interest Rate (${
+                    (loanForm.rateBasis || "whole_term") === "per_week"
+                      ? "% per week"
+                      : (loanForm.rateBasis || "whole_term") === "per_month"
+                      ? "% per month"
+                      : (loanForm.rateBasis || "whole_term") === "per_year"
+                      ? "% per year"
+                      : "% of principal, whole term"
+                  }) *`,
+                  key: "rate",
+                  type: "number",
+                  placeholder: `Default: ${settings?.loanInterestRate || 18}%`,
+                },
+                {
+                  label: "Term (periods) *",
+                  key: "term",
+                  type: "number",
+                  placeholder: "e.g. 12 months",
+                },
+                {
+                  label: "Purpose",
+                  key: "purpose",
+                  placeholder: "e.g. Business capital",
+                },
+                {
+                  label: "Security / Collateral",
+                  key: "security",
+                  gridCol: "1/-1",
+                  placeholder: "e.g. Land title, vehicle log book",
+                },
+              ].map((f) => (
+                <div
+                  key={f.key}
+                  style={{ marginBottom: 14, gridColumn: f.gridCol }}
+                >
+                  <label style={styles.label}>{f.label}</label>
+                  <input
+                    type={f.type || "text"}
+                    style={styles.input}
+                    placeholder={f.placeholder}
+                    value={loanForm[f.key] || ""}
+                    onChange={(e) =>
+                      setLoanForm((p) => ({ ...p, [f.key]: e.target.value }))
+                    }
+                  />
+                </div>
+              ))}
+            </div>
+
+            {previewError && (
+              <div
+                style={{
+                  background: "#fee2e2",
+                  border: "1px solid #fca5a5",
+                  borderRadius: 10,
+                  padding: "12px 16px",
+                  marginBottom: 16,
+                  fontSize: 13,
+                  color: "#991b1b",
+                  fontWeight: 600,
+                }}
+              >
+                {previewError}
+              </div>
+            )}
+            {previewInstallment && (
+              <div
+                style={{
+                  background: "#fef3c7",
+                  border: "1px solid #fcd34d",
+                  borderRadius: 10,
+                  padding: "12px 16px",
+                  marginBottom: 16,
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                  }}
+                >
+                  <span style={{ fontSize: 13, color: "#92400e" }}>
+                    {loanForm.type?.includes("weekly") ? "Weekly" : "Monthly"}{" "}
+                    repayment ({LOAN_TYPES.find((t) => t.value === loanForm.type)?.label})
+                    {" · "}
+                    {RATE_BASES.find((b) => b.value === (loanForm.rateBasis || "whole_term"))?.label}
+                  </span>
+                  <span
+                    style={{ fontSize: 20, fontWeight: 800, color: "#b45309" }}
+                  >
+                    {fmtCur(previewInstallment)}
+                  </span>
+                </div>
+                <div style={{ fontSize: 12, color: "#a16207", marginTop: 4 }}>
+                  Total repayable:{" "}
+                  {fmtCur(previewTotal)} over{" "}
+                  {loanForm.term} periods
+                  {previewQuote.schedule.length > 1 &&
+                    previewQuote.schedule[previewQuote.schedule.length - 1].installment !==
+                      previewInstallment && (
+                      <> · final installment {fmtCur(previewQuote.schedule[previewQuote.schedule.length - 1].installment)}</>
+                    )}
+                </div>
+              </div>
+            )}
+
+            <div style={styles.modalActions}>
+              <button
+                style={styles.btnSecondary}
+                onClick={() => setShowNewLoan(false)}
+              >
+                Cancel
+              </button>
+              <button
+                style={{ ...styles.btnPrimary, opacity: submitting ? 0.7 : 1 }}
+                onClick={handleNewLoan}
+                disabled={submitting}
+              >
+                {submitting ? "Submitting…" : "Submit Application"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

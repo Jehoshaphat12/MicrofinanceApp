@@ -67,8 +67,9 @@ export default function Customers({ setModal, showToast, registry = "loan" }) {
     );
   };
 
-  // Each registry page shows only its own list — Loan customers and
-  // Savings customers are independent (legacy "both" appear on each page).
+  // Each registry page shows only its own list. Loan side is strict
+  // (tagged "loan"/"both" only); untagged legacy members live on the
+  // Savings side only.
   const customersList = (customers || []).filter((c) => visibleFor(c, registry));
   const filtered = customersList.filter(
     (c) =>
@@ -178,23 +179,24 @@ export default function Customers({ setModal, showToast, registry = "loan" }) {
       ) : (
         <div style={{ ...styles.card, padding: 0 }}>
           <div style={{ overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
-            <table style={{ ...styles.table, minWidth: "1100px" }}>
+            <table style={{ ...styles.table, minWidth: registry === "loan" ? "860px" : "1100px" }}>
               <thead>
                 <tr>
-                  {["Photo", "ID", "Name", "Phone", "Joined", "Savings", "Custom Amt", "Status", "Actions"].map(
-                    (h) => (
-                      <th key={h} style={{ ...styles.th, whiteSpace: "nowrap" }}>
-                        {h}
-                      </th>
-                    )
-                  )}
+                  {(registry === "loan"
+                    ? ["Photo", "ID", "Name", "Phone", "Joined", "Status", "Actions"]
+                    : ["Photo", "ID", "Name", "Phone", "Joined", "Savings", "Custom Amt", "Status", "Actions"]
+                  ).map((h) => (
+                    <th key={h} style={{ ...styles.th, whiteSpace: "nowrap" }}>
+                      {h}
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
                 {filtered.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={10}
+                      colSpan={registry === "loan" ? 7 : 9}
                       style={{ ...styles.td, textAlign: "center", color: "var(--text-subtle)", padding: 32 }}
                     >
                       No customers found
@@ -220,9 +222,12 @@ export default function Customers({ setModal, showToast, registry = "loan" }) {
                       </td>
                       <td style={{ ...styles.td, whiteSpace: "nowrap" }}>{c.phone}</td>
                       <td style={{ ...styles.td, whiteSpace: "nowrap" }}>{fmtDate(c.joined)}</td>
-                      <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
-                        <span style={{ color: "#10b981", fontWeight: 600 }}>{fmtCur(c.savings || 0)}</span>
-                      </td>
+                      {registry !== "loan" && (
+                        <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
+                          <span style={{ color: "#10b981", fontWeight: 600 }}>{fmtCur(c.savings || 0)}</span>
+                        </td>
+                      )}
+                      {registry !== "loan" && (
                       <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
                         {userRole === "teller" ? (
                           <span style={{ fontWeight: 600, color: "#0f172a" }}>{c.customAmount ? fmtCur(c.customAmount) : "—"}</span>
@@ -252,6 +257,7 @@ export default function Customers({ setModal, showToast, registry = "loan" }) {
                           </button>
                         )}
                       </td>
+                      )}
                       <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
                         <StatusPill status={c.status} />
                       </td>

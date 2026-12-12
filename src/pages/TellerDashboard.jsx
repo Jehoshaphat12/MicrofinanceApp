@@ -2,7 +2,10 @@ import { useState, useMemo } from "react";
 import { useApp } from "../contexts/AppContext";
 import { styles } from "../utils/styles";
 import Icon from "../components/common/Icon";
-import { printReceipt } from "../utils/exportExcel";
+import { printReceipt, printSavingsReceipt } from "../utils/exportExcel";
+import { buildRepaymentReceipt } from "../utils/receipts";
+import { fmtDate } from "../utils/formatters";
+import { visibleFor } from "../utils/registry.js";
 import pb from "../services/pocketbase";
 
 /**
@@ -30,7 +33,8 @@ export default function TellerDashboard({ showToast }) {
   } = useApp();
 
   // ── Transaction window state ──
-  const [txOpen, setTxOpen] = useState(false);
+  const [txOpen, setTxOpen] = useState(false);           // savings deposit / withdrawal modal
+  const [repayOpen, setRepayOpen] = useState(false);     // loan repayment modal (separate)
   const [txType, setTxType] = useState("deposit");
   const [memberQ, setMemberQ] = useState("");
   const [cust, setCust] = useState(null);
@@ -48,6 +52,7 @@ export default function TellerDashboard({ showToast }) {
 
   const tellerId = currentUser?.id || "";
   const today = todayStr();
+  const [todayTab, setTodayTab] = useState("savings"); // savings (dep/wd) ↔ loans (repayments)
   const fmtCur = (n) =>
     `${settings?.currency || "GHS"} ${Number(n || 0).toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -59,6 +64,7 @@ export default function TellerDashboard({ showToast }) {
         id: t.id, kind: t.type, member: t.customerName, memberId: t.memberId,
         amount: Number(t.amount || 0), balance: t.balanceAfter, receipt: "—",
         created: t.created || `${t.date}T00:00:00`,
+        raw: t,
       }));
     const p = loanPayments
       .filter((x) => String(x.date || "") === today && (x.tellerId || "") === tellerId)
@@ -66,9 +72,17 @@ export default function TellerDashboard({ showToast }) {
         id: x.id, kind: "repayment", member: x.customer, memberId: "",
         amount: Number(x.amount || 0), balance: x.balanceAfter, receipt: x.receiptNo || "—",
         created: x.created || `${x.date}T00:00:00`,
+        raw: x,
       }));
     return [...s, ...p].sort((a, b) => String(b.created).localeCompare(String(a.created)));
   }, [savingsTransactions, loanPayments, tellerId, today]);
+
+  // Toggle view: savings (deposits & withdrawals) ↔ loans (repayments)
+  const shownTx = myTx.filter((t) =>
+    todayTab === "savings"
+      ? t.kind === "deposit" || t.kind === "withdrawal"
+      : t.kind === "repayment"
+  );
 
   const deposits = myTx.filter((t) => t.kind === "deposit").reduce((n, t) => n + t.amount, 0);
   const withdrawals = myTx.filter((t) => t.kind === "withdrawal").reduce((n, t) => n + t.amount, 0);
@@ -88,22 +102,32 @@ export default function TellerDashboard({ showToast }) {
   const pendingMine = pendingApprovals.filter((a) => a.status === "pending" && a.tellerId === tellerId);
 
   // ── Member search ──
+  // Savings modals search ALL customers; the repayment modal only shows
+  // customers registered on the LOAN side of the registry (loan | both).
   const memberMatches = useMemo(() => {
     const q = memberQ.trim().toLowerCase();
+    const base = repayOpen ? customers.filter((c) => visibleFor(c, "loan")) : customers;
     const list = q
-      ? customers.filter((c) => (c.name || "").toLowerCase().includes(q) || (c.memberId || "").toLowerCase().includes(q))
-      : customers;
+      ? base.filter((c) => (c.name || "").toLowerCase().includes(q) || (c.memberId || "").toLowerCase().includes(q))
+      : base;
     return list.slice(0, 6);
-  }, [memberQ, customers]);
+  }, [memberQ, customers, repayOpen]);
 
   const activeLoans = cust ? loans.filter((l) => l.customerId === cust.id && l.status === "active") : [];
 
   // ── Open the transaction window ──
+  // Deposit/withdrawal share the savings modal; repayment opens its OWN modal.
   const openTx = (type) => {
     setTxType(type);
     setMemberQ(""); setCust(null); setLoan(null); setPayItem(null);
     setAmount(""); setNote("");
-    setTxOpen(true);
+    if (type === "repayment") {
+      setTxOpen(false);
+      setRepayOpen(true);
+    } else {
+      setRepayOpen(false);
+      setTxOpen(true);
+    }
   };
 
   const pickMember = (c) => {
@@ -169,6 +193,20 @@ export default function TellerDashboard({ showToast }) {
     const rc = res.receiptNo || `RCP-${Date.now().toString().slice(-7)}`;
     setReceipt({
       title: txType === "repayment" ? "Loan Repayment Receipt" : txType === "deposit" ? "Deposit Receipt" : "Withdrawal Receipt",
+      // Savings receipts print as the ORIGINAL two-copy deposit-time
+      // document (printSavingsReceipt); repayments keep the card receipt.
+      ...(txType !== "repayment"
+        ? {
+            rich: {
+              isDeposit: txType === "deposit",
+              member: { name: cust.name, memberId: cust.memberId || "" },
+              amount: amt,
+              newBalance: Number(res.newBalance ?? 0),
+              description: note || "",
+              date: fmtDate(today),
+            },
+          }
+        : {}),
       fields: [
         { label: "Receipt No", value: rc },
         { label: "Member", value: `${cust.name} (${cust.memberId})` },
@@ -187,6 +225,7 @@ export default function TellerDashboard({ showToast }) {
       logo: txType === "repayment" ? (settings?.loansPrintLogo || "") : (settings?.savingsPrintLogo || ""),
     });
     setTxOpen(false);
+    setRepayOpen(false);
     showToast?.(`${txType === "repayment" ? "Repayment" : txType === "deposit" ? "Deposit" : "Withdrawal"} of ${fmtCur(amt)} processed`);
   };
 
@@ -234,7 +273,7 @@ export default function TellerDashboard({ showToast }) {
       </div>
 
       {/* KPI row */}
-      <div className="stats-grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 16, marginBottom: 20 }}>
+      <div className="stats-grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 16, marginBottom: 20 }}>
         <div style={styles.statCard}>
           <div style={styles.statLabel}>Processed Today</div>
           <div style={styles.statValue}>{fmtCur(processedTotal)}</div>
@@ -362,9 +401,27 @@ export default function TellerDashboard({ showToast }) {
         </div>
       </div>
 
-      {/* Today's transactions */}
+      {/* Today's transactions — toggle: savings ↔ loans */}
       <div style={styles.card}>
-        <h3 style={styles.cardTitle}>My Transactions Today</h3>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
+          <h3 style={{ ...styles.cardTitle, margin: 0 }}>My Transactions Today</h3>
+          <div className="tabs-container">
+            <button
+              className={`tab-btn ${todayTab === "savings" ? "active" : ""}`}
+              data-testid="teller-today-tab-savings"
+              onClick={() => setTodayTab("savings")}
+            >
+              Savings
+            </button>
+            <button
+              className={`tab-btn ${todayTab === "loans" ? "active" : ""}`}
+              data-testid="teller-today-tab-loans"
+              onClick={() => setTodayTab("loans")}
+            >
+              Loans
+            </button>
+          </div>
+        </div>
         <div style={{ overflowX: "auto" }}>
           <table style={styles.table} data-testid="teller-today-table">
             <thead>
@@ -374,17 +431,20 @@ export default function TellerDashboard({ showToast }) {
                 <th style={styles.th}>Amount</th>
                 <th style={styles.th}>Balance After</th>
                 <th style={styles.th}>Receipt</th>
+                <th style={styles.th}>Print</th>
               </tr>
             </thead>
             <tbody>
-              {myTx.length === 0 ? (
+              {shownTx.length === 0 ? (
                 <tr>
-                  <td colSpan={5} style={{ ...styles.td, textAlign: "center", color: "var(--text-subtle)", padding: 28 }}>
-                    No transactions yet today
+                  <td colSpan={6} style={{ ...styles.td, textAlign: "center", color: "var(--text-subtle)", padding: 28 }}>
+                    {todayTab === "savings"
+                      ? "No savings transactions yet today"
+                      : "No repayments yet today"}
                   </td>
                 </tr>
               ) : (
-                myTx.map((t) => (
+                shownTx.map((t) => (
                   <tr key={`${t.kind}-${t.id}`}>
                     <td style={styles.td}>
                       <span
@@ -404,6 +464,31 @@ export default function TellerDashboard({ showToast }) {
                     <td style={{ ...styles.td, fontWeight: 700 }}>{fmtCur(t.amount)}</td>
                     <td style={styles.td}>{fmtCur(t.balance)}</td>
                     <td style={styles.td}>{t.receipt}</td>
+                    <td style={styles.td}>
+                      <button
+                        className="btn-export"
+                        style={{ padding: "6px 10px", fontSize: 12 }}
+                        data-testid={`teller-today-print-${t.kind}-${t.id}`}
+                        onClick={() =>
+                          t.kind === "repayment"
+                            ? printReceipt(buildRepaymentReceipt(t.raw, settings))
+                            : printSavingsReceipt({
+                                institutionName: settings?.savingsPrintName || settings?.institutionName || "Microfinance",
+                                institutionAddress: settings?.address || "",
+                                institutionPhone: settings?.phone || "",
+                                logo: settings?.savingsPrintLogo || "",
+                                isDeposit: t.raw.type !== "withdrawal",
+                                member: { name: t.raw.customerName || t.member || "", memberId: t.raw.memberId || t.memberId || "" },
+                                amount: Number(t.raw.amount || 0),
+                                newBalance: Number(t.raw.balanceAfter || 0),
+                                description: t.raw.description || "",
+                                date: fmtDate(t.raw.date || t.raw.created),
+                              })
+                        }
+                      >
+                        <Icon name="printer" size={13} /> Print
+                      </button>
+                    </td>
                   </tr>
                 ))
               )}
@@ -423,9 +508,9 @@ export default function TellerDashboard({ showToast }) {
               </button>
             </div>
 
-            {/* Type segmented control */}
+            {/* Type segmented control — savings only (repayment has its own modal) */}
             <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
-              {TX_TYPES.map((t) => (
+              {TX_TYPES.filter((t) => t.id !== "repayment").map((t) => (
                 <button
                   key={t.id}
                   onClick={() => { setTxType(t.id); setLoan(null); setPayItem(null); setAmount(""); }}
@@ -494,8 +579,124 @@ export default function TellerDashboard({ showToast }) {
               </div>
             )}
 
-            {/* Loan picker (repayment only) */}
-            {txType === "repayment" && cust && (
+            {/* Amount */}
+            <div style={{ marginBottom: 14 }}>
+              <label style={styles.label}>Amount</label>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                style={styles.input}
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                data-testid="teller-tx-amount"
+                placeholder="0.00"
+              />
+              {overThreshold && (
+                <div style={{ fontSize: 12, color: "#d97706", marginTop: 4 }}>
+                  Over {fmtCur(threshold)} — this will be sent to a supervisor for approval.
+                </div>
+              )}
+              {limit > 0 && (
+                <div style={{ fontSize: 12, color: "var(--text-subtle)", marginTop: 4 }}>
+                  Today: {fmtCur(processedTotal)} of {fmtCur(limit)} daily limit
+                </div>
+              )}
+            </div>
+
+            {/* Note */}
+            <div style={{ marginBottom: 18 }}>
+              <label style={styles.label}>Note (optional)</label>
+              <input
+                style={styles.input}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                data-testid="teller-tx-note"
+                placeholder="Narration…"
+              />
+            </div>
+
+            <div style={styles.modalActions}>
+              <button style={styles.btnSecondary} onClick={() => setTxOpen(false)}>Cancel</button>
+              <button
+                data-testid="teller-tx-submit"
+                onClick={submitTx}
+                disabled={busy}
+                style={{ ...styles.btnPrimary, opacity: busy ? 0.6 : 1 }}
+              >
+                {busy ? "Processing…" : overThreshold ? "Submit for approval" : txType === "deposit" ? "Accept deposit" : "Pay out"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Loan repayment window — SEPARATE modal; member search shows only
+             LOAN-side registry customers (visibleFor "loan") ── */}
+      {repayOpen && (
+        <div style={styles.overlay} data-testid="teller-repay-modal" onClick={() => setRepayOpen(false)}>
+          <div style={{ ...styles.modal, maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+              <h3 style={{ ...styles.modalTitle, margin: 0 }}>Loan Repayment</h3>
+              <button aria-label="Close" onClick={() => setRepayOpen(false)} style={styles.modalClose}>
+                <Icon name="x" size={18} />
+              </button>
+            </div>
+
+            {/* Member picker — loan-registry customers only */}
+            {!cust ? (
+              <div style={{ marginBottom: 14 }}>
+                <label style={styles.label}>Member</label>
+                <div className="search-box" style={{ ...styles.searchBox, marginBottom: 8 }}>
+                  <Icon name="search" size={15} />
+                  <input
+                    style={styles.searchInput}
+                    placeholder="Search loan customer name or ID…"
+                    value={memberQ}
+                    onChange={(e) => setMemberQ(e.target.value)}
+                    data-testid="teller-repay-member"
+                    autoFocus
+                  />
+                </div>
+                <div style={{ maxHeight: 180, overflowY: "auto", border: "1px solid var(--border)", borderRadius: 10 }}>
+                  {memberMatches.length === 0 ? (
+                    <div style={{ padding: 14, fontSize: 13, color: "var(--text-subtle)" }}>No loan customers found</div>
+                  ) : (
+                    memberMatches.map((c) => (
+                      <button
+                        key={c.id}
+                        onClick={() => pickMember(c)}
+                        data-testid="teller-repay-member-option"
+                        style={{
+                          display: "flex", justifyContent: "space-between", width: "100%", padding: "10px 12px",
+                          background: "transparent", border: "none", borderBottom: "1px solid var(--border-lighter)",
+                          cursor: "pointer", fontSize: 14, textAlign: "left", color: "var(--text-primary)",
+                        }}
+                      >
+                        <span style={{ fontWeight: 600 }}>{c.name}</span>
+                        <span style={{ color: "var(--text-subtle)", fontSize: 12 }}>{c.memberId}</span>
+                      </button>
+                    ))
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "var(--bg-secondary)", borderRadius: 10, padding: "10px 12px", marginBottom: 14 }}>
+                <div>
+                  <div style={{ fontSize: 14, fontWeight: 700, color: "var(--text-primary)" }}>{cust.name}</div>
+                  <div style={{ fontSize: 12, color: "var(--text-subtle)" }}>{cust.memberId}</div>
+                </div>
+                <button
+                  onClick={() => { setCust(null); setLoan(null); setPayItem(null); setAmount(""); }}
+                  style={{ ...styles.btnSm, background: "transparent", color: "var(--text-muted)", border: "1px solid var(--border)" }}
+                >
+                  Change
+                </button>
+              </div>
+            )}
+
+            {/* Loan picker */}
+            {cust && (
               <div style={{ marginBottom: 14 }}>
                 <label style={styles.label}>Loan</label>
                 {!loan ? (
@@ -507,7 +708,7 @@ export default function TellerDashboard({ showToast }) {
                         <button
                           key={l.id}
                           onClick={() => pickLoan(l)}
-                          data-testid="teller-tx-loan-option"
+                          data-testid="teller-repay-loan-option"
                           style={{
                             display: "flex", justifyContent: "space-between", padding: "10px 12px", borderRadius: 10,
                             border: "1px solid var(--border)", background: "var(--bg-secondary)", cursor: "pointer",
@@ -550,12 +751,12 @@ export default function TellerDashboard({ showToast }) {
                 step="0.01"
                 style={styles.input}
                 value={amount}
-                readOnly={txType === "repayment" && !!payItem}
+                readOnly={!!payItem}
                 onChange={(e) => setAmount(e.target.value)}
-                data-testid="teller-tx-amount"
+                data-testid="teller-repay-amount"
                 placeholder="0.00"
               />
-              {txType === "repayment" && payItem && (
+              {payItem && (
                 <div style={{ fontSize: 12, color: "var(--text-subtle)", marginTop: 4 }}>
                   Exact installment — repayments follow the loan schedule.
                 </div>
@@ -579,20 +780,20 @@ export default function TellerDashboard({ showToast }) {
                 style={styles.input}
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                data-testid="teller-tx-note"
+                data-testid="teller-repay-note"
                 placeholder="Narration…"
               />
             </div>
 
             <div style={styles.modalActions}>
-              <button style={styles.btnSecondary} onClick={() => setTxOpen(false)}>Cancel</button>
+              <button style={styles.btnSecondary} onClick={() => setRepayOpen(false)}>Cancel</button>
               <button
-                data-testid="teller-tx-submit"
+                data-testid="teller-repay-submit"
                 onClick={submitTx}
                 disabled={busy}
                 style={{ ...styles.btnPrimary, opacity: busy ? 0.6 : 1 }}
               >
-                {busy ? "Processing…" : overThreshold ? "Submit for approval" : txType === "deposit" ? "Accept deposit" : txType === "withdrawal" ? "Pay out" : "Record repayment"}
+                {busy ? "Processing…" : overThreshold ? "Submit for approval" : "Record repayment"}
               </button>
             </div>
           </div>
@@ -617,7 +818,17 @@ export default function TellerDashboard({ showToast }) {
             <div style={styles.modalActions}>
               <button
                 className="btn-export"
-                onClick={() => printReceipt(receipt)}
+                onClick={() =>
+                  receipt.rich
+                    ? printSavingsReceipt({
+                        institutionName: settings?.savingsPrintName || settings?.institutionName || "Microfinance",
+                        institutionAddress: settings?.address || "",
+                        institutionPhone: settings?.phone || "",
+                        logo: settings?.savingsPrintLogo || "",
+                        ...receipt.rich,
+                      })
+                    : printReceipt(receipt)
+                }
               >
                 <Icon name="download" size={15} /> Print
               </button>

@@ -1,0 +1,324 @@
+.savings-page {
+  /* REMOVED local overrides for bg and text colors so it inherits global theme */
+  --green: #10b981; --green-light: #d1fae5; --green-dark: #065f46;
+  --red: #ef4444; --red-light: #fee2e2; --red-dark: #991b1b;
+  --blue: #3b82f6; --amber: #f59e0b; --amber-dark: #92400e;
+  --radius: 14px; 
+  --shadow-sm: 0 1px 2px rgba(0,0,0,0.04); 
+  --shadow: 0 2px 10px rgba(15,23,42,0.06); 
+  --shadow-lg: 0 10px 30px rgba(15,23,42,0.12);
+  
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  color: var(--text-primary); 
+  font-size: 14px; 
+  line-height: 1.5; 
+  -webkit-font-smoothing: antialiased;
+}
+
+.savings-page .page-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; gap: 16px; flex-wrap: wrap; }
+.savings-page .page-title { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+.savings-page .page-sub { font-size: 13px; color: var(--text-muted); margin-top: 2px; }
+.savings-page .controls-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; gap: 16px; flex-wrap: wrap; }
+.savings-page .tabs-container { display: flex; gap: 4px; background: var(--bg-secondary); padding: 4px; border-radius: 12px; }
+.savings-page .tab-btn { background: transparent; border: none; padding: 8px 20px; font-size: 13.5px; font-weight: 600; color: var(--text-muted); border-radius: 9px; transition: all 0.2s; border: 1px solid transparent; cursor: pointer; }
+.savings-page .tab-btn.active { background: var(--bg-card); color: var(--text-primary); border-color: var(--green); box-shadow: var(--shadow-sm); }
+.savings-page .btn-export { background: var(--bg-card); border: 1px solid var(--border); padding: 8px 16px; border-radius: 8px; font-size: 13px; font-weight: 600; color: var(--text-secondary); display: inline-flex; align-items: center; gap: 6px; box-shadow: var(--shadow-sm); cursor: pointer; }
+
+.savings-page .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 24px; }
+.savings-page .stat-card { background: var(--bg-card); border-radius: var(--radius); padding: 18px 20px; box-shadow: var(--shadow-sm); border: 1px solid var(--border-light); display: flex; flex-direction: column; justify-content: space-between; }
+.savings-page .stat-label { font-size: 11px; color: var(--text-muted); font-weight: 600; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.05em; }
+.savings-page .stat-value { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; }
+.savings-page .stat-sub { font-size: 11.5px; color: var(--text-subtle); margin-top: 6px; display: flex; align-items: center; gap: 4px; font-weight: 500; }
+.savings-page .stat-up { color: var(--green); font-weight: 600; }
+.savings-page .stat-down { color: var(--red); font-weight: 600; }
+
+.savings-page .toolbar { display: flex; gap: 12px; align-items: center; margin-bottom: 18px; flex-wrap: wrap; }
+.savings-page .search-box { display: flex; align-items: center; gap: 8px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; padding: 9px 14px; flex: 1; max-width: 100%; box-shadow: var(--shadow-sm); }
+.savings-page .search-box input { border: none; outline: none; background: transparent; flex: 1; font-size: 14px; color: var(--text-primary); }
+
+.savings-page .customer-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; }
+.savings-page .customer-card { background: var(--bg-card); border-radius: var(--radius); padding: 18px; border: 1px solid var(--border-light); box-shadow: var(--shadow-sm); cursor: pointer; display: flex; flex-direction: column; gap: 12px; transition: transform 0.15s, box-shadow 0.15s; }
+.savings-page .customer-card:hover { transform: translateY(-2px); box-shadow: var(--shadow); border-color: var(--border); }
+.savings-page .cc-top { display: flex; align-items: center; gap: 12px; }
+.savings-page .avatar { width: 44px; height: 44px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 15px; color: #fff; }
+.savings-page .cc-name { font-weight: 700; font-size: 15px; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.savings-page .cc-meta { font-size: 12px; color: var(--text-subtle); margin-top: 2px; }
+.savings-page .cc-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.savings-page .chip { display: inline-flex; align-items: center; gap: 4px; background: var(--bg-secondary); color: var(--text-secondary); font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 20px; white-space: nowrap; }
+.savings-page .chip-amount { background: rgba(16,185,129,0.12); color: #047857; }
+.savings-page .chip-cycle { background: rgba(59,130,246,0.1); color: #1d4ed8; }
+
+.savings-page .progress { display: flex; gap: 2px; }
+.savings-page .seg { flex: 1; height: 6px; border-radius: 2px; background: var(--border); min-width: 2px; }
+.savings-page .seg-filled { background: var(--green); }
+.savings-page .seg-admin { background: var(--amber); }
+
+.savings-page .cc-bottom { display: flex; align-items: flex-end; justify-content: space-between; padding-top: 12px; border-top: 1px solid var(--border-light); gap: 10px; }
+.savings-page .cc-balance-label { font-size: 10px; color: var(--text-subtle); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; margin-bottom: 2px; }
+.savings-page .cc-balance { font-size: 19px; font-weight: 700; color: var(--green); letter-spacing: -0.02em; }
+.savings-page .cc-admin-value { font-size: 14px; font-weight: 700; color: var(--amber-dark); }
+
+.savings-page .table-container { background: var(--bg-card); border-radius: var(--radius); border: 1px solid var(--border-light); box-shadow: var(--shadow-sm); overflow: hidden; }
+.savings-page .table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.savings-page table.global-table { width: 100%; border-collapse: collapse; min-width: 900px; font-size: 13.5px; }
+.savings-page .global-table thead th { text-align: left; padding: 14px 16px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-subtle); background: var(--bg-secondary); border-bottom: 1px solid var(--border); white-space: nowrap; }
+.savings-page .global-table tbody td { padding: 13px 16px; border-bottom: 1px solid var(--border-light); color: var(--text-secondary); vertical-align: middle; }
+.savings-page .global-table tbody tr:hover td { background: var(--bg-hover); }
+.savings-page .badge-type { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 12px; text-transform: capitalize; }
+.savings-page .badge-deposit { background: var(--green-light); color: var(--green-dark); }
+.savings-page .badge-withdrawal { background: var(--red-light); color: var(--red-dark); }
+.savings-page .tx-amount-pos { color: var(--green); font-weight: 700; }
+.savings-page .tx-amount-neg { color: var(--red); font-weight: 700; }
+.savings-page .badge-id { background: rgba(16,185,129,0.15); color: var(--green); font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 4px; }
+
+.savings-page .back-btn { display: inline-flex; align-items: center; gap: 6px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; padding: 8px 14px; font-size: 13px; font-weight: 600; color: var(--text-secondary); margin-bottom: 18px; box-shadow: var(--shadow-sm); cursor: pointer; }
+.savings-page .ledger-hero { background: linear-gradient(135deg, #0b3b2e 0%, #0d5241 55%, #10b981 150%); border-radius: 20px; padding: 24px 28px; color: #fff; margin-bottom: 20px; display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap; box-shadow: 0 12px 32px rgba(16,185,129,0.22); position: relative; overflow: hidden; }
+.savings-page .lh-left { display: flex; align-items: center; gap: 16px; position: relative; z-index: 1; }
+.savings-page .lh-avatar { width: 56px; height: 56px; border-radius: 16px; background: rgba(255,255,255,0.15); display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 700; backdrop-filter: blur(8px); flex-shrink: 0; }
+.savings-page .lh-name { font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
+.savings-page .lh-meta { font-size: 12.5px; color: rgba(255,255,255,0.72); margin-top: 4px; display: flex; gap: 8px; flex-wrap: wrap; }
+.savings-page .lh-chips { display: flex; gap: 6px; margin-top: 9px; flex-wrap: wrap; }
+.savings-page .hero-chip { background: rgba(255,255,255,0.14); color: #fff; border: 1px solid rgba(255,255,255,0.22); font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 20px; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; cursor: pointer; }
+.savings-page .hero-chip:hover { background: rgba(255,255,255,0.26); }
+.savings-page .lh-right { text-align: right; position: relative; z-index: 1; }
+.savings-page .lh-bal-label { font-size: 10px; color: rgba(255,255,255,0.65); text-transform: uppercase; letter-spacing: 0.07em; font-weight: 700; }
+.savings-page .lh-balance { font-size: 30px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; margin-top: 4px; }
+.savings-page .lh-ci { font-size: 11.5px; color: rgba(255,255,255,0.72); margin-top: 7px; }
+.savings-page .lh-ci strong { color: #fbbf24; }
+
+.savings-page .ledger-card { background: var(--bg-card); border-radius: var(--radius); border: 1px solid var(--border-light); box-shadow: var(--shadow-sm); overflow: hidden; }
+.savings-page .ledger-card-head { padding: 16px 20px; border-bottom: 1px solid var(--border-light); display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.savings-page .lc-title { font-size: 15px; font-weight: 700; }
+.savings-page .lc-sub { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+.savings-page .head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.savings-page .month-nav { display: flex; align-items: center; gap: 4px; background: var(--bg-secondary); border-radius: 10px; padding: 4px; }
+.savings-page .mn-btn { width: 32px; height: 32px; border-radius: 8px; border: none; background: var(--bg-card); color: var(--text-secondary); display: flex; align-items: center; justify-content: center; font-size: 17px; font-weight: 700; box-shadow: var(--shadow-sm); cursor: pointer; }
+.savings-page .mn-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+.savings-page .mn-label { min-width: 104px; text-align: center; font-weight: 700; font-size: 12.5px; color: var(--text-primary); padding: 0 6px; white-space: nowrap; }
+
+.savings-page .cycle-strip { display: flex; gap: 6px; padding: 10px 16px; overflow-x: auto; border-bottom: 1px solid var(--border-light); background: var(--bg-secondary); }
+.savings-page .cycle-chip { display: flex; flex-direction: column; align-items: center; gap: 0; border: 1px solid var(--border); background: var(--bg-card); border-radius: 9px; padding: 4px 11px; min-width: 56px; color: var(--text-muted); flex-shrink: 0; cursor: pointer; }
+.savings-page .cycle-chip.complete { border-color: var(--green); background: rgba(16,185,129,0.1); }
+.savings-page .cycle-chip.active { border-color: var(--green); background: var(--bg-card); box-shadow: 0 0 0 2px rgba(16,185,129,0.15); }
+.savings-page .cc-num { font-weight: 700; font-size: 12px; color: var(--text-secondary); }
+.savings-page .cc-status { font-size: 9.5px; font-weight: 600; }
+
+.savings-page .ledger-scroll { overflow: auto; max-height: 620px; }
+.savings-page table.ledger { width: 100%; border-collapse: collapse; min-width: 560px; font-size: 13.5px; }
+.savings-page .ledger thead th { text-align: left; padding: 10px 16px; font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--text-subtle); background: var(--bg-secondary); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 2; }
+.savings-page .ledger tbody td { padding: 8px 16px; border-bottom: 1px solid var(--border-light); vertical-align: middle; }
+.savings-page .no-cell { text-align: center; font-weight: 600; color: var(--text-muted); width: 62px; }
+.savings-page .date-cell { color: var(--text-secondary); white-space: nowrap; font-size: 13px; }
+.savings-page .ledger td.num { text-align: right; white-space: nowrap; }
+.savings-page .deposit-row td { background: rgba(16,185,129,0.08); }
+.savings-page .withdraw-row td { background: rgba(239,68,68,0.08); }
+.savings-page .admin-row td { background: rgba(245,158,11,0.1); }
+.savings-page .pending-row td { color: var(--text-subtle); }
+.savings-page .deposit-row .amount-cell { color: var(--green); font-weight: 700; }
+.savings-page .withdraw-row .amount-cell { color: var(--red); font-weight: 700; }
+.savings-page .admin-row .amount-cell { color: var(--amber-dark); font-weight: 700; }
+[data-theme="dark"] .savings-page .admin-row .amount-cell { color: var(--amber); }
+.savings-page .badge-admin { background: rgba(245,158,11,0.2); color: var(--amber-dark); border: 1px solid rgba(245,158,11,0.4); font-size: 9.5px; padding: 1.5px 6px; border-radius: 20px; margin-left: 6px; }
+[data-theme="dark"] .savings-page .badge-admin { color: var(--amber); }
+.savings-page .edit-btn { background: rgba(59,130,246,0.15); color: #3b82f6; border: none; font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 20px; margin-left: 6px; cursor: pointer; }
+.savings-page .edit-btn:hover { background: rgba(59,130,246,0.25); }
+
+.savings-page .cycle-summary-row td { background: rgba(16,185,129,0.1) !important; font-weight: 700; color: var(--green-dark); padding: 11px 16px; border-top: 1.5px solid rgba(16,185,129,0.3); }
+[data-theme="dark"] .savings-page .cycle-summary-row td { color: var(--green); }
+.savings-page .grand-total-row td { background: var(--text-primary) !important; color: var(--bg-card) !important; font-weight: 700; padding: 14px 16px; }
+.savings-page .grand-total-row td.admin-cell { color: #fbbf24 !important; }
+.savings-page .grand-total-row td.client-cell { color: #4ade80 !important; }
+
+.savings-page .btn-confirm { border: none; border-radius: 10px; padding: 9px 16px; font-weight: 700; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.savings-page .btn-deposit { background: var(--green); color: #fff; box-shadow: 0 4px 12px rgba(16,185,129,0.3); }
+.savings-page .btn-withdraw { background: var(--red); color: #fff; box-shadow: 0 4px 12px rgba(239,68,68,0.3); }
+
+/* Modal CSS */
+.savings-page .overlay { position: fixed; inset: 0; background: rgba(15,23,42,0.6); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 100; animation: fadeIn 0.15s ease; }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes slideUp { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+.savings-page .modal { background: var(--bg-card); border-radius: 20px; padding: 24px; width: 100%; max-width: 420px; box-shadow: var(--shadow-lg); animation: slideUp 0.2s ease; max-height: 90vh; overflow-y: auto; color: var(--text-primary); }
+.savings-page .modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+.savings-page .modal-head h2 { font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+.savings-page .modal-x { width: 32px; height: 32px; border-radius: 50%; border: none; background: var(--bg-secondary); color: var(--text-secondary); display: flex; align-items: center; justify-content: center; font-size: 14px; cursor: pointer; }
+.savings-page .modal-x:hover { background: var(--border); }
+.savings-page .type-toggle { display: flex; gap: 4px; padding: 4px; background: var(--bg-secondary); border-radius: 10px; margin-bottom: 18px; }
+.savings-page .type-btn { flex: 1; padding: 9px; border: none; border-radius: 7px; background: transparent; font-weight: 600; font-size: 13px; color: var(--text-muted); cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; transition: all 0.15s; }
+.savings-page .type-btn.active[data-type="deposit"] { background: var(--green); color: #fff; box-shadow: 0 2px 6px rgba(16,185,129,0.3); }
+.savings-page .type-btn.active[data-type="withdrawal"] { background: var(--red); color: #fff; box-shadow: 0 2px 6px rgba(239,68,68,0.3); }
+.savings-page .form-group { margin-bottom: 14px; }
+.savings-page .form-group label { display: block; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px; }
+.savings-page .form-group input { width: 100%; padding: 11px 14px; border: 1px solid var(--border); border-radius: 10px; font-size: 14px; color: var(--text-primary); background: var(--bg-input); outline: none; transition: border-color 0.15s, box-shadow 0.15s; box-sizing: border-box; }
+.savings-page .form-group input:focus { border-color: var(--green); box-shadow: 0 0 0 3px rgba(16,185,129,0.12); }
+.savings-page .hint-text { font-size: 11.5px; color: var(--text-muted); margin-top: 5px; }
+.savings-page .split-box { font-size: 12px; padding: 10px 12px; border-radius: 8px; background: rgba(59,130,246,0.1); color: var(--blue); border: 1px solid rgba(59,130,246,0.2); margin-top: 6px; }
+.savings-page .modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 22px; }
+.savings-page .btn-cancel { background: var(--bg-secondary); color: var(--text-secondary); border: none; border-radius: 10px; padding: 11px 18px; font-weight: 600; font-size: 13.5px; cursor: pointer; }
+.savings-page .btn-cancel:hover { background: var(--border); }
+
+/* ── Date Toggle Strip (Segmented Control) ── */
+.savings-page .date-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--bg-secondary);
+  border-radius: 12px;
+  padding: 6px;
+  margin-bottom: 24px;
+  overflow-x: auto;
+  max-width: 100%;
+}
+.savings-page .date-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border: none;
+  background: transparent;
+  border-radius: 10px;
+  padding: 8px 16px;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+.savings-page .date-chip.active {
+  background: var(--bg-card);
+  color: var(--text-primary);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+.savings-page .date-chip .dc-label { font-weight: 700; font-size: 13.5px; color: inherit; }
+.savings-page .date-chip .dc-count { font-size: 10px; font-weight: 600; color: var(--text-subtle); }
+.savings-page .date-chip.active .dc-count { color: var(--blue); }
+
+/* ── Daily Summary Grid ── */
+.savings-page .daily-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.savings-page .daily-summary-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-light);
+  border-radius: 12px;
+  padding: 16px 20px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.savings-page .dsc-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+.savings-page .dsc-value { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
+.savings-page .text-green { color: var(--green); }
+.savings-page .text-red { color: var(--red); }
+
+/* ── Version 5: Ultra-Minimal Card ── */
+.savings-page .customer-card {
+  background: var(--bg-card);
+  border-radius: 20px;
+  padding: 24px;
+  border: 1px solid var(--border-light);
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.savings-page .customer-card:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-lg);
+}
+.savings-page .cc-header { display: flex; align-items: center; gap: 12px; }
+.savings-page .avatar { width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 16px; color: #fff; flex-shrink: 0; }
+.savings-page .cc-info { flex: 1; min-width: 0; }
+.savings-page .cc-name { font-size: 16px; font-weight: 700; color: var(--text-primary); margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.savings-page .cc-meta { font-size: 12px; color: var(--text-subtle); font-weight: 600; }
+.savings-page .cycle-badge { background: rgba(59, 130, 246, 0.1); color: var(--blue); padding: 4px 10px; border-radius: 20px; font-size: 10.5px; font-weight: 700; white-space: nowrap; }
+.savings-page .cc-footer { border-top: 1px solid var(--border-light); padding-top: 16px; }
+.savings-page .cc-balance { font-size: 26px; font-weight: 800; color: var(--green); letter-spacing: -0.03em; }
+.savings-page .cc-avatar { width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; font-size: 16px; letter-spacing: -0.01em; flex-shrink: 0; }
+.savings-page .cc-avatar-img { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; flex-shrink: 0; border: 1px solid var(--border-light); }
+
+/* ── Desktop Savings Table ── */
+.savings-page .savings-table-container {
+  background: var(--bg-card);
+  border-radius: 16px;
+  border: 1px solid var(--border-light);
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+}
+.savings-page .savings-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.savings-page .savings-table th {
+  text-align: left;
+  padding: 14px 20px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--text-subtle);
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.savings-page .savings-table td {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border-light);
+  vertical-align: middle;
+  color: var(--text-secondary);
+}
+.savings-page .savings-table tr:last-child td {
+  border-bottom: none;
+}
+.savings-page .savings-table tr:hover td {
+  background: var(--bg-hover);
+}
+.savings-page .st-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+.savings-page .st-avatar-init {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-weight: 700;
+  font-size: 15px;
+  flex-shrink: 0;
+}
+.savings-page .st-member {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.savings-page .st-name {
+  font-weight: 600;
+  color: var(--text-primary);
+  font-size: 14.5px;
+}
+.savings-page .st-meta {
+  font-size: 12px;
+  color: var(--text-subtle);
+  font-weight: 500;
+}
+.savings-page .st-balance {
+  font-weight: 700;
+  color: var(--green);
+  font-size: 15px;
+}
+.savings-page .st-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
