@@ -1018,7 +1018,7 @@ export function printSavingsLedger({ transactions = [], periodLabel = "All time"
 }
 
 // ─── 6. COMPANY LOANS REPORT ─────────────────────────────────────────────────
-export function printLoansReport({ loans = [], customers = [], periodLabel = "All time", periodMonth = "", periodRange = null, settings = {} }) {
+export function printLoansReport({ loans = [], customers = [], periodLabel = "All time", periodMonth = "", periodRange = null, settings = {}, title = "Loans Report" }) {
   const custById = new Map((customers || []).map((c) => [c.id, c]));
   // Period = loans DISBURSED inside the window (pending loans have no
   // disbursement date and are excluded when a period is active).
@@ -1103,7 +1103,7 @@ export function printLoansReport({ loans = [], customers = [], periodLabel = "Al
     </div>`;
 
   openPrint(docShell({
-    title: "Loans Report",
+    title,
     logo: settings.loansPrintLogo || "",
     subtitle: `As of ${new Date().toISOString().slice(0, 10)} · ${periodLabel}`,
     institutionName: settings.loansPrintName || settings.institutionName,

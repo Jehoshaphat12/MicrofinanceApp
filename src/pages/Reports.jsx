@@ -13,7 +13,7 @@ import { printLoansReport, printSavingsReport, printIncomeReport, printRevenueRe
 import { computeAccounts } from "../utils/accounting";
 
 export default function Reports() {
-  const { customers, loans, income, expenses, employees, settings, savingsTransactions, shareTransactions, loading } = useApp();
+  const { customers, loanCustomers, loans, income, expenses, employees, settings, savingsTransactions, shareTransactions, loading } = useApp();
   const [tab, setTab] = useState("revenue");
   const [filterMonth, setFilterMonth] = useState("");
   const [periodPreset, setPeriodPreset] = useState("all"); // all | this_month | last_3 | last_5 | this_year | last_year | month | range
@@ -99,7 +99,7 @@ export default function Reports() {
       onClick: () =>
         printLoansReport({
           loans: loansList,
-          customers: customersList,
+          customers: loanCustomers || [],
           periodLabel: reportPeriodLabel,
           periodMonth: periodMonthArg,
           periodRange: periodRangeArg,

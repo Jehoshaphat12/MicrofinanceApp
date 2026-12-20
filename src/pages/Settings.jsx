@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { parseImportFile, planImport } from "../utils/importMembers";
 import { useApp } from "../contexts/AppContext.jsx";
 import { styles } from "../utils/styles";
 import { LoadingSpinner } from "../App";
@@ -44,13 +45,17 @@ function readImageFile(file) {
 const logoKey = (field) => (field === "loansPrintName" ? "loansPrintLogo" : "savingsPrintLogo");
 
 export default function Settings({ showToast }) {
-  const { settings, updateSettings, loading } = useApp();
+  const { settings, updateSettings, loading, customers, importOldCustomers } = useApp();
   const [form, setForm] = useState(null);
   const [pwForm, setPwForm] = useState({ current: "", newPw: "", confirm: "" });
   const [tab, setTab] = useState("institution");
   const [saving, setSaving] = useState(false);
   const [logoModal, setLogoModal] = useState(null); // { field, preview, fileName }
   const logoFileRef = useRef(null);
+  // ── Member import from an old copy of the app (file upload) ──
+  const [importPlan, setImportPlan] = useState(null); // { fileName, total, invalid, skipped, toImport }
+  const [importing, setImporting] = useState(false);
+  const importFileRef = useRef(null);
 
   // Sync form whenever settings loads from backend
   useEffect(() => {
@@ -153,6 +158,30 @@ export default function Settings({ showToast }) {
     setSaving(false);
     if (result.success) showToast("Settings saved!");
     else showToast(result.error || "Save failed", "error");
+  };
+
+  // ── Member import handlers ──
+  const handleImportFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // same file can be re-chosen
+    if (!file) return;
+    let text = "";
+    try { text = await file.text(); }
+    catch { showToast("Could not read that file", "error"); return; }
+    const parsed = parseImportFile(file.name, text);
+    if (!parsed.ok) { setImportPlan(null); showToast(parsed.error, "error"); return; }
+    setImportPlan({ fileName: file.name, ...planImport(parsed.rows, customers || []) });
+  };
+  const handleImportConfirm = async () => {
+    if (!importPlan || importPlan.toImport.length === 0 || importing) return;
+    setImporting(true);
+    const r = await importOldCustomers(importPlan.toImport);
+    setImporting(false);
+    setImportPlan(null);
+    if (!r) return showToast("Import failed", "error");
+    if (r.failed > 0) showToast(`Imported ${r.imported} members — ${r.failed} failed`, "error");
+    else if (r.skipped > 0) showToast(`Imported ${r.imported} members — skipped ${r.skipped} existing`);
+    else showToast(`Imported ${r.imported} members`);
   };
 
   const textFields = [
@@ -261,6 +290,57 @@ export default function Settings({ showToast }) {
           <button style={{ ...styles.btnPrimary, opacity: saving ? 0.7 : 1 }} onClick={handleSave} disabled={saving}>
             <Icon name="check" size={14} /> {saving ? "Saving…" : "Save"}
           </button>
+        </div>
+      )}
+
+      {tab === "institution" && (
+        <div style={{ ...styles.card, marginTop: 20 }} data-testid="import-members-card">
+          <h3 style={styles.cardTitle}>Import members (old system)</h3>
+          <p style={{ fontSize: 13, color: "var(--text-muted)", margin: "0 0 10px", lineHeight: 1.5 }}>
+            Bring members over from an old copy of this app. Export the old database&rsquo;s{" "}
+            <strong>customers</strong> list as JSON (open{" "}
+            <code>…/api/collections/customers/records?perPage=500</code> while logged in and save the page) or CSV,
+            then choose the file here. Balances arrive as opening balances on the savings side; a member is skipped
+            only when <strong>phone and name both match</strong> someone already here. Photos are not copied.
+          </p>
+          <input
+            ref={importFileRef}
+            type="file"
+            accept=".json,.csv,application/json,text/csv"
+            style={{ display: "none" }}
+            data-testid="import-file"
+            onChange={handleImportFile}
+          />
+          <button className="btn-export" onClick={() => importFileRef.current?.click()}>
+            Choose file (JSON or CSV)
+          </button>
+          {importPlan && (
+            <div data-testid="import-preview" style={{ marginTop: 12, padding: "10px 12px", border: "1px solid var(--border)", borderRadius: 10, background: "var(--bg-secondary)" }}>
+              <div style={{ fontSize: 13, marginBottom: 10 }}>
+                <strong>{importPlan.fileName}</strong> — {importPlan.total} members found — import{" "}
+                {importPlan.toImport.length}, skip {importPlan.skipped}
+                {importPlan.invalid > 0 ? `, ${importPlan.invalid} invalid (no name)` : ""}
+              </div>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button
+                  data-testid="import-confirm"
+                  style={{ ...styles.btnPrimary, opacity: importing || importPlan.toImport.length === 0 ? 0.6 : 1 }}
+                  disabled={importing || importPlan.toImport.length === 0}
+                  onClick={handleImportConfirm}
+                >
+                  {importing ? "Importing…" : `Import ${importPlan.toImport.length} members`}
+                </button>
+                <button
+                  className="btn-export"
+                  data-testid="import-cancel"
+                  disabled={importing}
+                  onClick={() => setImportPlan(null)}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

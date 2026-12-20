@@ -7,8 +7,8 @@ import CustomerDetail from "../customers/CustomerDetail.jsx";
 import { styles } from "../../utils/styles";
 import { fmtCur, fmtDate, fmtDateOnly } from "../../utils/formatters";
 
-export default function Modal({ modal, setModal, showToast, breakpoint }) {
-  const { customers, addCustomer, addLoan, addEmployee, employees } = useApp();
+export default function Modal({ modal, setModal, showToast, breakpoint, onViewCycles }) {
+  const { customers, loanCustomers, addCustomer, addLoanCustomer, addEmployee, employees } = useApp();
   const [form, setForm] = useState({});
   const [photoFile, setPhotoFile] = useState(null);
   const [submitting, setSubmitting] = useState(false);
@@ -32,7 +32,11 @@ export default function Modal({ modal, setModal, showToast, breakpoint }) {
     setForm({});
   };
   const set = (k, v) => setForm((p) => ({ ...p, [k]: v }));
-  const custList = customers || [];
+  // ID generation reads the book the form was opened from: new savings
+  // members continue the M- sequence, new loan members start at L-001
+  // (existing loan members keep their M- IDs — nothing is renumbered).
+  const isLoanBook = modal.registry === "loan" || modal.book === "loan";
+  const custList = isLoanBook ? (loanCustomers || []) : (customers || []);
   const employeeList = employees || [];
 
   // ── Register New Customer ──────────────────────────────────────────────────
@@ -40,33 +44,36 @@ export default function Modal({ modal, setModal, showToast, breakpoint }) {
     if (!form.name || !form.phone)
       return showToast("Name and phone required", "error");
     setSubmitting(true);
+    const prefix = isLoanBook ? "L-" : "M-";
     const idNumbers = custList
-      .map((c) => parseInt(c.memberId?.replace("M-", "")))
+      .map((c) => parseInt((c.memberId || "").replace(prefix, "")))
       .filter((n) => !isNaN(n));
     const maxId = idNumbers.length > 0 ? Math.max(...idNumbers) : 0;
-    const nextId = `M-${String(maxId + 1).padStart(3, "0")}`;
-    // The page this form was opened from decides the registry; "both" only
-    // as a safety fallback so nobody can get hidden from every list.
-    const registry = modal.registry || "both";
-    const r = await addCustomer(
-      {
-        memberId: nextId,
-        name: form.name.trim(),
-        phone: form.phone.trim(),
-        nationalId: form.nid || "",
-        address: form.address || "",
-        nextOfKin: form.nextOfKin || "",
-        nextOfKinPhone: form.nextOfKinPhone || "",
-        joined: new Date().toISOString(),
-        status: "active",
-        savings: 0,
-        shares: 0,
-        registry,
-        openingBalance:
-          registry === "savings" ? Number(form.openingBalance) || 0 : 0,
-      },
-      photoFile,
-    );
+    const nextId = `${prefix}${String(maxId + 1).padStart(3, "0")}`;
+    const common = {
+      memberId: nextId,
+      name: form.name.trim(),
+      phone: form.phone.trim(),
+      nationalId: form.nid || "",
+      address: form.address || "",
+      nextOfKin: form.nextOfKin || "",
+      nextOfKinPhone: form.nextOfKinPhone || "",
+      joined: new Date().toISOString(),
+      status: "active",
+    };
+    // Exactly one group per record: the loan book never receives savings
+    // fields and the savings book never receives a registry tag.
+    const r = isLoanBook
+      ? await addLoanCustomer(common, photoFile)
+      : await addCustomer(
+          {
+            ...common,
+            savings: 0,
+            shares: 0,
+            openingBalance: Number(form.openingBalance) || 0,
+          },
+          photoFile,
+        );
     setSubmitting(false);
     if (r.success) {
       showToast("Customer registered!");
@@ -206,6 +213,7 @@ if (!form.password || form.password.length < 8) {
           onClose={close}
           onEdit={(c) => setModal({ type: "editCustomer", data: c })}
           showToast={showToast}
+          onViewCycles={onViewCycles}
         />
       </div>
     ),
@@ -215,14 +223,17 @@ if (!form.password || form.password.length < 8) {
       const [editForm, setEditForm] = useState(modal.data);
       const [editPhotoFile, setEditPhotoFile] = useState(null);
       const [editing, setEditing] = useState(false);
-      const { updateCustomer } = useApp();
+      const { updateCustomer, updateLoanCustomer, loans } = useApp();
+      const editIsLoan = (modal.book || "savings") === "loan";
 
       const handleEdit = async () => {
         if (!editForm.name || !editForm.phone) {
           return showToast("Name and phone required", "error");
         }
         setEditing(true);
-        const r = await updateCustomer(modal.data.id, editForm, editPhotoFile);
+        const r = editIsLoan
+          ? await updateLoanCustomer(modal.data.id, editForm, editPhotoFile)
+          : await updateCustomer(modal.data.id, editForm, editPhotoFile);
         setEditing(false);
         if (r.success) {
           showToast("Customer updated successfully!");
@@ -232,7 +243,7 @@ if (!form.password || form.password.length < 8) {
         }
       };
 
-      const currentPhotoUrl = getPhotoUrl({ ...modal.data, collectionId: "customers" });
+      const currentPhotoUrl = getPhotoUrl({ ...modal.data, collectionId: editIsLoan ? "loan_customers" : "customers" });
 
       return (
         <div style={{background: "var(--bg-card)"}}>
@@ -271,9 +282,13 @@ if (!form.password || form.password.length < 8) {
             <div style={{ gridColumn: "1/-1", marginTop: 8 }}>
               <div style={{ background: "var(--bg-app)", borderRadius: 8, padding: "12px 16px", display: "flex", gap: "20px" }}>
                 <div>
-                  <label style={{ ...styles.label, fontSize: 12 }}>Current Savings</label>
+                  <label style={{ ...styles.label, fontSize: 12 }}>
+                    {editIsLoan ? "Loans on file" : "Current Savings"}
+                  </label>
                   <p style={{ fontSize: 16, fontWeight: 700, color: "#10b981", margin: 0 }}>
-                    {fmtCur(modal.data.savings || 0)}
+                    {editIsLoan
+                      ? `${(loans || []).filter((l) => l.customerId === modal.data.id).length} loan(s)`
+                      : fmtCur(modal.data.savings || 0)}
                   </p>
                 </div>
                 <div style={{ marginLeft: "auto" }}>

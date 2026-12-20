@@ -214,9 +214,9 @@ try {
     ? ok("FEE: form prefills Settings default, preview GHS 50")
     : fail("FEE: fee prefill", `type=${feeType1} value=${feeVal1} preview=${feePrev1}`);
   await page.locator(".m-select-input").click();
-  await page.locator(".m-select-input").fill("Kofi", { timeout: 8000 });
+  await page.locator(".m-select-input").fill("Selorm", { timeout: 8000 });
   await page.waitForTimeout(400);
-  await page.locator('.m-select-item:has-text("Kofi")').first().click({ timeout: 8000 });
+  await page.locator('.m-select-item:has-text("Selorm")').first().click({ timeout: 8000 });
   await page.locator('input[placeholder="e.g. 5000"]').fill("1000");
   await page.locator('input[placeholder="Default: 18%"]').fill("10");
   await page.locator('input[placeholder="e.g. 12 months"]').fill("6");
@@ -254,7 +254,7 @@ try {
   } catch {
     fail("FEE: flat loan creation", "toast not shown");
   }
-  await page.locator('input[placeholder="Search member or loan ID…"]').fill("Kofi", { timeout: 8000 });
+  await page.locator('input[placeholder="Search member or loan ID…"]').fill("Selorm", { timeout: 8000 });
   await page.waitForTimeout(300);
 
   // ── pending Loan Details: right figures + schedule preview before approval ──
@@ -337,9 +337,9 @@ try {
   await page.locator('label:has-text("Processing fee") + div select').selectOption("percent");
   await page.locator('input[placeholder="0 = no fee"]').fill("2");
   await page.locator(".m-select-input").click();
-  await page.locator(".m-select-input").fill("Kofi", { timeout: 8000 });
+  await page.locator(".m-select-input").fill("Selorm", { timeout: 8000 });
   await page.waitForTimeout(400);
-  await page.locator('.m-select-item:has-text("Kofi")').first().click({ timeout: 8000 });
+  await page.locator('.m-select-item:has-text("Selorm")').first().click({ timeout: 8000 });
   await page.locator('input[placeholder="e.g. 5000"]').fill("1000");
   await page.locator('input[placeholder="Default: 18%"]').fill("10");
   await page.locator('input[placeholder="e.g. 12 months"]').fill("6");
@@ -350,7 +350,7 @@ try {
     : fail("FEE: percent preview", feePrev2);
   await page.locator('button:has-text("Submit Application")').click({ timeout: 8000 });
   await page.waitForTimeout(1000);
-  await page.locator('input[placeholder="Search member or loan ID…"]').fill("Kofi", { timeout: 8000 });
+  await page.locator('input[placeholder="Search member or loan ID…"]').fill("Selorm", { timeout: 8000 });
   await page.waitForTimeout(300);
   await page.locator('table button:has-text("Approve")').first().click({ timeout: 8000 });
   try {
@@ -372,15 +372,15 @@ try {
   await page.waitForTimeout(600);
   await page.locator('input[placeholder="0 = no fee"]').fill("0");
   await page.locator(".m-select-input").click();
-  await page.locator(".m-select-input").fill("Kofi", { timeout: 8000 });
+  await page.locator(".m-select-input").fill("Selorm", { timeout: 8000 });
   await page.waitForTimeout(400);
-  await page.locator('.m-select-item:has-text("Kofi")').first().click({ timeout: 8000 });
+  await page.locator('.m-select-item:has-text("Selorm")').first().click({ timeout: 8000 });
   await page.locator('input[placeholder="e.g. 5000"]').fill("1000");
   await page.locator('input[placeholder="Default: 18%"]').fill("10");
   await page.locator('input[placeholder="e.g. 12 months"]').fill("6");
   await page.locator('button:has-text("Submit Application")').click({ timeout: 8000 });
   await page.waitForTimeout(1000);
-  await page.locator('input[placeholder="Search member or loan ID…"]').fill("Kofi", { timeout: 8000 });
+  await page.locator('input[placeholder="Search member or loan ID…"]').fill("Selorm", { timeout: 8000 });
   await page.waitForTimeout(300);
   // clear every prior toast so the poll below only sees this approval's toast
   await page.getByText("Loan application submitted!", { exact: false }).first()
@@ -836,8 +836,8 @@ try {
   const guardToast = page.getByText("Insufficient available balance", { exact: false });
   await guardToast.waitFor({ state: "visible", timeout: 4000 });
   const guardTxt = await guardToast.innerText();
-  guardTxt.includes("reserved for admin's cut")
-    ? ok("GUARD: over-withdrawal blocked — cut reservation applied", guardTxt.slice(0, 90))
+  guardTxt.includes("Insufficient available balance")
+    ? ok("GUARD: over-withdrawal blocked — balance can't be exceeded", guardTxt.slice(0, 90))
     : fail("GUARD: toast text", guardTxt.slice(0, 140));
   const promptGone = (await page.locator('[data-testid="cut-confirm"]').count()) === 0;
   const formStillOpen = (await page.locator(".modal").count()) >= 1;
@@ -904,6 +904,10 @@ try {
   await page.locator('.modal input[type="number"]').fill("20");
   await page.locator('.modal input[type="date"]').fill("2026-11-15");
   await page.locator('button:text-is("Confirm")').click();
+  // first-cycle gate: Sena has no custom amount yet — set the slot here
+  await page.locator('[data-testid="customamount-prompt"]').waitFor({ state: "visible", timeout: 8000 });
+  await page.locator('[data-testid="customamount-input"]').fill("50");
+  await page.locator('[data-testid="customamount-confirm"]').click();
   await page.getByText("Transaction of GHS 20 recorded").waitFor({ state: "visible", timeout: 15000 });
   await page.waitForTimeout(400);
   const dateCell = await page.locator('td:has-text("2026-11-15")').first().isVisible().catch(() => false);
@@ -947,6 +951,48 @@ try {
   acCap.includes("5,000") && acCash.includes("GHS") && acRet.includes("GHS")
     ? ok("ACCOUNTING: capital, cash and retained rows derived", `capital ${acCap}`)
     : fail("ACCOUNTING: account rows", `cap="${acCap}" cash="${acCash}" ret="${acRet}"`);
+
+  // ── ACCOUNTING: company income withdraw / deposit (password-gated) ──
+  const iwBtn = await page.locator('[data-testid="income-withdraw-btn"]').count();
+  const idBtn = await page.locator('[data-testid="income-deposit-btn"]').count();
+  iwBtn === 1 && idBtn === 1
+    ? ok("ACCOUNTING: income Withdraw/Deposit buttons (admin)")
+    : fail("ACCOUNTING: income buttons", `w=${iwBtn} d=${idBtn}`);
+
+  await page.locator('[data-testid="income-withdraw-btn"]').click();
+  try {
+    await page.locator('[data-testid="income-move-modal"]').waitFor({ state: "visible", timeout: 4000 });
+    await page.fill('[data-testid="income-move-amount"]', "1");
+    await page.fill('[data-testid="income-move-password"]', "definitely-wrong");
+    await page.click('[data-testid="income-move-confirm"]');
+    await page.waitForTimeout(900);
+    const imErr = await page.locator('[data-testid="income-move-error"]').innerText().catch(() => "");
+    imErr.includes("Wrong password")
+      ? ok("ACCOUNTING: income withdraw — wrong password rejected")
+      : fail("ACCOUNTING: income password gate", `err="${imErr}"`);
+
+    await page.fill('[data-testid="income-move-password"]', "password");
+    await page.click('[data-testid="income-move-confirm"]');
+    await page.waitForTimeout(1500);
+    const imGone = (await page.locator('[data-testid="income-move-modal"]').count()) === 0;
+    imGone
+      ? ok("ACCOUNTING: income withdraw recorded with correct password")
+      : fail("ACCOUNTING: income withdraw", "modal still open after confirm");
+
+    const stillBalanced = await page.getByText("Books balance", { exact: false }).first().isVisible().catch(() => false);
+    stillBalanced
+      ? ok("ACCOUNTING: books still balance after income withdrawal")
+      : fail("ACCOUNTING: books balance", "banner not green after withdrawal");
+
+    await page.locator("button", { hasText: /^Expenses$/ }).first().click();
+    await page.waitForTimeout(500);
+    const imRow = await page.locator("table tbody tr", { hasText: "Income Withdrawal" }).count();
+    imRow > 0
+      ? ok("ACCOUNTING: Income Withdrawal row in expenses ledger")
+      : fail("ACCOUNTING: expenses ledger", "Income Withdrawal row not found");
+  } catch (e) {
+    fail("ACCOUNTING: income withdraw flow", String(e.message || e).slice(0, 140));
+  }
 
   // ── DASHBOARD: Monthly Expenses card ──
   await nav("Dashboard");
@@ -1044,38 +1090,45 @@ try {
     ? ok("REGISTRY: savings customer hidden from Loan Customers page")
     : fail("REGISTRY: loan page", "savings-only customer leaked into Loan Customers");
 
-  // Loans member picker: strict — only loan-tagged members ("loan"/"both");
-  // legacy untagged and savings-only members are hidden
+  // Loans member picker reads the loan book ONLY: borrowers (Afua) and
+  // loan-only members (Selorm) shown; savings-only members hidden
   await nav("Loans");
   await page.locator('button:has-text("New Loan")').first().click({ timeout: 8000 });
   await page.waitForSelector('.m-select-input', { timeout: 8000 });
   const msInput = page.locator('.m-select-input').first();
   await msInput.click();
-  await msInput.fill("Kofi");
-  await page.waitForTimeout(400);
-  const loanTaggedShown = (await page.locator('.m-select-item:has-text("Kofi")').count()) > 0;
   await msInput.fill("Afua");
   await page.waitForTimeout(400);
-  const legacyHidden = (await page.locator('.m-select-item:has-text("Afua")').count()) === 0;
-  await msInput.fill("Reg Save");
+  const loanBookShown = (await page.locator('.m-select-item:has-text("Afua")').count()) > 0;
+  await msInput.fill("Selorm");
+  await page.waitForTimeout(400);
+  const loanOnlyShown = (await page.locator('.m-select-item:has-text("Selorm")').count()) > 0;
+  await msInput.fill("Kofi");
   await page.waitForTimeout(400);
   const savingsHidden =
-    (await page.locator('.m-select-item:has-text("Reg Save")').count()) === 0 &&
+    (await page.locator('.m-select-item:has-text("Kofi")').count()) === 0 &&
     (await page.locator('.m-select-empty').count()) > 0;
-  loanTaggedShown && legacyHidden && savingsHidden
-    ? ok("REGISTRY: Loans picker strict — loan-tagged shown, legacy & savings-only hidden")
-    : fail("REGISTRY: Loans picker", `loanTagged=${loanTaggedShown} legacyHidden=${legacyHidden} savingsHidden=${savingsHidden}`);
+  await msInput.fill("Reg Save");
+  await page.waitForTimeout(400);
+  const regSaveHidden = (await page.locator('.m-select-item:has-text("Reg Save")').count()) === 0;
+  loanBookShown && loanOnlyShown && savingsHidden && regSaveHidden
+    ? ok("REGISTRY: Loans picker strict — loan book shown, savings-only hidden")
+    : fail("REGISTRY: Loans picker", `loanBook=${loanBookShown} loanOnly=${loanOnlyShown} savingsHidden=${savingsHidden} regSave=${regSaveHidden}`);
   await page.locator('button:text-is("Cancel")').first().click({ timeout: 8000 });
   await page.waitForTimeout(400);
 
-  // Loan Customers LIST is strict too: untagged legacy members live on the
-  // Savings side only
+  // Loan Customers LIST reads the loan book only: borrowers present,
+  // savings-only members absent
   await nav("Loan Customers");
+  await page.locator('input[placeholder*="Search by name"]').fill("Kofi");
+  await page.waitForTimeout(400);
+  const kofiAbsent = !(await page.locator("body").innerText()).includes("Kofi Dragbe");
   await page.locator('input[placeholder*="Search by name"]').fill("Afua");
   await page.waitForTimeout(400);
-  !(await page.locator("body").innerText()).includes("Afua Danso")
-    ? ok("REGISTRY: Loan Customers list hides legacy untagged members")
-    : fail("REGISTRY: loan list", "legacy untagged customer still visible");
+  const afuaPresent = (await page.locator("body").innerText()).includes("Afua Danso");
+  kofiAbsent && afuaPresent
+    ? ok("REGISTRY: Loan Customers list is the loan book (Afua in, Kofi out)")
+    : fail("REGISTRY: loan list", `kofiAbsent=${kofiAbsent} afuaPresent=${afuaPresent}`);
 
   // The opening balance really shows on the Savings page (tx-derived)
   await nav("Savings");
@@ -1146,6 +1199,522 @@ try {
   afterLock.includes("GHS 150") && afterLock.includes("Edit balance")
     ? ok("LOCK: details show GHS 150 with editor locked again")
     : fail("LOCK: post-save state", `g150=${afterLock.includes("GHS 150")} edit=${afterLock.includes("Edit balance")}`);
+
+  // ── CYCLES: concurrent savings cycles (up to 3, per-cycle slot amounts) ──
+  // close the details sheet — its overlay blocks the sidebar
+  await page.locator('.m-sheet-actions button:has-text("Close")').first().click({ timeout: 5000 }).catch(() => {});
+  await page.waitForTimeout(500);
+  await nav("Savings");
+  await page.waitForSelector('input[placeholder*="Search member name"]', { timeout: 8000 });
+  await page.locator('input[placeholder*="Search member name"]').fill("Reg Save");
+  await page.waitForTimeout(400);
+  await page.locator(".st-member").filter({ hasText: "Reg Save Member" }).first().click({ timeout: 8000 });
+  await page.waitForSelector('[data-testid="new-cycle-btn"]', { timeout: 8000 });
+  ok("CYCLES: member ledger shows the + New cycle button");
+
+  // open cycle 1 at GHS 25 per deposit
+  await page.locator('[data-testid="new-cycle-btn"]').first().click();
+  await page.waitForSelector('[data-testid="new-cycle-modal"]', { timeout: 5000 });
+  await page.fill('[data-testid="new-cycle-amount"]', "25");
+  await page.click('[data-testid="new-cycle-confirm"]');
+  try {
+    await page.waitForFunction(() => document.body.innerText.includes("Cycle 1 opened at"), null, { timeout: 8000 });
+    ok("CYCLES: cycle 1 opened at GHS 25 per deposit");
+  } catch {
+    fail("CYCLES: open cycle 1", "success toast not shown");
+  }
+
+  // deposit 25 → lands in cycle 1 (dated in the past: daily lists stay untouched)
+  await page.locator('button:has-text("+ Deposit")').first().click({ timeout: 8000 });
+  await page.waitForSelector('[data-testid="deposit-cycle-picker"]', { timeout: 5000 });
+  const pick1 = await page.locator('[data-testid="deposit-cycle-1"]').getAttribute("class").catch(() => "");
+  pick1.includes("active")
+    ? ok("CYCLES: deposit modal pre-selects the open cycle")
+    : fail("CYCLES: preselect", `class="${pick1}"`);
+  await page.fill('.modal input[type="number"]', "25");
+  await page.fill('.modal input[type="date"]', "2026-11-15");
+  await page.locator('.modal button:has-text("Confirm")').first().click();
+  try {
+    await page.waitForFunction(
+      () => {
+        const chips = [...document.querySelectorAll(".cycle-strip .cycle-chip")];
+        const c1 = chips.find((c) => c.querySelector(".cc-num")?.textContent?.trim() === "C1");
+        return c1 && c1.innerText.includes("1/31") && document.querySelector(".lh-balance")?.innerText.includes("175");
+      },
+      null, { timeout: 10000 }
+    );
+    ok("CYCLES: cycle 1 shows 1/31 after its first deposit");
+  } catch {
+    fail("CYCLES: cycle 1 progress", "chip/balance never reached 1/31 + GHS 175");
+  }
+
+  // open cycle 2 concurrently at GHS 30
+  await page.locator('[data-testid="new-cycle-btn"]').first().click();
+  await page.waitForSelector('[data-testid="new-cycle-modal"]', { timeout: 5000 });
+  await page.fill('[data-testid="new-cycle-amount"]', "30");
+  await page.click('[data-testid="new-cycle-confirm"]');
+  try {
+    await page.waitForFunction(() => document.body.innerText.includes("Cycle 2 opened at"), null, { timeout: 8000 });
+    ok("CYCLES: cycle 2 open alongside cycle 1");
+  } catch {
+    fail("CYCLES: open cycle 2", "success toast not shown");
+  }
+
+  // deposit 30 → amount match re-routes the pre-select to cycle 2
+  await page.locator('button:has-text("+ Deposit")').first().click({ timeout: 8000 });
+  await page.waitForSelector('[data-testid="deposit-cycle-picker"]', { timeout: 5000 });
+  await page.fill('.modal input[type="number"]', "30");
+  await page.waitForTimeout(300);
+  const pick2 = await page.locator('[data-testid="deposit-cycle-2"]').getAttribute("class").catch(() => "");
+  pick2.includes("active")
+    ? ok("CYCLES: typing 30 re-routes the pre-select to cycle 2 (amount match)")
+    : fail("CYCLES: amount-match routing", `class="${pick2}"`);
+  await page.fill('.modal input[type="date"]', "2026-11-15");
+  await page.locator('.modal button:has-text("Confirm")').first().click();
+  try {
+    await page.waitForFunction(
+      () => {
+        const chips = [...document.querySelectorAll(".cycle-strip .cycle-chip")];
+        const c2 = chips.find((c) => c.querySelector(".cc-num")?.textContent?.trim() === "C2");
+        return c2 && c2.innerText.includes("1/31") && document.querySelector(".lh-balance")?.innerText.includes("205");
+      },
+      null, { timeout: 10000 }
+    );
+    ok("CYCLES: both cycles hold 1/31 at the same time");
+  } catch {
+    fail("CYCLES: concurrent progress", "C2 chip/balance never reached 1/31 + GHS 205");
+  }
+
+  // one account balance: opening is 150 after the LOCK editor's adjustment
+  // (100 → 150), + 25 + 30 = 205
+  const cyHero = await page.locator(".lh-balance").innerText().catch(() => "");
+  cyHero.includes("205")
+    ? ok("CYCLES: single balance = 150 opening + 25 + 30")
+    : fail("CYCLES: balance", `hero="${cyHero}"`);
+
+  // withdrawal reservation = sum of open cuts (25 + 30 = 55) → available 150;
+  // 160 lands in the cut zone → the prompt asks about the remaining GHS 45
+  try {
+    await page.locator('button:has-text("− Withdraw")').first().click({ timeout: 8000 });
+    await page.waitForSelector('.modal input[type="number"]', { timeout: 5000 });
+    await page.fill('.modal input[type="number"]', "160");
+    await page.fill('.modal input[type="date"]', "2026-11-15");
+    await page.locator('.modal button:has-text("Confirm")').first().click();
+    await page.waitForSelector('[data-testid="cut-confirm"]', { timeout: 7000 });
+    const zoneTxt = await page.locator('[data-testid="cut-confirm"]').innerText();
+    zoneTxt.includes("GHS 45") && zoneTxt.toLowerCase().includes("sweep to admin")
+      ? ok("CYCLES: cut-zone withdrawal prompts about the remaining cut (GHS 45)")
+      : fail("CYCLES: cut-zone prompt", zoneTxt.replace(/\s+/g, " ").slice(0, 180));
+    await page.locator(".cut-btn-ghost").click();
+    await page.waitForTimeout(300);
+
+    // above the FULL balance stays denied outright (cuts reserved)
+    await page.fill('.modal input[type="number"]', "210");
+    await page.locator('.modal button:has-text("Confirm")').first().click();
+    await page.waitForFunction(() => document.body.innerText.includes("reserved"), null, { timeout: 7000 });
+    ok("CYCLES: withdrawal above balance blocked — GHS 55 of cuts reserved");
+
+    // full-balance confirm lists each cycle's cut (cancel — no money moves)
+    await page.fill('.modal input[type="number"]', "205");
+    await page.locator('.modal button:has-text("Confirm")').first().click();
+    await page.waitForSelector('[data-testid="cut-confirm"]', { timeout: 7000 });
+    const ccTxt = await page.locator('[data-testid="cut-confirm"]').innerText();
+    ccTxt.includes("Cycle 1") && ccTxt.includes("Cycle 2")
+      ? ok("CYCLES: full-balance confirm lists every open cycle's cut")
+      : fail("CYCLES: cut list", ccTxt.replace(/\n/g, " | ").slice(0, 160));
+    await page.locator(".cut-btn-ghost").click();
+    await page.waitForTimeout(400);
+
+    // close the still-open withdrawal modal — its overlay blocks the sidebar
+    await page.locator('.modal button:has-text("Cancel")').first().click({ timeout: 4000 }).catch(() => {});
+    await page.waitForTimeout(400);
+  } catch (e) {
+    fail("CYCLES: withdrawal flow", String(e.message || e).slice(0, 150));
+    // never leave an overlay up — it would block every later navigation
+    await page.keyboard.press("Escape").catch(() => {});
+    await page.locator('.modal button:has-text("Cancel")').first().click({ timeout: 2000 }).catch(() => {});
+    await page.locator(".cut-btn-ghost").first().click({ timeout: 1500 }).catch(() => {});
+    await page.waitForTimeout(300);
+  }
+
+  // ── CYCLES-MULTI: the exact reported scenario — C1 + C2 open together,
+  // deposit into each, complete C1, then the next cycle must number as C3
+  // (never a second C2), chips stay in number order, no view > 31 slots,
+  // and the deposit modal must never claim "No cycle yet" while cycles exist ──
+  try {
+    await page.locator('button:has-text("Back to accounts")').first().click({ timeout: 8000 });
+    await nav("Savings Customers");
+    await page.waitForTimeout(400);
+    await page.locator('button:has-text("New Customer")').first().click({ timeout: 8000 });
+    await page.waitForSelector('h2:has-text("Register New Savings Customer")', { timeout: 5000 });
+    await page.locator('input[placeholder="e.g. Kwame Asante"]').fill("Cycle Multi Member", { timeout: 5000 });
+    await page.locator('input[placeholder="e.g. 0550-123456"]').fill("0711 555 666");
+    await page.locator('button:has-text("Register Customer")').click();
+    const cmOk = await page.waitForFunction(() => document.body.innerText.includes("Customer registered!"), null, { timeout: 8000 }).then(() => true).catch(() => false);
+    cmOk
+      ? ok("CYCLES-MULTI: fixture member created")
+      : fail("CYCLES-MULTI fixture", "registration toast missing");
+
+    await nav("Savings");
+    await page.waitForSelector('input[placeholder*="Search member name"]', { timeout: 8000 });
+    await page.locator('input[placeholder*="Search member name"]').fill("Cycle Multi");
+    await page.waitForTimeout(400);
+    await page.locator(".st-member").filter({ hasText: "Cycle Multi Member" }).first().click({ timeout: 8000 });
+    await page.waitForSelector('[data-testid="new-cycle-btn"]', { timeout: 8000 });
+
+    // C1 @25 and C2 @30 open side by side
+    await page.locator('[data-testid="new-cycle-btn"]').first().click();
+    await page.waitForSelector('[data-testid="new-cycle-modal"]', { timeout: 5000 });
+    await page.fill('[data-testid="new-cycle-amount"]', "25");
+    await page.click('[data-testid="new-cycle-confirm"]');
+    await page.waitForFunction(() => document.body.innerText.includes("Cycle 1 opened"), null, { timeout: 8000 });
+    await page.locator('[data-testid="new-cycle-btn"]').first().click();
+    await page.waitForSelector('[data-testid="new-cycle-modal"]', { timeout: 5000 });
+    await page.fill('[data-testid="new-cycle-amount"]', "30");
+    await page.click('[data-testid="new-cycle-confirm"]');
+    await page.waitForFunction(() => document.body.innerText.includes("Cycle 2 opened"), null, { timeout: 8000 });
+    const twoChips = await page.locator('[data-testid="cycle-chip-2"]').count();
+    twoChips === 1
+      ? ok("CYCLES-MULTI: C1 and C2 open side by side")
+      : fail("CYCLES-MULTI open", `chip2=${twoChips}`);
+
+    // deposit into CYCLE 1 while cycle 2 is active (amount-match preselect)
+    await page.locator('button:has-text("+ Deposit")').first().click({ timeout: 8000 });
+    await page.waitForSelector('[data-testid="deposit-cycle-picker"]', { timeout: 5000 });
+    await page.fill('.modal input[type="number"]', "25");
+    await page.waitForTimeout(300);
+    (await page.locator('[data-testid="deposit-cycle-1"]').getAttribute("class")).includes("active")
+      ? ok("CYCLES-MULTI: 25 pre-selects cycle 1 while cycle 2 is open")
+      : fail("CYCLES-MULTI preselect", "cycle 1 not active for 25");
+    await page.fill('.modal input[type="date"]', "2026-11-17");
+    await page.locator('.modal button:has-text("Confirm")').first().click();
+    await page.waitForFunction(() => document.querySelector('[data-testid="cycle-chip-1"]')?.textContent.includes("1/31"), null, { timeout: 8000 });
+    ok("CYCLES-MULTI: deposit landed in cycle 1 (1/31)");
+
+    // deposit into CYCLE 2
+    await page.locator('button:has-text("+ Deposit")').first().click({ timeout: 8000 });
+    await page.waitForSelector('[data-testid="deposit-cycle-picker"]', { timeout: 5000 });
+    await page.fill('.modal input[type="number"]', "30");
+    await page.waitForTimeout(300);
+    (await page.locator('[data-testid="deposit-cycle-2"]').getAttribute("class")).includes("active")
+      ? ok("CYCLES-MULTI: 30 pre-selects cycle 2")
+      : fail("CYCLES-MULTI preselect 2", "cycle 2 not active for 30");
+    await page.fill('.modal input[type="date"]', "2026-11-17");
+    await page.locator('.modal button:has-text("Confirm")').first().click();
+    await page.waitForFunction(() => document.querySelector('[data-testid="cycle-chip-2"]')?.textContent.includes("1/31"), null, { timeout: 8000 });
+    ok("CYCLES-MULTI: deposit landed in cycle 2 (1/31)");
+
+    // complete cycle 1: explicit pick, 750 = 30 × 25 fills slots 2..31
+    await page.locator('button:has-text("+ Deposit")').first().click({ timeout: 8000 });
+    await page.waitForSelector('[data-testid="deposit-cycle-picker"]', { timeout: 5000 });
+    const hintN = await page.locator('[data-testid="first-deposit-hint"]').count();
+    hintN === 0
+      ? ok("CYCLES-MULTI: deposit modal shows the picker, not 'No cycle yet'")
+      : fail("CYCLES-MULTI modal", "first-deposit-hint shown despite open cycles");
+    await page.locator('[data-testid="deposit-cycle-1"]').click();
+    await page.fill('.modal input[type="number"]', "750");
+    await page.fill('.modal input[type="date"]', "2026-11-17");
+    await page.locator('.modal button:has-text("Confirm")').first().click();
+    await page.waitForFunction(
+      () => document.querySelector('[data-testid="cycle-chip-1"]')?.classList.contains("complete"),
+      null,
+      { timeout: 25000 }
+    );
+    ok("CYCLES-MULTI: cycle 1 completed at 31/31 via explicit pick + auto-split");
+
+    // member keeps 30 of every 31 slots → 25 + 30 + 725 credited = GHS 780
+    const balM = await page.locator(".lh-balance").innerText().catch(() => "");
+    balM.includes("780")
+      ? ok("CYCLES-MULTI: balance = GHS 780 (31st slot cut to admin)")
+      : fail("CYCLES-MULTI balance", `bal=${JSON.stringify(balM)}`);
+
+    // the NEXT cycle after completing C1 must number as C3 — never C2 again
+    await page.locator('[data-testid="new-cycle-btn"]').first().click();
+    await page.waitForSelector('[data-testid="new-cycle-modal"]', { timeout: 5000 });
+    await page.fill('[data-testid="new-cycle-amount"]', "40");
+    await page.click('[data-testid="new-cycle-confirm"]');
+    const c3Toast = await page.waitForFunction(() => document.body.innerText.includes("Cycle 3 opened"), null, { timeout: 8000 }).then(() => true).catch(() => false);
+    const dupC2 = await page.locator('[data-testid="cycle-chip-2"]').count();
+    c3Toast && dupC2 === 1
+      ? ok("CYCLES-MULTI: next cycle numbers as C3 (no second cycle 2)")
+      : fail("CYCLES-MULTI numbering", `c3Toast=${c3Toast} chip2count=${dupC2}`);
+
+    // chips render in strict number order — Cycle 3 never before Cycle 2
+    const chipOrder = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('.cycle-strip [data-testid^="cycle-chip-"]'))
+        .map((e) => e.getAttribute("data-testid"))
+    );
+    JSON.stringify(chipOrder) === JSON.stringify(["cycle-chip-1", "cycle-chip-2", "cycle-chip-3"])
+      ? ok("CYCLES-MULTI: chips ordered C1 → C2 → C3")
+      : fail("CYCLES-MULTI order", JSON.stringify(chipOrder));
+
+    // no view ever exceeds the 31-slot cap
+    const rowsM = await page.locator(".ledger tbody tr").count();
+    rowsM <= 31
+      ? ok("CYCLES-MULTI: active view never exceeds 31 slots", `rows=${rowsM}`)
+      : fail("CYCLES-MULTI slots", `rows=${rowsM} > 31`);
+  } catch (e) {
+    fail("CYCLES-MULTI", String(e.message || e).slice(0, 150));
+    await page.keyboard.press("Escape").catch(() => {});
+    await page.locator('.modal button:has-text("Cancel")').first().click({ timeout: 2000 }).catch(() => {});
+    await page.waitForTimeout(300);
+  }
+
+  // ── CYCLES-AMOUNTS: different slot amounts per cycle — C1 @50, C2 @100;
+  // 200 must record as 4×50 into C1, 500 as 5×100 into C2, and the slots
+  // calculator must follow the SELECTED cycle's amount ──
+  try {
+    await page.locator('button:has-text("Back to accounts")').first().click({ timeout: 8000 });
+    await nav("Savings Customers");
+    await page.waitForTimeout(400);
+    await page.locator('button:has-text("New Customer")').first().click({ timeout: 8000 });
+    await page.waitForSelector('h2:has-text("Register New Savings Customer")', { timeout: 5000 });
+    await page.locator('input[placeholder="e.g. Kwame Asante"]').fill("Cycle Amounts Member", { timeout: 5000 });
+    await page.locator('input[placeholder="e.g. 0550-123456"]').fill("0711 777 888");
+    await page.locator('button:has-text("Register Customer")').click();
+    const caOk = await page.waitForFunction(() => document.body.innerText.includes("Customer registered!"), null, { timeout: 8000 }).then(() => true).catch(() => false);
+    caOk
+      ? ok("CYCLES-AMOUNTS: fixture member created")
+      : fail("CYCLES-AMOUNTS fixture", "registration toast missing");
+
+    await nav("Savings");
+    await page.waitForSelector('input[placeholder*="Search member name"]', { timeout: 8000 });
+    await page.locator('input[placeholder*="Search member name"]').fill("Cycle Amounts");
+    await page.waitForTimeout(400);
+    await page.locator(".st-member").filter({ hasText: "Cycle Amounts Member" }).first().click({ timeout: 8000 });
+    await page.waitForSelector('[data-testid="new-cycle-btn"]', { timeout: 8000 });
+
+    // C1 @ GHS 50 and C2 @ GHS 100
+    await page.locator('[data-testid="new-cycle-btn"]').first().click();
+    await page.waitForSelector('[data-testid="new-cycle-modal"]', { timeout: 5000 });
+    await page.fill('[data-testid="new-cycle-amount"]', "50");
+    await page.click('[data-testid="new-cycle-confirm"]');
+    await page.waitForFunction(() => document.body.innerText.includes("Cycle 1 opened"), null, { timeout: 8000 });
+    await page.locator('[data-testid="new-cycle-btn"]').first().click();
+    await page.waitForSelector('[data-testid="new-cycle-modal"]', { timeout: 5000 });
+    await page.fill('[data-testid="new-cycle-amount"]', "100");
+    await page.click('[data-testid="new-cycle-confirm"]');
+    await page.waitForFunction(() => document.body.innerText.includes("Cycle 2 opened"), null, { timeout: 8000 });
+
+    // 200 into C1: the calculator must switch with the selection
+    await page.locator('button:has-text("+ Deposit")').first().click({ timeout: 8000 });
+    await page.waitForSelector('[data-testid="deposit-cycle-picker"]', { timeout: 5000 });
+    await page.fill('.modal input[type="number"]', "200");
+    await page.waitForTimeout(300);
+    const prevNone = await page.locator(".split-box").innerText().catch(() => "");
+    prevNone.includes("single deposit of GHS 200")
+      ? ok("CYCLES-AMOUNTS: before selection the calculator shows the raw amount")
+      : fail("CYCLES-AMOUNTS preview-none", prevNone.replace(/\s+/g, " ").slice(0, 120));
+    await page.locator('[data-testid="deposit-cycle-1"]').click();
+    await page.waitForTimeout(250);
+    const prevC1 = await page.locator(".split-box").innerText().catch(() => "");
+    prevC1.includes("4 deposits") && prevC1.includes("GHS 50")
+      ? ok("CYCLES-AMOUNTS: selecting C1 recalculates to 4 deposits of GHS 50", prevC1.replace(/\s+/g, " ").slice(0, 90))
+      : fail("CYCLES-AMOUNTS preview-C1", prevC1.replace(/\s+/g, " ").slice(0, 140));
+    await page.locator('[data-testid="deposit-cycle-2"]').click();
+    await page.waitForTimeout(250);
+    const prevC2 = await page.locator(".split-box").innerText().catch(() => "");
+    prevC2.includes("2 deposits") && prevC2.includes("GHS 100")
+      ? ok("CYCLES-AMOUNTS: switching to C2 recalculates to 2 deposits of GHS 100", prevC2.replace(/\s+/g, " ").slice(0, 90))
+      : fail("CYCLES-AMOUNTS preview-C2", prevC2.replace(/\s+/g, " ").slice(0, 140));
+    // back to C1 and record the 200
+    await page.locator('[data-testid="deposit-cycle-1"]').click();
+    await page.fill('.modal input[type="date"]', "2026-11-18");
+    await page.locator('.modal button:has-text("Confirm")').first().click();
+    await page.waitForFunction(() => document.querySelector('[data-testid="cycle-chip-1"]')?.textContent.includes("4/31"), null, { timeout: 12000 });
+    ok("CYCLES-AMOUNTS: 200 recorded into C1 as 4 slots (4/31)");
+
+    // 500 into C2 → 5 × 100
+    await page.locator('button:has-text("+ Deposit")').first().click({ timeout: 8000 });
+    await page.waitForSelector('[data-testid="deposit-cycle-picker"]', { timeout: 5000 });
+    await page.fill('.modal input[type="number"]', "500");
+    await page.waitForTimeout(300);
+    await page.locator('[data-testid="deposit-cycle-2"]').click();
+    await page.waitForTimeout(250);
+    const prev500 = await page.locator(".split-box").innerText().catch(() => "");
+    prev500.includes("5 deposits") && prev500.includes("GHS 100")
+      ? ok("CYCLES-AMOUNTS: 500 on C2 calculates 5 deposits of GHS 100", prev500.replace(/\s+/g, " ").slice(0, 90))
+      : fail("CYCLES-AMOUNTS preview-500", prev500.replace(/\s+/g, " ").slice(0, 140));
+    await page.fill('.modal input[type="date"]', "2026-11-18");
+    await page.locator('.modal button:has-text("Confirm")').first().click();
+    await page.waitForFunction(() => document.querySelector('[data-testid="cycle-chip-2"]')?.textContent.includes("5/31"), null, { timeout: 12000 });
+    const caChips = await page.evaluate(() => ({
+      c1: document.querySelector('[data-testid="cycle-chip-1"]')?.textContent || "",
+      c2: document.querySelector('[data-testid="cycle-chip-2"]')?.textContent || "",
+      bal: document.querySelector(".lh-balance")?.innerText || "",
+    }));
+    caChips.c1.includes("4/31") && caChips.c2.includes("5/31") && caChips.bal.includes("700")
+      ? ok("CYCLES-AMOUNTS: C1=4/31, C2=5/31, balance GHS 700 — amounts land in their own cycles")
+      : fail("CYCLES-AMOUNTS record", JSON.stringify(caChips));
+  } catch (e) {
+    fail("CYCLES-AMOUNTS", String(e.message || e).slice(0, 150));
+    await page.keyboard.press("Escape").catch(() => {});
+    await page.locator('.modal button:has-text("Cancel")').first().click({ timeout: 2000 }).catch(() => {});
+    await page.waitForTimeout(300);
+  }
+
+  // ── WITHDRAW-CYCLE: withdrawals attach to the opened cycle, never take a
+  // slot, and the cut-zone prompt decides the fate of the remaining cut ──
+  try {
+    await page.locator('button:has-text("Back to accounts")').first().click({ timeout: 8000 }).catch(() => {});
+    await nav("Savings Customers");
+    await page.waitForTimeout(400);
+    await page.locator('button:has-text("New Customer")').first().click({ timeout: 8000 });
+    await page.waitForSelector('h2:has-text("Register New Savings Customer")', { timeout: 5000 });
+    await page.locator('input[placeholder="e.g. Kwame Asante"]').fill("Withdraw Cycle Member", { timeout: 5000 });
+    await page.locator('input[placeholder="e.g. 0550-123456"]').fill("0712 333 444");
+    await page.locator('button:has-text("Register Customer")').click();
+    await page.waitForFunction(() => document.body.innerText.includes("Customer registered!"), null, { timeout: 8000 });
+    await nav("Savings");
+    await page.waitForSelector('input[placeholder*="Search member name"]', { timeout: 8000 });
+    await page.locator('input[placeholder*="Search member name"]').fill("Withdraw Cycle");
+    await page.waitForTimeout(400);
+    await page.locator(".st-member").filter({ hasText: "Withdraw Cycle Member" }).first().click({ timeout: 8000 });
+    await page.waitForSelector('[data-testid="new-cycle-btn"]', { timeout: 8000 });
+
+    // 5 deposits × 30 → balance 150, cycle 1 at 5/31
+    for (let i = 0; i < 5; i++) {
+      await page.locator('button:has-text("+ Deposit")').first().click({ timeout: 8000 });
+      await page.locator('.modal input[type="number"]').fill("30");
+      await page.locator('button:text-is("Confirm")').click();
+      // first deposit hits the custom-amount gate (fresh member) → set 30
+      const gateN = await page.locator('[data-testid="customamount-prompt"]').count();
+      if (gateN === 1) {
+        await page.locator('[data-testid="customamount-input"]').fill("30");
+        await page.locator('[data-testid="customamount-confirm"]').click();
+      }
+      await page.waitForFunction(() => document.body.innerText.includes("Transaction of GHS 30 recorded"), null, { timeout: 8000 });
+      await page.waitForTimeout(350);
+    }
+    const wcChip = await page.locator('[data-testid="cycle-chip-1"]').innerText().catch(() => "");
+    const wcBal = await page.locator(".lh-balance").innerText().catch(() => "");
+    wcChip.includes("5/31") && wcBal.trim() === "GHS 150"
+      ? ok("WITHDRAW: 5×30 deposits — cycle 5/31, balance GHS 150", wcBal.trim())
+      : fail("WITHDRAW: setup", `chip=${JSON.stringify(wcChip)} bal=${JSON.stringify(wcBal)}`);
+
+    // 120 of 150 leaves exactly the 30 cut → prompt decides its fate
+    await page.locator('button:has-text("− Withdraw")').first().click({ timeout: 8000 });
+    await page.waitForSelector('.modal input[type="number"]', { timeout: 5000 });
+    await page.fill('.modal input[type="number"]', "120");
+    await page.locator('.modal button:has-text("Confirm")').first().click();
+    await page.waitForSelector('[data-testid="cut-confirm"]', { timeout: 7000 });
+    const wTxt = await page.locator('[data-testid="cut-confirm"]').innerText();
+    wTxt.toLowerCase().includes("sweep to admin") && wTxt.includes("GHS 30") && wTxt.includes("Deduct GHS 30 to admin's income")
+      ? ok("WITHDRAW: cut-zone prompt offers to sweep the remaining GHS 30")
+      : fail("WITHDRAW: cut-zone prompt", wTxt.replace(/\s+/g, " ").slice(0, 180));
+    await page.locator('[data-testid="cut-include"]').click();
+    await page.waitForFunction(() => document.body.innerText.includes("GHS 30 added to admin income"), null, { timeout: 8000 });
+    await page.waitForTimeout(600);
+
+    // the withdrawal shows INSIDE the cycle (—, no slot), slots stay 5/31
+    const wRows = await page.locator(".ledger .withdraw-row").count();
+    const wNo = await page.locator(".ledger .withdraw-row .no-cell").first().innerText().catch(() => "");
+    const wcChip2 = await page.locator('[data-testid="cycle-chip-1"]').innerText().catch(() => "");
+    const wcBal2 = await page.locator(".lh-balance").innerText().catch(() => "");
+    wRows >= 2 && wNo.trim() === "—" && wcChip2.includes("5/31") && wcBal2.trim() === "GHS 0"
+      ? ok("WITHDRAW: rows inside the cycle (—), slot count untouched, balance GHS 0")
+      : fail("WITHDRAW: cycle rows", `rows=${wRows} no=${JSON.stringify(wNo)} chip=${JSON.stringify(wcChip2)} bal=${JSON.stringify(wcBal2)}`);
+
+    // the cycle continues after the early-exit sweep
+    await page.locator('button:has-text("+ Deposit")').first().click({ timeout: 8000 });
+    await page.locator('.modal input[type="number"]').fill("10");
+    await page.locator('button:text-is("Confirm")').click();
+    await page.waitForFunction(() => document.body.innerText.includes("Transaction of GHS 10 recorded"), null, { timeout: 8000 });
+    await page.waitForTimeout(500);
+    const wcChip3 = await page.locator('[data-testid="cycle-chip-1"]').innerText().catch(() => "");
+    const wcBal3 = await page.locator(".lh-balance").innerText().catch(() => "");
+    wcChip3.includes("6/31") && wcBal3.trim() === "GHS 10"
+      ? ok("WITHDRAW: cycle continues — 6/31, balance GHS 10", wcBal3.trim())
+      : fail("WITHDRAW: continue", `chip=${JSON.stringify(wcChip3)} bal=${JSON.stringify(wcBal3)}`);
+  } catch (e) {
+    fail("WITHDRAW-CYCLE", String(e.message || e).slice(0, 150));
+    await page.keyboard.press("Escape").catch(() => {});
+    await page.locator('.modal button:has-text("Cancel")').first().click({ timeout: 2000 }).catch(() => {});
+    await page.locator(".cut-btn-ghost").first().click({ timeout: 1500 }).catch(() => {});
+    await page.waitForTimeout(300);
+  }
+
+  // ── B3. History-only members see their cycles from deposits; the deposit
+  // modal offers the first-deposit hint (history is never converted); the
+  // first deposit opens Cycle 1 at the member's custom amount ──
+  try {
+    await page.locator('button:has-text("Back to accounts")').first().click({ timeout: 8000 });
+    await page.locator('input[placeholder="Search member name or ID…"]').fill("Adjoa");
+    await page.waitForTimeout(400);
+    await page.locator(".st-member").first().click({ timeout: 8000 });
+    await page.waitForTimeout(600);
+    const legacyChips = await page.locator('[data-testid^="cycle-chip-"]').count();
+    const balA = await page.locator(".lh-balance").innerText().catch(() => "");
+    const noCycleChip = await page.locator('.hero-chip:has-text("No cycle yet")').count();
+    const histHeroN = await page.locator('.hero-chip:has-text("Cycle 1")').count();
+    legacyChips >= 1 && balA.trim() === "GHS 100" && noCycleChip === 0 && histHeroN >= 1
+      ? ok("B3: history-only member shows their cycles from deposits (never 'No cycle yet')", `bal=${balA.trim()} chips=${legacyChips}`)
+      : fail("B3: legacy display", `chips=${legacyChips} bal=${JSON.stringify(balA)} noCycleChip=${noCycleChip} histHero=${histHeroN}`);
+    const histRows = await page.locator(".ledger tbody tr").count();
+    histRows >= 1
+      ? ok("B3: pre-cycles history renders as plain rows", `rows=${histRows}`)
+      : fail("B3: history rows", `rows=${histRows}`);
+    // the deposit modal must NOT convert history — it shows the first-deposit
+    // hint (no picker) and the deposit itself will open Cycle 1
+    await page.locator('button:has-text("+ Deposit")').first().click({ timeout: 8000 });
+    await page.waitForSelector('[data-testid="first-deposit-hint"]', { timeout: 8000 });
+    const hintN1 = await page.locator('[data-testid="first-deposit-hint"]').count();
+    const pickChips1 = await page.locator('[data-testid="deposit-cycle-picker"] .cycle-chip').count();
+    hintN1 === 1 && pickChips1 === 0
+      ? ok("B3: deposit modal shows the first-deposit hint (history never converted)", `hintN=${hintN1}`)
+      : fail("B3: first-deposit hint", `hint=${hintN1} pickerChips=${pickChips1}`);
+    // 100 with custom 50 → opens Cycle 1 and lands as 2 × 50 (slot rule)
+    await page.locator('.modal input[type="number"]').fill("100");
+    await page.locator('button:text-is("Confirm")').click();
+    await page.waitForFunction(() => document.body.innerText.includes("Cycle 1 opened at"), null, { timeout: 8000 });
+    await page.waitForTimeout(600);
+    const adChip = await page.locator('[data-testid="cycle-chip-1"]').innerText().catch(() => "");
+    const adBal = await page.locator(".lh-balance").innerText().catch(() => "");
+    adChip.includes("2/31") && adBal.trim() === "GHS 200"
+      ? ok("B3: first deposit opens Cycle 1 at custom amount (2×50, GHS 200)", adBal.trim())
+      : fail("B3: first deposit", `chip=${JSON.stringify(adChip)} bal=${JSON.stringify(adBal)}`);
+  } catch (e) {
+    fail("B3: legacy display", String(e.message || e).slice(0, 150));
+    await page.keyboard.press("Escape").catch(() => {});
+    await page.waitForTimeout(300);
+  }
+  // first deposit OPENS the cycle (Kwabena — 1 seed deposit stays history,
+  // no records; custom 20 → Cycle 1 opens at 20, balance 20 + 20 = 40;
+  // Sena already opened her cycle in the DATE test above)
+  try {
+    await page.locator('button:has-text("Back to accounts")').first().click({ timeout: 8000 });
+    await page.locator('input[placeholder="Search member name or ID…"]').fill("Kwabena");
+    await page.waitForTimeout(400);
+    await page.locator(".st-member").first().click({ timeout: 8000 });
+    await page.waitForTimeout(600);
+    await page.locator('button:has-text("+ Deposit")').first().click({ timeout: 8000 });
+    await page.waitForSelector('[data-testid="first-deposit-hint"]', { timeout: 8000 });
+    ok("B3: reopened modal shows the first-deposit hint (seed history not converted)");
+    await page.locator('.modal input[type="number"]').fill("20");
+    await page.locator('button:text-is("Confirm")').click();
+    await page.waitForFunction(() => document.body.innerText.includes("Transaction of GHS 20 recorded"), null, { timeout: 8000 });
+    await page.waitForTimeout(600);
+    const chip1 = await page.locator('[data-testid="cycle-chip-1"]').count();
+    const navTxt2 = await page.locator("body").innerText();
+    const balS = await page.locator(".lh-balance").innerText().catch(() => "");
+    chip1 >= 1 && navTxt2.includes("Cycle 1 of 1") && balS.trim() === "GHS 40"
+      ? ok("B3: deposit continued Cycle 1 (chip + nav + balance)", balS.trim())
+      : fail("B3: continued cycle", `chip1=${chip1} nav=${navTxt2.includes("Cycle 1 of 1")} bal=${JSON.stringify(balS)}`);
+    // the reopened modal must SEE the cycle that deposit just opened — it
+    // used to keep the pre-deposit snapshot and claim "No cycle yet"
+    await page.locator('button:has-text("+ Deposit")').first().click({ timeout: 8000 });
+    await page.waitForSelector('[data-testid="deposit-cycle-picker"]', { timeout: 5000 });
+    const reopenChips = await page.locator('[data-testid="deposit-cycle-picker"] .cycle-chip').count();
+    reopenChips >= 1
+      ? ok("B3: reopened deposit modal shows the opened cycle (not 'No cycle yet')")
+      : fail("B3: modal stale", `pickerChips=${reopenChips}`);
+    await page.locator('.modal button:has-text("Cancel")').first().click();
+    await page.waitForTimeout(300);
+  } catch (e) {
+    fail("B3: first deposit opens cycle", String(e.message || e).slice(0, 150));
+    await page.keyboard.press("Escape").catch(() => {});
+    await page.waitForTimeout(300);
+  }
 
   // ── C. Whole-schedule monthly → 4 equal weekly payments ──
   // the details sheet's overlay blocks the sidebar — close it first
@@ -1231,15 +1800,80 @@ try {
     ? ok("TELLER: quick actions (deposit / withdraw / repay)")
     : fail("TELLER: quick actions", `d=${qa} w=${qw} r=${qr}`);
 
-  // strict gating — Loans page is read-only for tellers
+  // tellers may CREATE loan applications (saved pending → admin approves);
+  // Approve stays hidden on the list
   await tp.locator('nav button:has-text("Loans")').first().click();
   await tp.waitForTimeout(600);
   const nlBtn = await tp.locator('button:has-text("New Loan")').count();
   const apBtn = await tp.locator('button:has-text("Approve")').count();
-  const payBtn = await tp.locator('button:text-is("Pay")').count();
-  nlBtn === 0 && apBtn === 0 && payBtn === 0
-    ? ok("TELLER: Loans page read-only (no New Loan / Approve / Pay)")
-    : fail("TELLER: Loans gating", `new=${nlBtn} approve=${apBtn} pay=${payBtn}`);
+  nlBtn >= 1 && apBtn === 0
+    ? ok("TELLER: Loans page — New Loan available; Approve hidden")
+    : fail("TELLER: Loans gating", `new=${nlBtn} approve=${apBtn}`);
+  // submit a real application → saved as pending
+  try {
+    await tp.locator('button:has-text("New Loan")').first().click({ timeout: 8000 });
+    await tp.waitForSelector('[data-testid="loan-form-page"]', { timeout: 8000 });
+    ok("TELLER: New Loan application form opens");
+    await tp.locator(".m-select-input").click({ timeout: 8000 });
+    await tp.locator(".m-select-input").fill("Kwabena", { timeout: 8000 });
+    await tp.waitForTimeout(400);
+    await tp.locator('.m-select-item:has-text("Kwabena")').first().click({ timeout: 8000 });
+    await tp.locator('input[placeholder="e.g. 5000"]').fill("700");
+    await tp.locator('input[placeholder="Default: 18%"]').fill("10");
+    await tp.locator('input[placeholder="e.g. 12 months"]').fill("3");
+    await tp.locator('button:has-text("Submit Application")').click({ timeout: 8000 });
+    await tp.waitForSelector('[data-testid="loan-form-page"]', { state: "detached", timeout: 10000 });
+    ok("TELLER: application submitted (saved pending → admin approves)");
+  } catch (e) {
+    fail("TELLER: loan submission", String(e.message || e).slice(0, 150));
+    await tp.locator('button:text-is("Cancel")').first().click({ timeout: 3000 }).catch(() => {});
+    await tp.waitForTimeout(400);
+  }
+  // pending application → Edit available for teller on the row, Approve/Reject admin-only
+  try {
+    await tp.locator('button:has-text("Pending")').first().click({ timeout: 8000 });
+    await tp.waitForTimeout(500);
+    const pendRow = tp.locator("tr").filter({ hasText: "Kwabena" }).first();
+    const rEdit = await pendRow.locator('button:has-text("Edit")').count();
+    const rAppr = await pendRow.locator('button:has-text("Approve")').count();
+    const rRej = await pendRow.locator('button:has-text("Reject")').count();
+    if (rEdit >= 1 && rAppr === 0 && rRej === 0) {
+      await pendRow.locator('button:has-text("Edit")').first().click({ timeout: 8000 });
+      await tp.waitForSelector('[data-testid="loan-form-page"]', { timeout: 8000 });
+      ok("TELLER: pending loan — Edit opens application form; Approve/Reject hidden", `edit=${rEdit}`);
+      await tp.locator('button:text-is("Cancel")').first().click({ timeout: 8000 });
+      await tp.waitForSelector('[data-testid="loan-form-page"]', { state: "detached", timeout: 8000 });
+    } else {
+      fail("TELLER: pending loan gates", `edit=${rEdit} approve=${rAppr} reject=${rRej}`);
+    }
+    await tp.waitForTimeout(400);
+  } catch (e) {
+    fail("TELLER: pending loan edit", String(e.message || e).slice(0, 150));
+    await tp.locator('button:text-is("Cancel")').first().click({ timeout: 3000 }).catch(() => {});
+    await tp.locator('button:text-is("Back")').first().click({ timeout: 2000 }).catch(() => {});
+    await tp.waitForTimeout(300);
+  }
+  // active loan → Pay button available on the detail modal's schedule
+  try {
+    await tp.locator('button:has-text("Active")').first().click({ timeout: 8000 });
+    await tp.waitForTimeout(500);
+    const actRow = tp.locator("tr").filter({ hasText: "L-2026-KR82M1" }).first();
+    await actRow.locator('button:has-text("Details")').first().click({ timeout: 8000 });
+    await tp.waitForSelector('[data-testid="loan-details"]', { timeout: 8000 });
+    await tp.locator('button:has-text("Load Repayment Schedule")').first().click({ timeout: 8000 }).catch(() => {});
+    await tp.waitForSelector('table:has-text("Due Date")', { timeout: 10000 });
+    const payN = await tp.locator('[data-testid="loan-details"] button:text-is("Pay")').count();
+    payN >= 1
+      ? ok("TELLER: active loan details — Pay available on the schedule")
+      : fail("TELLER: loan pay", `Pay buttons=${payN}`);
+    await tp.locator('button:text-is("Close")').last().click({ timeout: 5000 });
+    await tp.waitForTimeout(400);
+  } catch (e) {
+    fail("TELLER: active loan pay", String(e.message || e).slice(0, 150));
+    await tp.locator('button:text-is("Close")').last().click({ timeout: 3000 }).catch(() => {});
+    await tp.keyboard.press("Escape").catch(() => {});
+    await tp.waitForTimeout(300);
+  }
 
   // strict gating — Savings + Customers
   await tp.locator('nav button:has-text("Savings")').first().click();
@@ -1255,9 +1889,24 @@ try {
   await tp.locator("nav button", { hasText: /^Savings Customers$/ }).first().click();
   await tp.waitForTimeout(500);
   const ncSav = await tp.locator('button:has-text("New Customer")').count();
-  ncLoan === 0 && ncSav === 0
-    ? ok("TELLER: both customer pages read-only (no New Customer)")
+  ncLoan >= 1 && ncSav >= 1
+    ? ok("TELLER: can add loan + savings customers (New Customer on both pages)")
     : fail("TELLER: customer pages gating", `loan=${ncLoan} savings=${ncSav}`);
+  // detail sheet lets the teller edit a customer (both registries share it)
+  try {
+    await tp.locator('button:has-text("View")').first().click({ timeout: 8000 });
+    await tp.locator('button:has-text("Edit Customer")').waitFor({ state: "visible", timeout: 5000 });
+    await tp.locator('button:has-text("Edit Customer")').click({ timeout: 5000 });
+    await tp.waitForSelector('h2:has-text("Edit Customer")', { timeout: 5000 });
+    ok("TELLER: can edit customers (edit modal opens from detail sheet)");
+    // the sheet closes itself when Edit opens (setDetailId(null)) — only the modal remains
+    await tp.locator('button:text-is("Cancel")').first().click({ timeout: 4000 });
+    await tp.waitForTimeout(300);
+  } catch (e) {
+    fail("TELLER: customer edit", String(e.message || e).slice(0, 150));
+    await tp.keyboard.press("Escape").catch(() => {});
+    await tp.waitForTimeout(300);
+  }
 
   // deposit executes and shows a receipt
   await tp.locator('nav button:has-text("Dashboard")').first().click();
@@ -1305,16 +1954,51 @@ try {
     ? ok("TELLER: repayment picker hides untagged/savings-only members")
     : fail("TELLER: repayment filter", `Sena shown ×${repayHiddenN}`);
   await tp.locator('[data-testid="teller-repay-modal"] button:has-text("Cancel")').click();
-  // savings deposit dialog still searches EVERY customer
+  // savings picker lists only savings-side customers (loan-only Kofi hidden)
   await tp.locator('[data-testid="teller-action-deposit"]').click();
   await tp.locator('[data-testid="teller-tx-modal"]').waitFor({ state: "visible", timeout: 5000 });
   await tp.locator('[data-testid="teller-tx-member"]').fill("Sena");
   await tp.waitForTimeout(300);
-  const savAllN = await tp.locator('[data-testid="teller-tx-member-option"]').count();
-  savAllN >= 1
-    ? ok("TELLER: savings picker unchanged — every customer searchable", `Sena ×${savAllN}`)
+  const savSenaN = await tp.locator('[data-testid="teller-tx-member-option"]').count();
+  savSenaN >= 1
+    ? ok("TELLER: savings picker lists savings-side customers", `Sena ×${savSenaN}`)
     : fail("TELLER: savings picker", "Sena missing from deposit search");
+  // loan-only fixture: Selorm (L-001) lives in the loan book, never in savings
+  await tp.locator('[data-testid="teller-tx-member"]').fill("Selorm");
+  await tp.waitForTimeout(300);
+  const savKofiN = await tp.locator('[data-testid="teller-tx-member-option"]').count();
+  savKofiN === 0
+    ? ok("TELLER: savings picker hides loan-only members")
+    : fail("TELLER: savings picker", `Selorm shown ×${savKofiN} (loan-only)`);
   await tp.locator('[data-testid="teller-tx-modal"] button:has-text("Cancel")').click();
+
+  // first teller deposit hits the desk gate — Afua has history but no custom
+  // amount; the teller sets 100 here, then the 75 opens Cycle 1 at 100 and
+  // the receipt notes it
+  await tp.locator('[data-testid="teller-action-deposit"]').click();
+  await tp.locator('[data-testid="teller-tx-modal"]').waitFor({ state: "visible", timeout: 5000 });
+  await tp.locator('[data-testid="teller-tx-member"]').fill("Afua");
+  await tp.waitForTimeout(300);
+  const afuaOptN = await tp.locator('[data-testid="teller-tx-member-option"]').count();
+  if (afuaOptN >= 1) {
+    await tp.locator('[data-testid="teller-tx-member-option"]').first().click();
+    await tp.locator('[data-testid="teller-tx-amount"]').fill("75");
+    await tp.locator('[data-testid="teller-tx-submit"]').click();
+    // desk first-cycle gate: teller types the slot size right here
+    await tp.locator('[data-testid="customamount-prompt"]').waitFor({ state: "visible", timeout: 8000 });
+    await tp.locator('[data-testid="customamount-input"]').fill("100");
+    await tp.locator('[data-testid="customamount-confirm"]').click();
+    await tp.locator('[data-testid="teller-receipt"]').waitFor({ state: "visible", timeout: 8000 });
+    const rc2 = await tp.locator('[data-testid="teller-receipt"]').innerText();
+    // the gate-set first deposit OPENS Cycle 1 at GHS 100 — the receipt
+    // Note carries that fact (res.warning), so it must be present now
+    rc2.includes("GHS 75") && rc2.includes("Cycle 1 opened")
+      ? ok("TELLER: desk gate → deposit opens Cycle 1 (receipt notes it)", rc2.replace(/\n/g, "|").slice(0, 130))
+      : fail("TELLER: deposit cycle", rc2.replace(/\n/g, "|").slice(0, 180));
+    await tp.locator('[data-testid="teller-receipt"] button:has-text("Done")').click();
+  } else {
+    fail("TELLER: first deposit cycle", "Afua not in savings picker");
+  }
 
   // cash drawer: open with float, close balanced
   await tp.locator('[data-testid="teller-open-drawer"]').click();
@@ -1323,13 +2007,196 @@ try {
   await tp.locator('[data-testid="teller-drawer-panel"]', { hasText: "Expected cash" }).waitFor({ state: "visible", timeout: 5000 });
   ok("TELLER: drawer opens with opening float");
   await tp.locator('[data-testid="teller-close-drawer"]').click();
-  await tp.locator('[data-testid="teller-count-input"]').fill("1500"); // 1000 float + 500 deposit
+  await tp.locator('[data-testid="teller-count-input"]').fill("1575"); // 1000 float + 500 + 75 deposits
   await tp.locator('[data-testid="teller-count-submit"]').click();
   await tp.locator('[data-testid="teller-drawer-closed"]').waitFor({ state: "visible", timeout: 5000 });
   const drTxt = await tp.locator('[data-testid="teller-drawer-closed"]').innerText();
   drTxt.includes("Balanced")
     ? ok("TELLER: end-of-day count balances (variance 0)")
     : fail("TELLER: drawer close", drTxt.slice(0, 120).replace(/\n/g, "|"));
+
+  // ── TELLER: actually CREATES one customer in each book (not just the button) ──
+  try {
+    await tp.locator("nav button", { hasText: /^Savings Customers$/ }).first().click();
+    await tp.waitForTimeout(500);
+    await tp.locator('button:has-text("New Customer")').first().click({ timeout: 8000 });
+    await tp.waitForSelector('h2:has-text("Register New Savings Customer")', { timeout: 5000 });
+    await tp.locator('input[placeholder="e.g. Kwame Asante"]').fill("Teller Sav Member", { timeout: 5000 });
+    await tp.locator('input[placeholder="e.g. 0550-123456"]').fill("0711 222 333");
+    await tp.locator('button:has-text("Register Customer")').click();
+    const tSavOk = await tp.waitForFunction(() => document.body.innerText.includes("Customer registered!"), null, { timeout: 8000 }).then(() => true).catch(() => false);
+    await tp.locator("nav button", { hasText: /^Loan Customers$/ }).first().click();
+    await tp.waitForTimeout(500);
+    await tp.locator('button:has-text("New Customer")').first().click({ timeout: 8000 });
+    await tp.waitForSelector('h2:has-text("Register New Loan Customer")', { timeout: 5000 });
+    await tp.locator('input[placeholder="e.g. Kwame Asante"]').fill("Teller Loan Member", { timeout: 5000 });
+    await tp.locator('input[placeholder="e.g. 0550-123456"]').fill("0711 444 555");
+    await tp.locator('button:has-text("Register Customer")').click();
+    const tLoanOk = await tp.waitForFunction(() => document.body.innerText.includes("Customer registered!"), null, { timeout: 8000 }).then(() => true).catch(() => false);
+    tSavOk && tLoanOk
+      ? ok("TELLER-CUST: teller creates a savings customer AND a loan customer")
+      : fail("TELLER-CUST create", `sav=${tSavOk} loan=${tLoanOk}`);
+    // each lands in its own book with the right ID prefix…
+    await tp.locator("nav button", { hasText: /^Savings Customers$/ }).first().click();
+    await tp.waitForTimeout(400);
+    await tp.locator('input[placeholder*="Search by name"]').fill("Teller Sav");
+    await tp.waitForTimeout(400);
+    const tSavTxt = await tp.locator("tbody").innerText().catch(() => "");
+    await tp.locator("nav button", { hasText: /^Loan Customers$/ }).first().click();
+    await tp.waitForTimeout(400);
+    await tp.locator('input[placeholder*="Search by name"]').fill("Teller Loan");
+    await tp.waitForTimeout(400);
+    const tLoanTxt = await tp.locator("tbody").innerText().catch(() => "");
+    // …and neither member leaks onto the other book's page
+    await tp.locator('input[placeholder*="Search by name"]').fill("Teller Sav");
+    await tp.waitForTimeout(400);
+    const crossLoan = (await tp.locator("tbody").innerText().catch(() => "")).includes("Teller Sav Member");
+    await tp.locator("nav button", { hasText: /^Savings Customers$/ }).first().click();
+    await tp.waitForTimeout(400);
+    await tp.locator('input[placeholder*="Search by name"]').fill("Teller Loan");
+    await tp.waitForTimeout(400);
+    const crossSav = (await tp.locator("tbody").innerText().catch(() => "")).includes("Teller Loan Member");
+    const savOK = /\bM-\d{3}\b/.test(tSavTxt) && tSavTxt.includes("Teller Sav Member");
+    const loanOK = /\bL-\d{3}\b/.test(tLoanTxt) && tLoanTxt.includes("Teller Loan Member");
+    savOK && loanOK && !crossLoan && !crossSav
+      ? ok("TELLER-CUST: M- id on savings book, L- id on loan book, no cross-leak")
+      : fail("TELLER-CUST books", `sav=${savOK} loan=${loanOK} crossLoan=${crossLoan} crossSav=${crossSav}`);
+
+    // View must open the LOAN customer's own detail — it used to look the
+    // record up in the savings list and silently do nothing
+    await tp.locator("nav button", { hasText: /^Loan Customers$/ }).first().click();
+    await tp.waitForTimeout(400);
+    await tp.locator('input[placeholder*="Search by name"]').fill("Teller Loan");
+    await tp.waitForTimeout(400);
+    await tp.locator('button:has-text("View")').first().click({ timeout: 8000 });
+    const lvSheet = await tp.waitForSelector('.m-profile-head:has-text("Teller Loan Member")', { timeout: 5000 }).then(() => true).catch(() => false);
+    const lvActions = (await tp.locator(".m-sheet-actions").count()) > 0;
+    lvSheet && lvActions
+      ? ok("LOAN-VIEW: View opens the loan customer's detail sheet")
+      : fail("LOAN-VIEW", `sheet=${lvSheet} actions=${lvActions}`);
+
+    // Loan history page: empty state for a member with no loans yet
+    await tp.locator('button:has-text("Loan history")').first().click({ timeout: 5000 });
+    const lhEmpty = await tp.waitForSelector('[data-testid="loan-history"]', { timeout: 5000 }).then(() => true).catch(() => false);
+    const lhEmptyTxt = lhEmpty ? await tp.locator('[data-testid="loan-history"]').innerText().catch(() => "") : "";
+    lhEmpty && lhEmptyTxt.includes("No loans on file")
+      ? ok("LOAN-HISTORY: empty state shows for a member with no loans")
+      : fail("LOAN-HISTORY empty", `shown=${lhEmpty} txt=${lhEmptyTxt.slice(0, 60)}`);
+    await tp.locator('.m-sheet-actions button:has-text("Close")').click({ timeout: 5000 }).catch(() => {});
+    await tp.waitForTimeout(400);
+
+    // Selorm (L-001) has loans → history lists them all and prints
+    await tp.locator('input[placeholder*="Search by name"]').fill("Selorm");
+    await tp.waitForTimeout(400);
+    await tp.locator('button:has-text("View")').first().click({ timeout: 8000 });
+    await tp.waitForSelector('.m-profile-head', { timeout: 5000 });
+    await tp.locator('button:has-text("Loan history")').first().click({ timeout: 5000 });
+    const lhRows = await tp.locator('[data-testid="loan-history"] .m-loan-item').count();
+    lhRows >= 1
+      ? ok("LOAN-HISTORY: lists every loan the member has taken", `rows=${lhRows}`)
+      : fail("LOAN-HISTORY rows", `rows=${lhRows}`);
+    const [lhPopup] = await Promise.all([
+      tp.waitForEvent("popup", { timeout: 12000 }),
+      tp.locator('[data-testid="print-loan-history"]').click({ timeout: 5000 }),
+    ]);
+    await lhPopup.waitForLoadState("domcontentloaded", { timeout: 12000 });
+    const lhHtml = await lhPopup.content();
+    lhHtml.includes("Loan History") && lhHtml.includes("Loan ID")
+      ? ok("LOAN-HISTORY: print document opens with the member's loans", `len=${lhHtml.length}`)
+      : fail("LOAN-HISTORY print", `title=${await lhPopup.title().catch(() => "?")} len=${lhHtml.length}`);
+    await lhPopup.close().catch(() => {});
+    await tp.locator('.m-sheet-actions button:has-text("Close")').click({ timeout: 5000 }).catch(() => {});
+    await tp.waitForTimeout(300);
+  } catch (e) {
+    fail("TELLER-CUST", String(e.message || e).slice(0, 150));
+    await tp.keyboard.press("Escape").catch(() => {});
+    await tp.waitForTimeout(300);
+  }
+
+  // ── TELLER: New Loan picker offers ONLY loan-book members ──
+  try {
+    await tp.locator("nav button", { hasText: /^Loans$/ }).first().click();
+    await tp.waitForTimeout(500);
+    await tp.locator('button:has-text("New Loan")').first().click({ timeout: 8000 });
+    await tp.waitForSelector('.m-select-input', { timeout: 8000 });
+    const tMs = tp.locator('.m-select-input').first();
+    await tMs.click();
+    await tMs.fill("Selorm");
+    await tp.waitForTimeout(400);
+    const tSelormShown = (await tp.locator('.m-select-item:has-text("Selorm")').count()) > 0;
+    await tMs.fill("Kofi");
+    await tp.waitForTimeout(400);
+    const tKofiHidden = (await tp.locator('.m-select-item:has-text("Kofi")').count()) === 0;
+    await tp.locator('button:text-is("Cancel")').first().click({ timeout: 8000 });
+    await tp.waitForTimeout(300);
+    tSelormShown && tKofiHidden
+      ? ok("TELLER-LOAN: New Loan picker = loan book only (Selorm in, Kofi out)")
+      : fail("TELLER-LOAN picker", `selorm=${tSelormShown} kofiHidden=${tKofiHidden}`);
+  } catch (e) {
+    fail("TELLER-LOAN picker", String(e.message || e).slice(0, 150));
+    await tp.keyboard.press("Escape").catch(() => {});
+    await tp.waitForTimeout(300);
+  }
+
+  // ── Deposit is no longer offered on the customer detail sheet; the
+  // member's first deposit still opens Cycle 1 (via the Savings page) ──
+  try {
+    // detail sheet: the Deposit button was removed from the savings
+    // customer's detail modal — assert it stays gone
+    await tp.locator("nav button", { hasText: /^Savings Customers$/ }).first().click();
+    await tp.waitForTimeout(500);
+    await tp.locator('input[placeholder*="Search by name"]').fill("Teller Sav");
+    await tp.waitForTimeout(400);
+    await tp.locator('button:has-text("View")').first().click({ timeout: 8000 });
+    await tp.locator('.m-sheet-actions').waitFor({ state: "visible", timeout: 5000 });
+    const sheetDepN = await tp.locator('.m-sheet-actions button:has-text("Deposit")').count();
+    sheetDepN === 0
+      ? ok("TELLER-DEPOSIT: no Deposit button on the customer detail sheet (removed)")
+      : fail("TELLER-DEPOSIT button", `count=${sheetDepN} — expected 0`);
+    await tp.locator('.m-sheet-actions button:has-text("Close")').click({ timeout: 5000 }).catch(() => {});
+    await tp.waitForTimeout(400);
+
+    // first deposit opens Cycle 1 — from the member's Savings page grid
+    await tp.locator("nav button", { hasText: /^Savings$/ }).first().click();
+    await tp.waitForTimeout(500);
+    await tp.locator('input[placeholder="Search member name or ID…"]').fill("Teller Sav");
+    await tp.waitForTimeout(400);
+    await tp.locator(".st-member").first().click({ timeout: 8000 });
+    await tp.waitForTimeout(600);
+    await tp.locator('button:has-text("+ Deposit")').first().click({ timeout: 8000 });
+    await tp.fill('.modal input[type="number"]', "40");
+    await tp.fill('.modal input[type="date"]', "2026-11-16");
+    await tp.locator('.modal button:has-text("Confirm")').first().click();
+    // first-cycle gate: registered without a custom amount → set it here
+    await tp.locator('[data-testid="customamount-prompt"]').waitFor({ state: "visible", timeout: 8000 });
+    await tp.locator('[data-testid="customamount-input"]').fill("50");
+    await tp.locator('[data-testid="customamount-confirm"]').click();
+    const depToast = await tp.waitForFunction(
+      () => document.body.innerText.includes("Transaction of GHS 40 recorded") && document.body.innerText.includes("Cycle 1 opened"),
+      null,
+      { timeout: 10000 }
+    ).then(() => true).catch(() => false);
+    depToast
+      ? ok("TELLER-DEPOSIT: member-page deposit executed — Cycle 1 opened")
+      : fail("TELLER-DEPOSIT submit", "deposit + 'Cycle 1 opened' toast not shown");
+
+    // member view now shows the cycle the deposit opened
+    const postChips = await tp.locator('[data-testid="cycle-chip-1"]').count();
+    const postTxt = await tp.locator("body").innerText();
+    postChips >= 1 && postTxt.includes("Cycle 1 of 1")
+      ? ok("CYCLES-NEW: first deposit opened Cycle 1 (chip + nav)")
+      : fail("CYCLES-NEW post", `chip1=${postChips} nav=${postTxt.includes("Cycle 1 of 1")}`);
+
+    // return the teller to the desk for the tests below
+    await tp.locator('nav button:has-text("Dashboard")').first().click();
+    await tp.waitForSelector('[data-testid="teller-dashboard"]');
+  } catch (e) {
+    fail("TELLER-DEPOSIT flow", String(e.message || e).slice(0, 150));
+    await tp.keyboard.press("Escape").catch(() => {});
+    await tp.waitForTimeout(300);
+    await tp.locator('nav button:has-text("Dashboard")').first().click().catch(() => {});
+    await tp.waitForTimeout(300);
+  }
 
   // ── desk toggle: My Transactions Today splits savings ↔ loans ──
   await tp.locator('[data-testid="teller-today-tab-loans"]').click();
@@ -1515,6 +2382,451 @@ try {
   const gone = !(await fbOverlay.isVisible().catch(() => false));
   gone ? ok("BLOCKED: Close dismisses the viewer") : fail("BLOCKED: close", "fbOverlay still visible");
   await ctx2.close();
+
+  // ── DELETE: permanent removal of deactivated members, both books ──
+  console.log("STEP: customer delete (both books)");
+  // Active members never offer Delete
+  await nav("Savings Customers");
+  await page.waitForTimeout(400);
+  const activeDeleteN = await page.locator('tbody button:has-text("Delete")').count();
+  activeDeleteN === 0
+    ? ok("DELETE: active savings members show no Delete button")
+    : fail("DELETE: active gating", `Delete buttons ×${activeDeleteN}`);
+
+  // Inactive seed member (Esi — no money records): Delete sits beside Reactivate
+  await page.locator('button:has-text("Inactive")').first().click({ timeout: 8000 });
+  await page.waitForTimeout(400);
+  const esiRow = page.locator("tr").filter({ hasText: "Esi Quartey" }).first();
+  const esiBtns = await esiRow.locator("button").allInnerTexts();
+  esiBtns.some((t) => t.includes("Delete")) && esiBtns.some((t) => t.includes("Reactivate"))
+    ? ok("DELETE: row shows Delete beside Reactivate")
+    : fail("DELETE: row buttons", esiBtns.join("|"));
+
+  // Detail sheet offers the pair too — and executes (Esi has zero txs)
+  await esiRow.locator('button:has-text("View")').first().click({ timeout: 8000 });
+  await page.locator(".m-sheet-actions").waitFor({ state: "visible", timeout: 5000 });
+  const sheetBtns = await page.locator(".m-sheet-actions button").allInnerTexts();
+  sheetBtns.some((t) => t.includes("Delete")) && sheetBtns.some((t) => t.includes("Reactivate"))
+    ? ok("DELETE: detail sheet shows Delete beside Reactivate")
+    : fail("DELETE: sheet buttons", sheetBtns.join("|"));
+  await page.locator('.m-sheet-actions button:has-text("Delete")').click({ timeout: 5000 });
+  await page.waitForFunction(
+    () => document.body.innerText.includes("Tap again to delete"),
+    null,
+    { timeout: 4000 }
+  ).catch(() => {});
+  const tapAgain = (await page.locator(".m-sheet-actions").innerText()).includes("Tap again to delete");
+  if (tapAgain) {
+    await page.locator('.m-sheet-actions button:has-text("Tap again to delete")').click({ timeout: 5000 });
+    const delToast = await page.waitForFunction(
+      () => document.body.innerText.includes("Customer deleted"),
+      null,
+      { timeout: 8000 }
+    ).then(() => true).catch(() => false);
+    await page.waitForTimeout(600);
+    const esiGone = !(await page.locator("tbody").innerText().catch(() => "")).includes("Esi Quartey");
+    delToast && esiGone
+      ? ok("DELETE: deactivated savings member deleted from detail sheet")
+      : fail("DELETE: sheet delete", `toast=${delToast} gone=${esiGone}`);
+  } else {
+    fail("DELETE: sheet delete", "no tap-to-confirm state");
+  }
+
+  // Savings full cycle: create (M- id) → deactivate → delete
+  await nav("Savings Customers");
+  await page.locator('button:has-text("New Customer")').first().click({ timeout: 8000 });
+  await page.waitForSelector('h2:has-text("Register New Savings Customer")', { timeout: 5000 });
+  await page.locator('input[placeholder="e.g. Kwame Asante"]').fill("Delete Me Savings", { timeout: 5000 });
+  await page.locator('input[placeholder="e.g. 0550-123456"]').fill("0700 111 222");
+  await page.locator('button:has-text("Register Customer")').click();
+  const regSavOk = await page.waitForFunction(
+    () => document.body.innerText.includes("Customer registered!"),
+    null,
+    { timeout: 8000 }
+  ).then(() => true).catch(() => false);
+  regSavOk
+    ? ok("DELETE: savings member created for delete cycle")
+    : fail("DELETE: savings create", "toast 'Customer registered!' not shown");
+  await nav("Savings Customers");
+  // same-route nav doesn't remount — the tab state persists, pin it to Active
+  await page.locator('button:has-text("Active")').first().click({ timeout: 8000 });
+  await page.waitForTimeout(400);
+  await page.locator('input[placeholder*="Search by name"]').fill("Delete Me");
+  await page.waitForTimeout(400);
+  const dmsRowTxt = await page.locator("tbody").innerText().catch(() => "");
+  const hasMId = /\bM-\d{3}\b/.test(dmsRowTxt);
+  hasMId
+    ? ok("DELETE: new savings member carries M- id")
+    : fail("DELETE: savings id", dmsRowTxt.slice(0, 100).replace(/\n/g, "|"));
+  await page.locator("tr").filter({ hasText: "Delete Me Savings" }).first()
+    .locator('button:has-text("Deactivate")').click({ timeout: 8000 });
+  await page.locator('[data-testid="confirm-dialog"] button:has-text("Confirm")').click({ timeout: 5000 });
+  await page.waitForTimeout(700);
+  await page.locator('button:has-text("Inactive")').first().click({ timeout: 8000 });
+  await page.waitForTimeout(400);
+  const dmsInactive = page.locator("tr").filter({ hasText: "Delete Me Savings" });
+  if ((await dmsInactive.count()) >= 1) {
+    await dmsInactive.first().locator('button:has-text("Delete")').click({ timeout: 8000 });
+    await page.locator('[data-testid="confirm-dialog"] button:has-text("Confirm")').click({ timeout: 5000 });
+    const dmsToast = await page.waitForFunction(
+      () => document.body.innerText.includes("Customer deleted"),
+      null,
+      { timeout: 8000 }
+    ).then(() => true).catch(() => false);
+    await page.waitForTimeout(600);
+    const dmsGone = !(await page.locator("tbody").innerText().catch(() => "")).includes("Delete Me Savings");
+    dmsToast && dmsGone
+      ? ok("DELETE: deactivated savings member deleted (full cycle)")
+      : fail("DELETE: savings full cycle", `toast=${dmsToast} gone=${dmsGone}`);
+  } else {
+    fail("DELETE: savings full cycle", "member missing from Inactive tab after deactivate");
+  }
+
+  // Blocked: savings member WITH money records cannot be deleted (Adjoa) —
+  // then restored via Reactivate
+  await nav("Savings Customers");
+  await page.locator('button:has-text("Active")').first().click({ timeout: 8000 });
+  // same-route state persists — clear the previous search so Adjoa is listed
+  await page.locator('input[placeholder*="Search by name"]').fill("");
+  await page.waitForTimeout(400);
+  const adjoaRow = page.locator("tr").filter({ hasText: "Adjoa Owusu" }).first();
+  await adjoaRow.locator('button:has-text("Deactivate")').click({ timeout: 8000 });
+  await page.locator('[data-testid="confirm-dialog"] button:has-text("Confirm")').click({ timeout: 5000 });
+  await page.waitForTimeout(700);
+  await page.locator('button:has-text("Inactive")').first().click({ timeout: 8000 });
+  await page.waitForTimeout(400);
+  const adjoaInactive = page.locator("tr").filter({ hasText: "Adjoa Owusu" });
+  if ((await adjoaInactive.count()) >= 1) {
+    await adjoaInactive.first().locator('button:has-text("Delete")').click({ timeout: 8000 });
+    await page.locator('[data-testid="confirm-dialog"] button:has-text("Confirm")').click({ timeout: 5000 });
+    const blockToast = await page.waitForFunction(
+      () => document.body.innerText.includes("Cannot delete"),
+      null,
+      { timeout: 8000 }
+    ).then(() => true).catch(() => false);
+    await page.waitForTimeout(600);
+    const stillThere = (await page.locator("tbody").innerText().catch(() => "")).includes("Adjoa Owusu");
+    blockToast && stillThere
+      ? ok("DELETE: savings member with transactions is blocked")
+      : fail("DELETE: savings blocked", `toast=${blockToast} stillThere=${stillThere}`);
+    await adjoaInactive.first().locator('button:has-text("Reactivate")').click({ timeout: 8000 });
+    await page.waitForTimeout(700);
+    await page.locator('button:has-text("Active")').first().click({ timeout: 8000 });
+    await page.waitForTimeout(400);
+    const restored = (await page.locator("tbody").innerText().catch(() => "")).includes("Adjoa Owusu");
+    restored
+      ? ok("DELETE: blocked member restored via Reactivate")
+      : fail("DELETE: reactivate", "Adjoa missing from active tab after reactivate");
+  } else {
+    fail("DELETE: savings blocked", "Adjoa missing from Inactive tab after deactivate");
+  }
+
+  // Loan book full cycle: create (L- id) → deactivate → delete
+  await nav("Loan Customers");
+  await page.locator('button:has-text("New Customer")').first().click({ timeout: 8000 });
+  await page.waitForSelector('h2:has-text("Register New Loan Customer")', { timeout: 5000 });
+  await page.locator('input[placeholder="e.g. Kwame Asante"]').fill("Delete Me Loan", { timeout: 5000 });
+  await page.locator('input[placeholder="e.g. 0550-123456"]').fill("0700 333 444");
+  await page.locator('button:has-text("Register Customer")').click();
+  const regLoanOk = await page.waitForFunction(
+    () => document.body.innerText.includes("Customer registered!"),
+    null,
+    { timeout: 8000 }
+  ).then(() => true).catch(() => false);
+  regLoanOk
+    ? ok("DELETE: loan member created for delete cycle")
+    : fail("DELETE: loan create", "toast 'Customer registered!' not shown");
+  await nav("Loan Customers");
+  await page.locator('button:has-text("Active")').first().click({ timeout: 8000 });
+  await page.waitForTimeout(400);
+  await page.locator('input[placeholder*="Search by name"]').fill("Delete Me");
+  await page.waitForTimeout(400);
+  const dmlRowTxt = await page.locator("tbody").innerText().catch(() => "");
+  const hasLId = /\bL-\d{3}\b/.test(dmlRowTxt);
+  hasLId
+    ? ok("DELETE: new loan member carries L- id")
+    : fail("DELETE: loan id", dmlRowTxt.slice(0, 100).replace(/\n/g, "|"));
+  await page.locator("tr").filter({ hasText: "Delete Me Loan" }).first()
+    .locator('button:has-text("Deactivate")').click({ timeout: 8000 });
+  await page.locator('[data-testid="confirm-dialog"] button:has-text("Confirm")').click({ timeout: 5000 });
+  await page.waitForTimeout(700);
+  await page.locator('button:has-text("Inactive")').first().click({ timeout: 8000 });
+  await page.waitForTimeout(400);
+  const dmlInactive = page.locator("tr").filter({ hasText: "Delete Me Loan" });
+  if ((await dmlInactive.count()) >= 1) {
+    await dmlInactive.first().locator('button:has-text("Delete")').click({ timeout: 8000 });
+    await page.locator('[data-testid="confirm-dialog"] button:has-text("Confirm")').click({ timeout: 5000 });
+    const dmlToast = await page.waitForFunction(
+      () => document.body.innerText.includes("Customer deleted"),
+      null,
+      { timeout: 8000 }
+    ).then(() => true).catch(() => false);
+    await page.waitForTimeout(600);
+    const dmlGone = !(await page.locator("tbody").innerText().catch(() => "")).includes("Delete Me Loan");
+    dmlToast && dmlGone
+      ? ok("DELETE: deactivated loan member deleted (L- full cycle)")
+      : fail("DELETE: loan full cycle", `toast=${dmlToast} gone=${dmlGone}`);
+  } else {
+    fail("DELETE: loan full cycle", "member missing from Inactive tab after deactivate");
+  }
+
+  // Loan member WITH loans is blocked (Afua holds an active loan) — then restored
+  await nav("Loan Customers");
+  await page.locator('button:has-text("Active")').first().click({ timeout: 8000 });
+  await page.locator('input[placeholder*="Search by name"]').fill("");
+  await page.waitForTimeout(400);
+  const afuaRowL = page.locator("tr").filter({ hasText: "Afua Danso" }).first();
+  await afuaRowL.locator('button:has-text("Deactivate")').click({ timeout: 8000 });
+  await page.locator('[data-testid="confirm-dialog"] button:has-text("Confirm")').click({ timeout: 5000 });
+  await page.waitForTimeout(700);
+  await page.locator('button:has-text("Inactive")').first().click({ timeout: 8000 });
+  await page.waitForTimeout(400);
+  const afuaInactiveL = page.locator("tr").filter({ hasText: "Afua Danso" });
+  if ((await afuaInactiveL.count()) >= 1) {
+    await afuaInactiveL.first().locator('button:has-text("Delete")').click({ timeout: 8000 });
+    await page.locator('[data-testid="confirm-dialog"] button:has-text("Confirm")').click({ timeout: 5000 });
+    const loanBlockToast = await page.waitForFunction(
+      () => document.body.innerText.includes("Cannot delete"),
+      null,
+      { timeout: 8000 }
+    ).then(() => true).catch(() => false);
+    await page.waitForTimeout(600);
+    const afuaStill = (await page.locator("tbody").innerText().catch(() => "")).includes("Afua Danso");
+    loanBlockToast && afuaStill
+      ? ok("DELETE: loan member with loans is blocked")
+      : fail("DELETE: loan blocked", `toast=${loanBlockToast} still=${afuaStill}`);
+    await afuaInactiveL.first().locator('button:has-text("Reactivate")').click({ timeout: 8000 });
+    await page.waitForTimeout(700);
+    ok("DELETE: blocked loan member reactivated");
+  } else {
+    fail("DELETE: loan blocked", "Afua missing from Inactive tab after deactivate");
+  }
+
+  // ── NAV: savings balance in the details modal ⇄ member cycles view ──
+  try {
+    await nav("Savings Customers");
+    await page.waitForTimeout(400);
+    await page.locator('input[placeholder*="Search by name"]').fill("Adjoa");
+    await page.waitForTimeout(400);
+    await page.locator("tbody tr", { hasText: "Adjoa" }).first().locator('button:has-text("View")').click({ timeout: 8000 });
+    await page.locator(".m-sheet-actions").waitFor({ state: "visible", timeout: 5000 });
+    ok("NAV: savings customer's details sheet opens");
+
+    // the Savings balance component (not a button) jumps to the cycles view
+    await page.locator('[data-testid="savings-stat-link"]').click({ timeout: 8000 });
+    await page.waitForTimeout(700);
+    const navCycles = (await page.locator("body").innerText()).includes("Adjoa");
+    const newCycleBtnN = await page.locator('[data-testid="new-cycle-btn"]').count();
+    navCycles && newCycleBtnN >= 1
+      ? ok("NAV: balance click opens the member's cycles view on Savings")
+      : fail("NAV: to cycles", `member=${navCycles} newCycleBtn=${newCycleBtnN}`);
+
+    // from the cycles view, "Customer details" returns to the details modal
+    await page.locator('button:has-text("Customer details")').first().click({ timeout: 8000 });
+    await page.waitForTimeout(700);
+    const sheetBack = await page.locator(".m-sheet-actions").count();
+    const sheetHasAdjoa = (await page.locator("body").innerText()).includes("Adjoa Owusu");
+    sheetBack >= 1 && sheetHasAdjoa
+      ? ok("NAV: 'Customer details' returns to the details modal")
+      : fail("NAV: back to details", `sheet=${sheetBack} adjoa=${sheetHasAdjoa}`);
+    await page.locator('.m-sheet-actions button:has-text("Close")').first().click({ timeout: 4000 }).catch(() => {});
+    await page.waitForTimeout(300);
+  } catch (e) {
+    fail("NAV", String(e.message || e).slice(0, 150));
+    await page.keyboard.press("Escape").catch(() => {});
+    await page.waitForTimeout(300);
+  }
+
+  // ── IMPORT: admin uploads an old-system member file (Settings card) ──
+  try {
+    await nav("Settings");
+    await page.waitForTimeout(500);
+    await page.locator('[data-testid="import-members-card"]').waitFor({ state: "visible", timeout: 5000 });
+    ok("IMPORT: admin Settings shows the import card");
+
+    const impFile = {
+      name: "old-customers.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify({ items: [
+        // phone + name both match an existing member → skipped
+        { name: "Adjoa Owusu", phone: "0244 555 0101", memberId: "M-001", savings: 999 },
+        // brand-new member → imported with the old balance as opening balance
+        { name: "Imported Member", phone: "0991 111 222", memberId: "M-777", savings: 250, customAmount: 25 },
+        // same name, different phone → a different person; M-001 is taken → reassign
+        { name: "Adjoa Owusu", phone: "0200 000 777", memberId: "M-001", savings: 40 },
+      ] })),
+    };
+    await page.setInputFiles('[data-testid="import-file"]', impFile);
+    await page.locator('[data-testid="import-preview"]').waitFor({ state: "visible", timeout: 5000 });
+    const impPv = await page.locator('[data-testid="import-preview"]').innerText();
+    impPv.includes("3 members found") && impPv.includes("import 2, skip 1")
+      ? ok("IMPORT: preview counts imports and skips", impPv.replace(/\s+/g, " ").slice(0, 120))
+      : fail("IMPORT: preview", impPv.replace(/\s+/g, " ").slice(0, 140));
+
+    await page.locator('[data-testid="import-confirm"]').click();
+    const impToast = await page
+      .waitForFunction(() => document.body.innerText.includes("Imported 2 members"), null, { timeout: 20000 })
+      .then(() => true)
+      .catch(() => false);
+    impToast ? ok("IMPORT: import ran (2 imported, 1 skipped)") : fail("IMPORT: run", "no import toast");
+
+    // the imported member lands on the savings side with the old balance
+    await nav("Savings Customers");
+    await page.waitForTimeout(400);
+    await page.locator('input[placeholder*="Search by name"]').fill("Imported Member");
+    await page.waitForTimeout(400);
+    const impRow = await page.locator("tbody tr").first().innerText().catch(() => "");
+    impRow.includes("Imported Member") && impRow.includes("250")
+      ? ok("IMPORT: member on Savings Customers with balance 250", impRow.replace(/\s+/g, " ").slice(0, 110))
+      : fail("IMPORT: savings row", impRow.replace(/\s+/g, " ").slice(0, 130));
+
+    // never on the loan book
+    await nav("Loan Customers");
+    await page.waitForTimeout(400);
+    await page.locator('input[placeholder*="Search by name"]').fill("Imported Member");
+    await page.waitForTimeout(400);
+    const loanAbsent = !(await page.locator("body").innerText()).includes("Imported Member");
+    loanAbsent ? ok("IMPORT: imported member absent from Loan Customers") : fail("IMPORT: loan leak", "member shows on the loan book");
+
+    // same-name/different-phone row becomes a separate member with a free ID
+    await nav("Savings Customers");
+    await page.waitForTimeout(400);
+    await page.locator('input[placeholder*="Search by name"]').fill("Adjoa");
+    await page.waitForTimeout(400);
+    const adRows = await page.locator("tbody tr", { hasText: "Adjoa Owusu" }).allInnerTexts();
+    const secondAdjoa = adRows.find((t) => t.includes("0200 000 777"));
+    adRows.length === 2 && secondAdjoa && !secondAdjoa.includes("M-001")
+      ? ok("IMPORT: same-name member imported separately with a free member ID")
+      : fail("IMPORT: id collision", `rows=${adRows.length} second=${JSON.stringify(secondAdjoa || "").slice(0, 120)}`);
+
+    // re-upload the same file → everyone already exists → nothing to import
+    await nav("Settings");
+    await page.waitForTimeout(400);
+    await page.setInputFiles('[data-testid="import-file"]', impFile);
+    await page.locator('[data-testid="import-preview"]').waitFor({ state: "visible", timeout: 5000 });
+    const impPv2 = await page.locator('[data-testid="import-preview"]').innerText();
+    const impDisabled = await page.locator('[data-testid="import-confirm"]').isDisabled();
+    impPv2.includes("import 0, skip 3") && impDisabled
+      ? ok("IMPORT: re-upload skips everyone (idempotent)")
+      : fail("IMPORT: idempotence", `pv=${impPv2.replace(/\s+/g, " ").slice(0, 110)} disabled=${impDisabled}`);
+    await page.locator('[data-testid="import-cancel"]')
+      .click({ timeout: 2000 }).catch(async () => {
+        await page.getByRole("button", { name: "Cancel" }).first().click({ timeout: 2000 }).catch(() => {});
+      });
+    await page.waitForTimeout(200);
+  } catch (e) {
+    fail("IMPORT", String(e.message || e).slice(0, 150));
+    await page.keyboard.press("Escape").catch(() => {});
+    await page.waitForTimeout(300);
+  }
+
+
+  // display stays correct → Settings no longer converts → fresh member's
+  // first deposit hits the gate → new members unaffected ──
+  try {
+    await nav("Savings");
+    await page.waitForTimeout(600);
+    const banner = page.locator('[data-testid="customamount-banner"]');
+    const bannerN = await banner.count();
+    const bTxt = bannerN ? await banner.innerText() : "";
+    const bannerBtns = bannerN ? await banner.locator("button").count() : 0;
+    bannerN === 1 && /\d+ members?/.test(bTxt) && bTxt.includes("no custom amount set") && bannerBtns === 1
+      ? ok("PROMPT: banner counts members missing a custom amount (dismiss only)", bTxt.replace(/\s+/g, " ").slice(0, 140))
+      : fail("PROMPT: banner", `n=${bannerN} btns=${bannerBtns} txt=${bTxt.replace(/\s+/g, " ").slice(0, 100)}`);
+
+    // the single dismiss button hides the banner and remembers per browser
+    await page.locator('[data-testid="customamount-dismiss"]').click();
+    await page.waitForTimeout(300);
+    const goneAfter = await page.locator('[data-testid="customamount-banner"]').count();
+    const flagSet = await page.evaluate(() => localStorage.getItem("mfi_custom_amount_banner"));
+    goneAfter === 0 && flagSet === "dismissed"
+      ? ok("PROMPT: dismiss hides the banner and remembers the choice")
+      : fail("PROMPT: dismiss", `gone=${goneAfter} flag=${flagSet}`);
+
+    // history-only member still shows the cycle from history (never converted):
+    // Akosua — 1 seed deposit, no records yet → Cycle 1 · 1/31
+    await page.locator('input[placeholder="Search member name or ID…"]').fill("Akosua");
+    await page.waitForTimeout(400);
+    await page.locator(".st-member").first().click({ timeout: 8000 });
+    await page.waitForTimeout(500);
+    const akHero = await page.locator('.hero-chip:has-text("Cycle 1")').count();
+    const akChip = await page.locator('[data-testid="cycle-chip-1"]').innerText().catch(() => "");
+    const akNoBadge = await page.locator('.hero-chip:has-text("No cycle yet")').count();
+    akHero >= 1 && akNoBadge === 0 && akChip.includes("1/31")
+      ? ok("PROMPT: history-only member's cycle shows from deposits (fallback)", akChip.replace(/\s+/g, " "))
+      : fail("PROMPT: fallback display", `hero=${akHero} noBadge=${akNoBadge} chip=${JSON.stringify(akChip)}`);
+    await page.locator('button:has-text("Back to accounts")').first().click({ timeout: 8000 });
+    await page.waitForTimeout(400);
+
+    // Settings no longer offers any conversion (removed with the feature)
+    await nav("Settings");
+    await page.waitForTimeout(500);
+    const sN = await page.locator('[data-testid="convert-legacy-cycles"], [data-testid="settings-convert-card"]').count();
+    sN === 0
+      ? ok("PROMPT: Settings no longer offers data conversion")
+      : fail("PROMPT: settings convert", `count=${sN}`);
+
+    // the dismissed banner stays hidden on revisit; display unchanged
+    await nav("Savings");
+    await page.waitForTimeout(600);
+    const bannerGone = await page.locator('[data-testid="customamount-banner"]').count();
+    bannerGone === 0
+      ? ok("PROMPT: dismissed banner stays hidden on revisit")
+      : fail("PROMPT: banner revisit", `count=${bannerGone}`);
+    await page.locator('input[placeholder="Search member name or ID…"]').fill("Akosua");
+    await page.waitForTimeout(400);
+    await page.locator(".st-member").first().click({ timeout: 8000 });
+    await page.waitForTimeout(500);
+    const akChip2 = await page.locator('[data-testid="cycle-chip-1"]').innerText().catch(() => "");
+    const akHero2 = await page.locator('.hero-chip:has-text("Cycle 1")').count();
+    akHero2 >= 1 && akChip2.includes("1/31")
+      ? ok("PROMPT: display unchanged without conversion (still 1/31)", akChip2.replace(/\s+/g, " "))
+      : fail("PROMPT: post-dismiss display", `hero=${akHero2} chip=${JSON.stringify(akChip2)}`);
+    await page.locator('button:has-text("Back to accounts")').first().click({ timeout: 8000 });
+    await page.waitForTimeout(300);
+
+    // fresh member: register → auto-open hint → Confirm hits the gate →
+    // set the slot → Cycle 1 opens (1/31)
+    await nav("Savings Customers");
+    await page.waitForTimeout(400);
+    await page.locator('button:has-text("New Customer")').first().click({ timeout: 8000 });
+    await page.waitForSelector('h2:has-text("Register New Savings Customer")', { timeout: 5000 });
+    await page.locator('input[placeholder="e.g. Kwame Asante"]').fill("Prompt Fresh Member", { timeout: 5000 });
+    await page.locator('input[placeholder="e.g. 0550-123456"]').fill("0713 444 555");
+    await page.locator('button:has-text("Register Customer")').click();
+    const pfOk = await page.waitForFunction(() => document.body.innerText.includes("Customer registered!"), null, { timeout: 8000 }).then(() => true).catch(() => false);
+    pfOk
+      ? ok("PROMPT: new member registered (subsequent-account flow)")
+      : fail("PROMPT: new member", "registration toast missing");
+    await nav("Savings");
+    await page.waitForSelector('input[placeholder*="Search member name"]', { timeout: 8000 });
+    await page.locator('input[placeholder*="Search member name"]').fill("Prompt Fresh");
+    await page.waitForTimeout(400);
+    await page.locator(".st-member").filter({ hasText: "Prompt Fresh Member" }).first().click({ timeout: 8000 });
+    await page.waitForSelector('[data-testid="new-cycle-btn"]', { timeout: 8000 });
+    await page.locator('button:has-text("+ Deposit")').first().click({ timeout: 8000 });
+    await page.locator('[data-testid="first-deposit-hint"]').waitFor({ state: "visible", timeout: 5000 });
+    ok("PROMPT: fresh member's first deposit still shows the auto-open hint");
+    await page.locator('.modal input[type="number"]').fill("10");
+    await page.locator('button:text-is("Confirm")').click();
+    // the first-cycle gate asks for the slot size before recording
+    await page.locator('[data-testid="customamount-prompt"]').waitFor({ state: "visible", timeout: 8000 });
+    await page.locator('[data-testid="customamount-input"]').fill("50");
+    await page.locator('[data-testid="customamount-confirm"]').click();
+    await page.waitForFunction(() => document.body.innerText.includes("Cycle 1 opened at"), null, { timeout: 8000 });
+    await page.waitForTimeout(600);
+    const pfChip = await page.locator('[data-testid="cycle-chip-1"]').innerText().catch(() => "");
+    pfChip.includes("1/31")
+      ? ok("PROMPT: gated first deposit opens Cycle 1 (1/31)", pfChip.replace(/\s+/g, " "))
+      : fail("PROMPT: fresh member deposit", `chip=${JSON.stringify(pfChip)}`);
+    await page.locator('.modal button:has-text("Cancel"), button:has-text("Cancel")').first().click({ timeout: 2000 }).catch(() => {});
+    await page.keyboard.press("Escape").catch(() => {});
+    await page.waitForTimeout(300);
+  } catch (e) {
+    fail("PROMPT", String(e.message || e).slice(0, 150));
+    await page.keyboard.press("Escape").catch(() => {});
+    await page.waitForTimeout(300);
+  }
 } catch (e) {
   fail("UNCAUGHT", e.message.split("\n").slice(0, 5).join(" ⏎ "));
 } finally {

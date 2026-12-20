@@ -2,9 +2,16 @@
 
 > ⚠️ **Do this before pointing the updated web app at your existing PocketBase.**
 > The app was rebuilt across several rounds; newer rounds need extra
-> collections and fields (`audit_logs`, teller limits, registry fields…).
+> collections and fields (`audit_logs`, teller limits, registry fields…,
+> **v6 — the loan/savings customer split: `loan_customers` collection**,
+> and **v7 — savings cycles backfilled into ordered 31-slot cycles**).
 > Run the **automatic updater** below — or work through the sections in order —
 > until a re-run reports *"Everything is already up to date"*.
+>
+> **Upgrading an existing database?** Re-run the updater after every app
+> update. Skipping it on the loan/savings split makes *Register New Loan
+> Customer* fail with *"Missing or invalid collection context"* (the
+> `loan_customers` collection does not exist yet).
 
 ## ⚡ Automatic updater (recommended)
 
@@ -31,13 +38,29 @@ It asks for your PocketBase URL and an **admin (superuser) account**
 (Admin UI → Settings → Superusers), then:
 
 - creates `cash_sessions`, `pending_approvals`, and `audit_logs` if missing;
+- creates the **v6 `loan_customers`** collection (the loan book) and copies
+  every existing borrower into it under the **same record id**, so existing
+  loans and repayments keep resolving;
 - adds every field and select option listed in this guide (teller limits,
-  `scheduleSplit`, `source`, the `opening` option, `role`, …);
+  `scheduleSplit`, `source`, the `opening` option, `role`, …) — including
+  `customers.openingBalance`;
+- **converts `customers.phone` and `loan_customers.phone` to text** (a
+  numeric phone field crashes the customer-list search) and rewrites the
+  existing number values as text;
+- **repoints `loans.customerId` / `loan_payments.customerId`** to
+  `loan_customers` on databases created before the split (without this,
+  applying for a loan for a new L- member fails relation validation);
 - **repairs `loan_payments.date`** if it is an `autodate` field — autodate
   silently overwrites the date the app sends, and the Daily Transactions /
   Teller Desk pages compare dates exactly, so payments would vanish from those
   views — and rewrites existing timestamp values as `YYYY-MM-DD`;
-- changes **nothing else**: no amounts, balances, or existing field types are
+- **backfills savings cycles (v7)**: groups each member's uncycled
+  (pre-cycles) deposits into ordered 31-slot cycles — tags
+  `savings_transactions.cycleId` and writes `customers.cycles` — so existing
+  members show real cycle chips in number order (never more than 31 rows)
+  instead of one flat 1..N history. Idempotent; a member with three completed
+  cycles shows C1–C3 and the next deposit opens Cycle 4;
+- changes **nothing else**: no amounts or balances are changed;
   touched (only those date strings are rewritten).
 
 Safe to re-run any time: a second run reports *"Everything is already up to
@@ -169,7 +192,7 @@ working with these fields empty:
 
 | Collection | Field | Type | Notes |
 |------------|-------|------|-------|
-| `customers` | `registry` | text | `loan` / `savings` / `both`. **Empty = legacy → shows on BOTH lists.** New registrations always set it. |
+| `customers` | `registry` | text | **Retired in v6** — no longer read or written; a stale value on old records is ignored (see the v6 section below). |
 | `customers` | `balanceLocked` | bool (default `true`) | The savings-balance editor on the member's details page stays locked until the logged-in admin re-enters their own password. |
 | `loans` | `scheduleSplit` | text | Set to `weekly` after using the split button — prevents splitting twice. |
 | `loan_schedules` | `source` | text | Rows created by the split carry `weekly`. |
@@ -180,6 +203,34 @@ balance but is **never** company cash and never consumes a cycle slot.
 
 > If `type` is a select field, add `opening` to its options; if it is plain
 > text, there is nothing to do.
+
+## Fields to add — v6: Two separate customer books (1 new collection)
+
+The app now keeps **loan customers and savings customers in two completely
+separate collections** — no shared records, no `both` tag:
+
+| Collection | Change | Notes |
+|------------|--------|-------|
+| `loan_customers` | **new collection** | The loans book. Fields: `memberId` (text), `name`, `phone`, `nationalId`, `address`, `nextOfKin`, `nextOfKinPhone`, `joined`, `status` (select `active` / `inactive`), `photo` (file). **No** savings, shares, registry, balanceLocked or cycles fields. |
+| `customers` | role change | Now the **savings book** only — every record here belongs to the savings group by definition. Existing records and `M-` IDs stay untouched. |
+| `loans` · `loan_payments` | `customerId` relation → `loan_customers` | Fresh installs get this automatically; existing databases keep their current relation — the updater creates **same-id twins** so every `customerId` still resolves. |
+
+Rules the app enforces:
+
+- **One group per member.** A member who both saves and borrows gets **one
+  record in each book** (same id), never a single `both` record.
+- **IDs:** existing `M-` IDs are kept forever; new savings members continue
+  the `M-` sequence; **new loan members start at `L-001`, `L-002`…**
+- **Delete** appears beside *Reactivate* (and in the detail sheet) **only
+  after deactivation**, on both books, behind a confirm dialog — and is
+  blocked while the member still has money records (loans / savings / share
+  transactions).
+- The old `customers.registry` tag is **retired** — the updater leaves any
+  stale value in place but nothing reads it.
+
+Run the **automatic updater** (top of this file): it creates
+`loan_customers` and copies every existing borrower into it under the same
+id — no amounts, balances or IDs change.
 
 ## Fields to add — Activity Log & member details (1 collection + 4 fields)
 

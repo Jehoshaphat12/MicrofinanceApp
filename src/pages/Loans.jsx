@@ -5,7 +5,6 @@ import StatusBadge from "../components/common/StatusBadge.jsx";
 import { styles } from "../utils/styles";
 import { fmtCur, fmtDate, fmtDateOnly } from "../utils/formatters";
 import { healLoanSchedule } from "../utils/scheduleHeal";
-import { visibleFor } from "../utils/registry.js";
 import { LoadingSpinner } from "../App";
 import { LOAN_TYPES, RATE_BASES, generateSchedule } from "../utils/loanEngine";
 import MemberSelect from "../components/common/MemberSelect.jsx";
@@ -18,6 +17,7 @@ import PhotoUpload, { getPhotoUrl } from "../components/common/PhotoUpload.jsx";
 import ConfirmDialog from "../components/common/ConfirmDialog.jsx";
 import { logAction } from "../utils/auditLog";
 import "./loansMobile.css";
+import "./loansTx.css";
 
 // Loan IDs are minted outside the component: the React purity lint rule
 // rejects Date.now inside component functions even when the call only ever
@@ -61,7 +61,7 @@ function ScheduleTable({ loanId, loan, showToast, onPaymentDone, compact = false
   const [paying, setPaying] = useState(false);
   const [splitConfirm, setSplitConfirm] = useState(false);
   const [splitting, setSplitting] = useState(false);
-  const { recordLoanPayment, closeLoan, settings, updateLoan, userRole, splitScheduleWeekly } = useApp();
+  const { recordLoanPayment, closeLoan, settings, updateLoan, splitScheduleWeekly } = useApp();
 
   // Strict collection: the exact amount due on the selected row (read-only)
   const payDue = payModal
@@ -258,7 +258,7 @@ function ScheduleTable({ loanId, loan, showToast, onPaymentDone, compact = false
               : "The balance is zero, but this loan is still marked active."}
           </span>
           <button
-            style={{ ...styles.btnSm, background: "#d1fae5", color: "#065f46" }}
+            style={{ ...styles.btnSm, background: "#E8EDFC", color: "#001878" }}
             onClick={handleCloseLoan}
           >
             Mark as closed
@@ -286,8 +286,8 @@ function ScheduleTable({ loanId, loan, showToast, onPaymentDone, compact = false
         <div style={{ display: "flex", gap: 10, marginBottom: 10 }}>
           <span
             style={{
-              background: "#d1fae5",
-              color: "#065f46",
+              background: "#E8EDFC",
+              color: "#001878",
               padding: "2px 10px",
               borderRadius: 20,
               fontSize: 12,
@@ -359,8 +359,7 @@ function ScheduleTable({ loanId, loan, showToast, onPaymentDone, compact = false
             const canPay =
               s.status === "pending" &&
               s.id === nextPendingId &&
-              loan.status === "active" &&
-              userRole !== "teller";
+              loan.status === "active";
             return (
               <div
                 key={s.id || `preview-${s.period}`}
@@ -481,12 +480,12 @@ function ScheduleTable({ loanId, loan, showToast, onPaymentDone, compact = false
                     </span>
                   </td>
                   <td className="ln-cell-action" style={{ ...styles.td, whiteSpace: "nowrap" }}>
-                    {s.status === "pending" && s.id === nextPendingId && loan.status === "active" && userRole !== "teller" && (
+                    {s.status === "pending" && s.id === nextPendingId && loan.status === "active" && (
                       <button
                         style={{
                           ...styles.btnSm,
-                          background: "#d1fae5",
-                          color: "#065f46",
+                          background: "#E8EDFC",
+                          color: "#001878",
                           padding: "2px 8px",
                           fontSize: 12,
                         }}
@@ -630,7 +629,7 @@ function PaymentHistory({ loan, compact = false }) {
   return (
     <div>
       <div style={{ display: "flex", gap: 10, marginBottom: 10, flexWrap: "wrap" }}>
-        <span style={{ background: "#d1fae5", color: "#065f46", padding: "2px 10px", borderRadius: 20, fontSize: 12, fontWeight: 600 }}>
+        <span style={{ background: "#E8EDFC", color: "#001878", padding: "2px 10px", borderRadius: 20, fontSize: 12, fontWeight: 600 }}>
           {rows.length} payment{rows.length > 1 ? "s" : ""} · {fmtCur(totalPaid)}
         </span>
         <span style={{ color: "var(--text-subtle)", fontSize: 12, alignSelf: "center" }}>
@@ -793,7 +792,7 @@ function GuarantorsPanel({ loanId }) {
           Guarantors ({guarantors.length})
         </h4>
         <button
-          style={{ ...styles.btnSm, background: "#d1fae5", color: "#065f46" }}
+          style={{ ...styles.btnSm, background: "#E8EDFC", color: "#001878" }}
           onClick={() => setShowForm((f) => !f)}
         >
           {showForm ? "Cancel" : "+ Add Guarantor"}
@@ -833,7 +832,7 @@ function GuarantorsPanel({ loanId }) {
               style={{
                 width: 42,
                 height: 50,
-                background: "linear-gradient(135deg,#1a9471,#136a4f)",
+                background: "#001878",
                 borderRadius: 6,
                 display: "flex",
                 alignItems: "center",
@@ -912,7 +911,7 @@ function GuarantorsPanel({ loanId }) {
             style={{
               fontSize: 13,
               fontWeight: 700,
-              color: "#065f46",
+              color: "#001878",
               margin: "0 0 12px",
             }}
           >
@@ -1029,7 +1028,7 @@ function txPeriodRange(p) {
 
 // ─── Main Loans Page ───────────────────────────────────────────────────────────
 export default function Loans({ showToast }) {
-  const { loans, customers, settings, approveLoan, rejectLoan, addLoan, updateLoan, loanPayments, loading, userRole } =
+  const { loans, loanCustomers, settings, approveLoan, rejectLoan, addLoan, updateLoan, loanPayments, loading, userRole } =
     useApp();
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState("active");
@@ -1098,10 +1097,9 @@ export default function Loans({ showToast }) {
   const feeConfirmLoan = feeConfirmId
     ? loansList.find((l) => l.id === feeConfirmId) || null
     : null;
-  // Loan picker: only loan-registry customers (legacy "both" included)
-  const custList = (customers || []).filter(
-    (c) => c?.status === "active" && visibleFor(c, "loan")
-  );
+  // Loan picker reads the loan_customers book only — savings members never
+  // appear on a loan form.
+  const custList = (loanCustomers || []).filter((c) => c?.status === "active");
   const filtered = loansList.filter(
     (l) =>
       l?.status === tab &&
@@ -1383,7 +1381,7 @@ export default function Loans({ showToast }) {
   const handlePrintForm = async (loan) => {
     const win = beginPrint(820, 1100);
     try {
-      const cust = customers?.find((c) => c.id === loan.customerId) || {
+      const cust = loanCustomers?.find((c) => c.id === loan.customerId) || {
         name: loan.customer,
       };
       const gr = await pb.getGuarantors(loan.id);
@@ -1454,7 +1452,7 @@ export default function Loans({ showToast }) {
           .then((d) =>
             printGuarantorForm({
               loan,
-              customer: customers?.find((c) => c.id === loan.customerId) || { name: loan.customer },
+              customer: loanCustomers?.find((c) => c.id === loan.customerId) || { name: loan.customer },
               guarantors: d.guarantors,
               settings: loanPrintSettings(),
               win,
@@ -1697,13 +1695,11 @@ export default function Loans({ showToast }) {
             })
           )}
 
-          {userRole !== "teller" && (
-            <div className="ln-action-bar">
-              <button className="ln-act-btn new-loan" onClick={openNewLoan}>
-                <span className="sign">＋</span> New loan
-              </button>
-            </div>
-          )}
+          <div className="ln-action-bar">
+            <button className="ln-act-btn new-loan" onClick={openNewLoan}>
+              <span className="sign">＋</span> New loan
+            </button>
+          </div>
         </>
       ) : (
       <>
@@ -1720,10 +1716,10 @@ export default function Loans({ showToast }) {
 
       <div className="stats-grid" style={{ marginBottom: 24 }}>
         {[
-          { label: "Active Loan Book", value: fmtCur(totalActive), color: "#178361" },
-          { label: "Active Loans", value: getCount("active"), color: "#178361" },
+          { label: "Active Loan Book", value: fmtCur(totalActive), color: "#001878" },
+          { label: "Active Loans", value: getCount("active"), color: "#001878" },
           { label: "Pending Approval", value: getCount("pending"), color: "#ef4444" },
-          { label: "Closed Loans", value: getCount("closed"), color: "#10b981" },
+          { label: "Closed Loans", value: getCount("closed"), color: "#0A4FD6" },
         ].map((s, i) => (
           <div key={i} style={styles.statCard}>
             <p style={styles.statLabel}>{s.label}</p>
@@ -1746,11 +1742,9 @@ export default function Loans({ showToast }) {
           <button style={styles.btnSecondary} onClick={handleExport}>
             <Icon name="download" size={14} /> Export Excel
           </button>
-          {userRole !== "teller" && (
-            <button style={styles.btnPrimary} onClick={openNewLoan}>
-              <Icon name="plus" size={16} /> New Loan
-            </button>
-          )}
+          <button style={styles.btnPrimary} onClick={openNewLoan}>
+            <Icon name="plus" size={16} /> New Loan
+          </button>
         </div>
       </div>
 
@@ -1874,7 +1868,7 @@ export default function Loans({ showToast }) {
             const loanTypeLabel = LOAN_TYPES.find((t) => t.value === l.type)?.label || l.type || "Standard";
             const progress = progressOf(l);
             const STATUS_COLORS = {
-              active:   { bg: "#d1fae5", color: "#065f46" },
+              active:   { bg: "#E8EDFC", color: "#001878" },
               pending:  { bg: "#fef9c3", color: "#854d0e" },
               closed:   { bg: "#f1f5f9", color: "var(--text-secondary)" },
               rejected: { bg: "#fee2e2", color: "#991b1b" },
@@ -1940,7 +1934,7 @@ export default function Loans({ showToast }) {
                     <p style={{ margin: 0, fontSize: 11, color: "var(--text-subtle)", fontWeight: 600, textTransform: "uppercase", letterSpacing: 0.3 }}>
                       Balance
                     </p>
-                    <p style={{ margin: "3px 0 0", fontSize: 15, fontWeight: 800, color: "#178361" }}>
+                    <p style={{ margin: "3px 0 0", fontSize: 15, fontWeight: 800, color: "#001878" }}>
                       {fmtCur(l.balance)}
                     </p>
                   </div>
@@ -1951,12 +1945,12 @@ export default function Loans({ showToast }) {
                   <div style={{ marginBottom: 12 }}>
                     <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
                       <span style={{ fontSize: 11, color: "var(--text-subtle)" }}>Repayment progress</span>
-                      <span style={{ fontSize: 11, fontWeight: 700, color: "#10b981" }}>{progress}%</span>
+                      <span style={{ fontSize: 11, fontWeight: 700, color: "#001878" }}>{progress}%</span>
                     </div>
                     <div style={{ background: "var(--bg-secondary)", borderRadius: 6, height: 6, overflow: "hidden" }}>
                       <div style={{
                         width: `${progress}%`, height: "100%",
-                        background: progress >= 75 ? "#10b981" : progress >= 40 ? "#178361" : "#178361",
+                        background: progress >= 75 ? "#0A4FD6" : progress >= 40 ? "#001878" : "#001878",
                         borderRadius: 6, transition: "width 0.3s",
                       }} />
                     </div>
@@ -1972,7 +1966,7 @@ export default function Loans({ showToast }) {
                   }}
                   onClick={e => e.stopPropagation()}
                 >
-                  {l.status === "pending" && userRole !== "teller" && (
+                  {l.status === "pending" && (
                     <>
                       <button
                         style={{ ...styles.btnSm }}
@@ -1980,18 +1974,22 @@ export default function Loans({ showToast }) {
                       >
                         Edit
                       </button>
-                      <button
-                        style={{ ...styles.btnSm, background: "#d1fae5", color: "#065f46", flex: 1, justifyContent: "center" }}
-                        onClick={() => handleApprove(l.id)}
-                      >
-                        <Icon name="check" size={13} /> Approve
-                      </button>
-                      <button
-                        style={{ ...styles.btnSm, ...styles.btnDanger, flex: 1, justifyContent: "center" }}
-                        onClick={() => handleReject(l.id)}
-                      >
-                        Reject
-                      </button>
+                      {userRole !== "teller" && (
+                        <>
+                          <button
+                            style={{ ...styles.btnSm, background: "#E8EDFC", color: "#001878", flex: 1, justifyContent: "center" }}
+                            onClick={() => handleApprove(l.id)}
+                          >
+                            <Icon name="check" size={13} /> Approve
+                          </button>
+                          <button
+                            style={{ ...styles.btnSm, ...styles.btnDanger, flex: 1, justifyContent: "center" }}
+                            onClick={() => handleReject(l.id)}
+                          >
+                            Reject
+                          </button>
+                        </>
+                      )}
                     </>
                   )}
                   <div style={{ flex: 1, display: "flex", minWidth: 0 }}>
@@ -2051,7 +2049,7 @@ export default function Loans({ showToast }) {
                       </td>
                       <td style={{ ...styles.td, whiteSpace: "nowrap" }}>{fmtCur(l.amount)}</td>
                       <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
-                        <span style={{ color: "#178361", fontWeight: 700 }}>{fmtCur(l.balance)}</span>
+                        <span style={{ color: "#001878", fontWeight: 700 }}>{fmtCur(l.balance)}</span>
                       </td>
                       <td style={{ ...styles.td, whiteSpace: "nowrap" }}>{l.rate}%</td>
                       <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
@@ -2061,7 +2059,7 @@ export default function Loans({ showToast }) {
                         <StatusBadge status={l.status} />
                       </td>
                       <td style={{ ...styles.td, whiteSpace: "normal", minWidth: "220px" }}>
-                        {l.status === "pending" && userRole !== "teller" && (
+                        {l.status === "pending" && (
                           <>
                             <button
                               style={{ ...styles.btnSm }}
@@ -2069,18 +2067,22 @@ export default function Loans({ showToast }) {
                             >
                               Edit
                             </button>
-                            <button
-                              style={{ ...styles.btnSm, background: "#d1fae5", color: "#065f46" }}
-                              onClick={() => handleApprove(l.id)}
-                            >
-                              <Icon name="check" size={13} /> Approve
-                            </button>
-                            <button
-                              style={{ ...styles.btnSm, ...styles.btnDanger }}
-                              onClick={() => handleReject(l.id)}
-                            >
-                              Reject
-                            </button>
+                            {userRole !== "teller" && (
+                              <>
+                                <button
+                                  style={{ ...styles.btnSm, background: "#E8EDFC", color: "#001878" }}
+                                  onClick={() => handleApprove(l.id)}
+                                >
+                                  <Icon name="check" size={13} /> Approve
+                                </button>
+                                <button
+                                  style={{ ...styles.btnSm, ...styles.btnDanger }}
+                                  onClick={() => handleReject(l.id)}
+                                >
+                                  Reject
+                                </button>
+                              </>
+                            )}
                           </>
                         )}
                         <button
@@ -2114,6 +2116,7 @@ export default function Loans({ showToast }) {
           onClick={() => setDetailModalLoan(null)}
         >
           <div
+            data-testid="loan-details"
             className={isMobile ? "ln-sheet" : undefined}
             style={isMobile ? undefined : modalStyle}
             onClick={(e) => e.stopPropagation()}
@@ -2248,17 +2251,19 @@ export default function Loans({ showToast }) {
                 </section>
 
                 <div className="ln-action-row">
-                  {detailLoan.status === "pending" && userRole !== "teller" ? (
+                  {detailLoan.status === "pending" && (
+                    <button
+                      className="ln-act-secondary"
+                      onClick={() => {
+                        setDetailModalLoan(null);
+                        openEditLoan(detailLoan);
+                      }}
+                    >
+                      Edit
+                    </button>
+                  )}
+                  {detailLoan.status === "pending" && userRole !== "teller" && (
                     <>
-                      <button
-                        className="ln-act-secondary"
-                        onClick={() => {
-                          setDetailModalLoan(null);
-                          openEditLoan(detailLoan);
-                        }}
-                      >
-                        Edit
-                      </button>
                       <button
                         className="ln-act-danger"
                         onClick={() => handleReject(detailLoan.id)}
@@ -2272,7 +2277,8 @@ export default function Loans({ showToast }) {
                         Approve
                       </button>
                     </>
-                  ) : (
+                  )}
+                  {(detailLoan.status !== "pending" || userRole === "teller") && (
                     <button
                       className="ln-act-secondary"
                       onClick={() =>
@@ -2385,7 +2391,7 @@ export default function Loans({ showToast }) {
                       style={{
                         width: `${progressOf(detailLoan)}%`,
                         height: "100%",
-                        background: "#10b981",
+                        background: "#001878",
                         borderRadius: 8,
                       }}
                     />

@@ -83,6 +83,19 @@ const loanD = {
   status: "closed", disbursed: "2026-08-04T09:00:00.000Z", totalRepayable: 1100,
   calcVersion: 4, rateBasis: "whole_term", created: "2026-08-01T09:00:00.000Z", updated: now(),
 };
+// Loan Customers book — a SEPARATE register from `customers` (the savings
+// book). Own IDs, own counter. Same-id twins of savings members who also
+// borrow: one record per book, a record is never tagged "both".
+const loan_customers = [
+  { id: "cust0001", memberId: "M-001", name: "Adjoa Owusu",    phone: "0244 555 0101", joined: "2024-02-20", photo: "seed.svg", status: "active", nationalId: "GHA-291837461-5", address: "5 Ring Road East, Accra",   nextOfKin: "Kwesi Owusu · 0244 111 201", created: "2026-10-15T09:00:00.000Z", updated: now() },
+  { id: "cust0002", memberId: "M-002", name: "Kwabena Osei",   phone: "0201 666 0202", joined: "2023-12-04", photo: "missing.svg", status: "active", nationalId: "GHA-736482910-3", address: "12 Nima Road, Accra",        nextOfKin: "Ama Osei · 0201 111 202",   created: "2026-09-18T09:00:00.000Z", updated: now() },
+  { id: "cust0003", memberId: "M-003", name: "Afua Danso",     phone: "0555 777 0303", joined: "2024-04-12", photo: "seed.svg", status: "active", nationalId: "GHA-482910376-8", address: "23 Kaneshie Lane, Accra",   nextOfKin: "Kofi Danso · 0555 111 203", created: "2026-09-30T09:00:00.000Z", updated: now() },
+  { id: "cust0005", memberId: "M-005", name: "Akosua Bonsu",   phone: "0244 999 0505", joined: "2024-06-25", photo: "seed.svg", status: "active", nationalId: "GHA-357184920-6", address: "41 Madina Zone 1, Accra",   nextOfKin: "Yaw Bonsu · 0244 111 205",  created: "2026-08-22T09:00:00.000Z", updated: now() },
+  // Loan-ONLY member: exists in the loan book, has never held savings —
+  // the fixture that proves savings pickers can't see this group.
+  { id: "lcust0001", memberId: "L-001", name: "Selorm Agbeko",  phone: "0255 444 0909", joined: "2025-01-10", status: "active", nationalId: "GHA-661122334-7", address: "5 Ridge Close, Accra",      nextOfKin: "Ama Agbeko · 0255 111 909", created: "2026-11-02T09:00:00.000Z", updated: now() },
+];
+
 const loans = [loanA, loanB, loanC, loanD];
 
 // Flat schedule for A: 833/108/941 ×5 + 835/110/945 (engine example C)
@@ -199,7 +212,7 @@ const audit_logs = [
 ];
 
 const DB = {
-  users, customers, loans, loan_schedules, loan_payments, guarantors,
+  users, customers, loan_customers, loans, loan_schedules, loan_payments, guarantors,
   employees, income, expenses, savings_transactions, share_transactions,
   settings, audit_logs, cash_sessions: [], pending_approvals: [],
 };

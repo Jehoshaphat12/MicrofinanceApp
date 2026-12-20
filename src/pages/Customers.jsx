@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useApp } from "../contexts/AppContext.jsx";
 import Icon from "../components/common/Icon.jsx";
 import { getPhotoUrl } from "../components/common/PhotoUpload.jsx";
@@ -14,7 +14,6 @@ import {
   DetailSheet,
 } from "../components/common/MobileUI.jsx";
 import { useIsMobile } from "../utils/mobile.js";
-import { visibleFor } from "../utils/registry.js";
 import CustomerDetail from "../components/customers/CustomerDetail.jsx";
 
 /**
@@ -23,12 +22,14 @@ import CustomerDetail from "../components/customers/CustomerDetail.jsx";
  *   registry="savings" → the "Savings Customers" page
  * Which page you are on decides the registry of every new customer.
  */
-export default function Customers({ setModal, showToast, registry = "loan" }) {
+export default function Customers({ setModal, showToast, registry = "loan", openDetail, onOpenDetailDone, onViewCycles }) {
   const {
     customers,
+    loanCustomers,
     loans,
     deactivateCustomer,
     reactivateCustomer,
+    deleteCustomerRecord,
     updateCustomer,
     loading,
     userRole,
@@ -38,14 +39,27 @@ export default function Customers({ setModal, showToast, registry = "loan" }) {
   const isMobile = useIsMobile();
   const [confirm, setConfirm] = useState(null);
 
-  // Detail sheet (full-screen on mobile, dialog on desktop)
+  // Detail sheet (full-screen on mobile, dialog on desktop).
+  // Each page reads its OWN book — the Loan Customers page must look the
+  // detail up in loan_customers, not in the savings list (looking in the
+  // savings list made every loan customer's View button do nothing).
   const [detailId, setDetailId] = useState(null);
-  const detailCust = (customers || []).find((c) => c.id === detailId) || null;
+  const sourceList = registry === "loan" ? (loanCustomers || []) : (customers || []);
+  const detailCust = sourceList.find((c) => c.id === detailId) || null;
 
   // Quick edit custom amount modal (desktop table cells)
   const [editAmountCust, setEditAmountCust] = useState(null);
   const [amountVal, setAmountVal] = useState("");
   const [savingAmount, setSavingAmount] = useState(false);
+
+  // Cross-page jump: the member's cycles view → back here with the details
+  // sheet open for that member. (Before the loading early-return — hooks.)
+  useEffect(() => {
+    if (loading || registry !== "savings" || !openDetail?.id) return;
+    setDetailId(openDetail.id);
+    onOpenDetailDone?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run when a cross-page jump arrives
+  }, [openDetail, loading, registry]);
 
   if (loading) return <LoadingSpinner />;
 
@@ -67,20 +81,21 @@ export default function Customers({ setModal, showToast, registry = "loan" }) {
     );
   };
 
-  // Each registry page shows only its own list. Loan side is strict
-  // (tagged "loan"/"both" only); untagged legacy members live on the
-  // Savings side only.
-  const customersList = (customers || []).filter((c) => visibleFor(c, registry));
+  // Each page reads its OWN book — nothing is shared between the groups:
+  // the Loans page shows the loan_customers collection, the Savings page
+  // shows customers. Separate lists, separate IDs, separate features.
+  const photoCol = registry === "loan" ? "loan_customers" : "customers";
+  const customersList = sourceList;
   const filtered = customersList.filter(
     (c) =>
       c?.status === tab &&
       (c?.name?.toLowerCase().includes(search.toLowerCase()) ||
         c?.memberId?.toLowerCase().includes(search.toLowerCase()) ||
-        c?.phone?.includes(search))
+        String(c?.phone ?? "").includes(search))
   );
 
   const handleDeactivate = async (id) => {
-    const r = await deactivateCustomer(id);
+    const r = await deactivateCustomer(id, registry);
     showToast(
       r.success ? "Customer deactivated" : r.error || "Failed to deactivate",
       r.success ? "success" : "error"
@@ -88,9 +103,19 @@ export default function Customers({ setModal, showToast, registry = "loan" }) {
   };
 
   const handleReactivate = async (id) => {
-    const r = await reactivateCustomer(id);
+    const r = await reactivateCustomer(id, registry);
     showToast(
       r.success ? "Customer reactivated" : r.error || "Failed to reactivate",
+      r.success ? "success" : "error"
+    );
+  };
+
+  // Permanent delete — only reachable from the Inactive tab, and blocked
+  // server-side when the member still has money records on file.
+  const handleDelete = async (id) => {
+    const r = await deleteCustomerRecord(id, registry);
+    showToast(
+      r.success ? "Customer deleted" : r.error || "Failed to delete",
       r.success ? "success" : "error"
     );
   };
@@ -127,14 +152,12 @@ export default function Customers({ setModal, showToast, registry = "loan" }) {
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
-        {userRole !== "teller" && (
-          <button
-            style={styles.btnPrimary}
-            onClick={() => setModal({ type: "newCustomer", registry })}
-          >
-            <Icon name="plus" size={16} /> New Customer
-          </button>
-        )}
+        <button
+          style={styles.btnPrimary}
+          onClick={() => setModal({ type: "newCustomer", registry })}
+        >
+          <Icon name="plus" size={16} /> New Customer
+        </button>
       </div>
 
       {/* Segmented pill tabs */}
@@ -154,8 +177,8 @@ export default function Customers({ setModal, showToast, registry = "loan" }) {
             <EmptyState>No customers found</EmptyState>
           ) : (
             filtered.map((c) => {
-              const hasDebt = getActiveLoans(c.id).length > 0;
-              const photoUrl = getPhotoUrl({ ...c, collectionId: "customers" });
+              const hasDebt = registry === "loan" && getActiveLoans(c.id).length > 0;
+              const photoUrl = getPhotoUrl({ ...c, collectionId: photoCol });
               return (
                 <button
                   key={c.id}
@@ -209,7 +232,7 @@ export default function Customers({ setModal, showToast, registry = "loan" }) {
                         <Avatar
                           name={c.name}
                           id={c.id}
-                          photoUrl={getPhotoUrl({ ...c, collectionId: "customers" })}
+                          photoUrl={getPhotoUrl({ ...c, collectionId: photoCol })}
                           size={36}
                         />
                       </td>
@@ -218,24 +241,24 @@ export default function Customers({ setModal, showToast, registry = "loan" }) {
                       </td>
                       <td style={styles.td}>
                         <span style={{ fontWeight: 600, display: "block" }}>{c.name}</span>
-                        <DebtBadge customerId={c.id} />
+                        {registry === "loan" && <DebtBadge customerId={c.id} />}
                       </td>
                       <td style={{ ...styles.td, whiteSpace: "nowrap" }}>{c.phone}</td>
                       <td style={{ ...styles.td, whiteSpace: "nowrap" }}>{fmtDate(c.joined)}</td>
                       {registry !== "loan" && (
                         <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
-                          <span style={{ color: "#10b981", fontWeight: 600 }}>{fmtCur(c.savings || 0)}</span>
+                          <span style={{ color: "#001878", fontWeight: 600 }}>{fmtCur(c.savings || 0)}</span>
                         </td>
                       )}
                       {registry !== "loan" && (
                       <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
-                        {userRole === "teller" ? (
-                          <span style={{ fontWeight: 600, color: "#0f172a" }}>{c.customAmount ? fmtCur(c.customAmount) : "—"}</span>
-                        ) : c.customAmount ? (
+                        {/* Tellers may set/edit the custom amount too — it is
+                            the slot size their first-cycle deposit needs. */}
+                        {c.customAmount ? (
                           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                             <span style={{ fontWeight: 600, color: "#0f172a" }}>{fmtCur(c.customAmount)}</span>
                             <button
-                              style={{ background: "rgba(59,130,246,0.1)", color: "#178361", border: "none", borderRadius: 4, padding: "2px 6px", cursor: "pointer", fontSize: 11 }}
+                              style={{ background: "rgba(59,130,246,0.1)", color: "#001878", border: "none", borderRadius: 4, padding: "2px 6px", cursor: "pointer", fontSize: 11 }}
                               onClick={() => {
                                 setEditAmountCust(c);
                                 setAmountVal(c.customAmount || "");
@@ -278,9 +301,22 @@ export default function Customers({ setModal, showToast, registry = "loan" }) {
                             Deactivate
                           </button>
                         ) : (
-                          <button className="m-mini success" onClick={() => handleReactivate(c.id)}>
-                            Reactivate
-                          </button>
+                          <>
+                            <button className="m-mini success" onClick={() => handleReactivate(c.id)}>
+                              Reactivate
+                            </button>
+                            <button
+                              className="m-mini danger"
+                              onClick={() =>
+                                setConfirm({
+                                  message: `Delete ${c.name} permanently? This cannot be undone.`,
+                                  action: () => handleDelete(c.id),
+                                })
+                              }
+                            >
+                              Delete
+                            </button>
+                          </>
                         ))}
                       </td>
                     </tr>
@@ -301,13 +337,15 @@ export default function Customers({ setModal, showToast, registry = "loan" }) {
         {detailCust && (
           <CustomerDetail
             customer={detailCust}
+            book={registry}
             onClose={() => setDetailId(null)}
-            onEdit={userRole !== "teller" ? (c) => {
+            onEdit={(c) => {
               setDetailId(null);
-              setModal({ type: "editCustomer", data: c });
-            } : undefined}
+              setModal({ type: "editCustomer", data: c, book: registry });
+            }}
             canManage={userRole !== "teller"}
             showToast={showToast}
+            onViewCycles={onViewCycles}
           />
         )}
       </DetailSheet>
@@ -355,7 +393,7 @@ export default function Customers({ setModal, showToast, registry = "loan" }) {
                 Cancel
               </button>
               <button
-                style={{ ...styles.btnPrimary, background: "#10b981", opacity: savingAmount ? 0.7 : 1 }}
+                style={{ ...styles.btnPrimary, background: "#001878", opacity: savingAmount ? 0.7 : 1 }}
                 onClick={handleSaveCustomAmount}
                 disabled={savingAmount}
               >

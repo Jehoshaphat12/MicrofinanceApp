@@ -13,14 +13,30 @@ node update-pocketbase-schema.mjs http://127.0.0.1:8090 admin@example.com yourpw
 > The Node (`.mjs`) and PowerShell (`.ps1`) versions are the same updater —
 > use whichever fits the machine.
 
-Creates every missing collection and field from this guide (v1–v5), adds
-missing select options, and repairs `loan_payments.date` if it is an
-`autodate` field (autodate breaks the daily/teller exact-date filters),
-including rewriting existing timestamp values to `YYYY-MM-DD`. It only adds
-what is missing — never touches amounts, balances, or existing field types.
+Creates every missing collection and field from this guide (v1–v7) —
+including the **v6 loan book `loan_customers`** (existing borrowers are
+copied in under the same record ids) — adds missing select options,
+converts `phone` fields to **text** (a numeric phone crashes the customer
+list search), repoints `loans.customerId` / `loan_payments.customerId` to
+`loan_customers` on databases created before the loan/savings split, and
+repairs `loan_payments.date` if it is an `autodate` field (autodate breaks
+the daily/teller exact-date filters), including rewriting existing
+timestamp values to `YYYY-MM-DD`. It also **backfills savings cycles
+(v7)**: each member's uncycled (pre-cycles) deposits are grouped into
+ordered 31-slot cycles — `savings_transactions.cycleId` is tagged and
+`customers.cycles` is written — so existing members show real cycle chips
+in number order (never more than 31 rows) instead of one flat 1..N
+history. It never touches amounts or balances.
 Re-run any time: a second run reports *"Everything is already up to date"*.
 Needs an admin/superuser login; works on PocketBase v0.23+ and older
 v0.13–0.22 servers.
+
+> **Existing database?** You MUST re-run this updater after pulling the
+> loan/savings customer split — otherwise *Register New Loan Customer*
+> fails with *"Missing or invalid collection context"* because the
+> `loan_customers` collection does not exist yet. Re-running it also
+> backfills savings cycles (v7) for members recorded before the cycles
+> schema — until then those members keep their flat pre-cycles history.
 
 ## 1. Download & Start PocketBase
 
@@ -42,7 +58,7 @@ Go to http://localhost:8090/_/ → Collections → New Collection
 `role = teller` lands the account on the **Teller Desk**; `admin`, `manager`
 and `auditor` get the admin app.
 
-### `customers`
+### `customers` — the SAVINGS book (v6)
 | Field | Type | Required |
 |-------|------|----------|
 | memberId | text | ✓ |
@@ -58,11 +74,34 @@ and `auditor` get the admin app.
 | shares | number | ✓ (default 0) |
 | photo | file (image) | |
 
+> **v6 — every member belongs to exactly one group.** This collection is the
+> savings group; borrowers live in `loan_customers` below. Never add a
+> savings/shares field to `loan_customers` and never tag a record `both`.
+
+### `loan_customers` — the LOANS book (v6, new)
+| Field | Type | Required |
+|-------|------|----------|
+| memberId | text | ✓ — existing members keep their `M-` IDs; **new** loan members start at `L-001`, `L-002`… |
+| name | text | ✓ |
+| phone | text | ✓ |
+| nationalId | text | |
+| address | text | |
+| nextOfKin | text | |
+| nextOfKinPhone | text | |
+| joined | text | ✓ |
+| status | select: active, inactive | ✓ |
+| photo | file (image) | |
+
+A member who both saves and borrows has **one record per book** (same id in
+both collections when they already existed), never a single `both` record.
+The schema updater copies existing borrowers into this collection
+automatically (same IDs), so `loans.customerId` keeps resolving.
+
 ### `loans`
 | Field | Type |
 |-------|------|
 | loanId | text |
-| customerId | relation → customers |
+| customerId | relation → loan_customers |
 | customer | text |
 | amount | number |
 | balance | number |
@@ -325,6 +364,31 @@ the app sends with a creation timestamp; Daily Transactions and the Teller
 Desk compare dates exactly (`===`), so all loan payments would vanish from
 those views. The automatic updater converts the field **and** rewrites
 existing timestamp values to `YYYY-MM-DD`.
+
+### v6 — Two separate customer books (complete separation)
+
+| Collection | Change | Notes |
+|------------|--------|-------|
+| `loan_customers` | **new collection** | The loans book: `memberId`, `name`, `phone`, `nationalId`, `address`, `nextOfKin`, `nextOfKinPhone`, `joined`, `status` (active/inactive), `photo` (file). No savings/shares/registry/cycles fields — savings features never appear here. |
+| `customers` | role change | Now the **savings book** only. Existing records stay put with their `M-` IDs. |
+| `loans`, `loan_payments` | `customerId` relation → `loan_customers` | Applied to **fresh** installs; existing databases keep their relation and keep working (the updater creates same-id twins). |
+| `customers.registry` | **retired** | The old `loan` / `savings` / `both` tag is no longer read or written. Records may carry a stale value — it is ignored. |
+
+How it behaves:
+
+- **Two books, two pages** — *Loan Customers* reads `loan_customers`,
+  *Savings Customers* reads `customers`. No member appears on both pages as a
+  single record; mixed-activity members hold one record in each book.
+- **IDs** — existing `M-` IDs are never renumbered. New savings members
+  continue the savings book's `M-` sequence; new loan members start at
+  `L-001`.
+- **Delete button** — beside *Reactivate* on **both** books, only for
+  deactivated members. It is blocked while the member still has loans (loan
+  book) or savings/share transactions (savings book), and asks for
+  confirmation first.
+- **Updater migration** — running the schema updater copies every customer
+  who holds at least one loan into `loan_customers` under the same id
+  (nothing is deleted or moved out of `customers`).
 
 ### Automatic updater
 

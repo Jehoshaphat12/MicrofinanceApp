@@ -11,17 +11,27 @@ import { useApp } from "../../contexts/AppContext.jsx";
 import pb from "../../services/pocketbase";
 import { getCycleState } from "../../utils/savingsCycles";
 import Icon from "../common/Icon.jsx";
-import { Avatar, StatusPill } from "../common/MobileUI.jsx";
+import { Avatar, StatusPill, PageTabs } from "../common/MobileUI.jsx";
 import { getPhotoUrl } from "../common/PhotoUpload.jsx";
 import { fmtCur, fmtDate } from "../../utils/formatters";
+import { printLoansReport } from "../../utils/exportExcel";
 
-export default function CustomerDetail({ customer, onClose, onEdit, showToast, canManage = true }) {
-  const { loans, deactivateCustomer, reactivateCustomer, updateCustomer, userRole, refreshData } = useApp();
+export default function CustomerDetail({ customer, onClose, onEdit, showToast, canManage = true, book = "savings", onViewCycles }) {
+  const {
+    loans, deactivateCustomer, reactivateCustomer, deleteCustomerRecord, updateCustomer,
+    userRole, refreshData, settings,
+  } = useApp();
+  const isLoanBook = book === "loan";
 
   const [editingAmount, setEditingAmount] = useState(false);
   const [amountVal, setAmountVal] = useState("");
   const [confirmDeactivate, setConfirmDeactivate] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  // Loan history view (loan book) — the detail sheet shows either the
+  // profile details or the member's full loan history, printable.
+  const [detailTab, setDetailTab] = useState("details");
 
   // Balance editor — locked by default; unlocking re-asks the logged-in
   // admin's OWN password (non-admins are refused outright).
@@ -34,11 +44,27 @@ export default function CustomerDetail({ customer, onClose, onEdit, showToast, c
 
   const c = customer;
   const balLocked = c.balanceLocked !== false;
-  const photoUrl = getPhotoUrl({ ...c, collectionId: "customers" });
-  const unpaid = (loans || []).filter(
+  const photoUrl = getPhotoUrl({ ...c, collectionId: isLoanBook ? "loan_customers" : "customers" });
+  const unpaid = isLoanBook ? (loans || []).filter(
     (l) => l.customerId === c.id && ["active", "overdue"].includes(l.status)
-  );
+  ) : [];
   const totalDebt = unpaid.reduce((s, l) => s + (Number(l.balance) || 0), 0);
+  // Every loan this member has EVER taken (loan book only) — shown on the
+  // Loan history tab and printable as a one-member portfolio report.
+  const allLoans = isLoanBook
+    ? (loans || [])
+        .filter((l) => l.customerId === c.id)
+        .sort((a, b) => String(a.loanId || "").localeCompare(String(b.loanId || "")))
+    : [];
+  const totalBorrowed = allLoans.reduce((s, l) => s + (Number(l.amount) || 0), 0);
+  const handlePrintHistory = () =>
+    printLoansReport({
+      loans: allLoans,
+      customers: [c],
+      title: "Loan History",
+      periodLabel: `${c.name} (${c.memberId || "—"}) · all loans`,
+      settings: settings || {},
+    });
 
   const handleSaveAmount = async () => {
     const val = Number(amountVal);
@@ -164,7 +190,7 @@ export default function CustomerDetail({ customer, onClose, onEdit, showToast, c
       return;
     }
     const fn = c.status === "active" ? deactivateCustomer : reactivateCustomer;
-    const r = await fn(c.id);
+    const r = await fn(c.id, book);
     showToast?.(
       r.success
         ? `Customer ${c.status === "active" ? "deactivated" : "reactivated"}`
@@ -172,6 +198,23 @@ export default function CustomerDetail({ customer, onClose, onEdit, showToast, c
       r.success ? "success" : "error"
     );
     if (r.success) setConfirmDeactivate(false);
+  };
+
+  // Delete — only offered on deactivated members; money records block it.
+  const handleDelete = async () => {
+    if (!confirmDelete) {
+      setConfirmDelete(true);
+      return;
+    }
+    const r = await deleteCustomerRecord(c.id, book);
+    showToast?.(
+      r.success ? "Customer deleted" : r.error || "Delete failed",
+      r.success ? "success" : "error"
+    );
+    if (r.success) {
+      setConfirmDelete(false);
+      onClose?.();
+    }
   };
 
   const amountBlock = editingAmount ? (
@@ -219,15 +262,44 @@ export default function CustomerDetail({ customer, onClose, onEdit, showToast, c
         </div>
       </div>
 
-      {/* Stat grid */}
+      {/* Loan book: profile details ⇄ full loan history (printable) */}
+      {isLoanBook && (
+        <PageTabs
+          value={detailTab}
+          onChange={setDetailTab}
+          tabs={[
+            { value: "details", label: "Details" },
+            { value: "history", label: `Loan history (${allLoans.length})` },
+          ]}
+        />
+      )}
+      {(!isLoanBook || detailTab === "details") && (
+      <>
+
+      {/* Stat grid — savings book only. The savings balance doubles as the
+          shortcut into the member's cycles view (when the host page provides
+          onViewCycles). */}
+      {!isLoanBook && (
       <div className="m-stat-grid">
-        <div className="m-stat">
-          <span className="m-stat-label">Savings</span>
+        <div
+          className="m-stat"
+          data-testid={onViewCycles ? "savings-stat-link" : undefined}
+          onClick={onViewCycles ? () => onViewCycles(c) : undefined}
+          role={onViewCycles ? "button" : undefined}
+          tabIndex={onViewCycles ? 0 : undefined}
+          onKeyDown={onViewCycles ? (e) => { if (e.key === "Enter") onViewCycles(c); } : undefined}
+          title={onViewCycles ? "View cycles" : undefined}
+          style={onViewCycles ? { cursor: "pointer" } : undefined}
+        >
+          <span className="m-stat-label">Savings{onViewCycles ? " →" : ""}</span>
           <span className="m-stat-value green">{fmtCur(c.savings || 0)}</span>
         </div>
       </div>
+      )}
 
-      {/* Account balance — password-gated editor */}
+      {/* Account balance — password-gated editor (savings book only) */}
+      {!isLoanBook && (
+      <>
       <div className="m-section-title">
         <span>Account balance</span>
         <span className="m-count">{balLocked ? "locked" : "unlocked"}</span>
@@ -335,6 +407,8 @@ export default function CustomerDetail({ customer, onClose, onEdit, showToast, c
           </span>
         </div>
       )}
+      </>
+      )}
 
       {/* Details */}
       <div className="m-section-title">
@@ -365,6 +439,7 @@ export default function CustomerDetail({ customer, onClose, onEdit, showToast, c
         <span className="m-detail-label">Next of Kin</span>
         <span className="m-detail-value">{c.nextOfKin || "—"}</span>
       </div>
+      {!isLoanBook && (
       <div
         className="m-detail-row"
         style={{ alignItems: editingAmount ? "flex-start" : "center" }}
@@ -377,6 +452,7 @@ export default function CustomerDetail({ customer, onClose, onEdit, showToast, c
         </span>
         {amountBlock}
       </div>
+      )}
 
       {/* Unpaid loans */}
       {unpaid.length > 0 && (
@@ -407,6 +483,56 @@ export default function CustomerDetail({ customer, onClose, onEdit, showToast, c
           </div>
         </>
       )}
+      </>)}
+
+      {/* Loan history — every loan this member has ever taken (loan book) */}
+      {isLoanBook && detailTab === "history" && (
+        <div data-testid="loan-history">
+          <div className="m-section-title">
+            <span>Loan history</span>
+            <span className="m-count">
+              {allLoans.length} loan{allLoans.length === 1 ? "" : "s"}
+            </span>
+          </div>
+          {allLoans.length === 0 ? (
+            <div className="m-detail-row">
+              <span className="m-detail-value muted">No loans on file yet.</span>
+            </div>
+          ) : (
+            <>
+              {allLoans.map((l) => (
+                <div key={l.id} className="m-loan-item">
+                  <div>
+                    <div className="l-name">Loan {l.loanId}</div>
+                    <div className="l-sub">
+                      {l.disbursed ? fmtDate(l.disbursed) : "Pending"} ·{" "}
+                      {fmtCur(Number(l.amount) || 0)} principal ·{" "}
+                      {fmtCur(Math.max(0, Number(l.amount || 0) - Number(l.balance || 0)))} repaid
+                    </div>
+                  </div>
+                  <div style={{ textAlign: "right" }}>
+                    <div className="l-amt">{fmtCur(Number(l.balance) || 0)}</div>
+                    <StatusPill status={l.status} />
+                  </div>
+                </div>
+              ))}
+              <div className="m-detail-row" style={{ borderBottom: "none", paddingTop: 4 }}>
+                <span className="m-detail-label">Total borrowed</span>
+                <span className="m-detail-value">{fmtCur(totalBorrowed)}</span>
+              </div>
+              <div className="m-sheet-actions">
+                <button
+                  className="m-btn m-btn-secondary"
+                  data-testid="print-loan-history"
+                  onClick={handlePrintHistory}
+                >
+                  Print loan history
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
 
       {/* Sheet actions */}
       <div className="m-sheet-actions">
@@ -422,9 +548,18 @@ export default function CustomerDetail({ customer, onClose, onEdit, showToast, c
             {confirmDeactivate ? "Tap again to confirm" : "Deactivate"}
           </button>
         ) : (
-          <button className="m-btn m-btn-success" onClick={handleToggleStatus}>
-            Reactivate
-          </button>
+          <>
+            <button className="m-btn m-btn-success" onClick={handleToggleStatus}>
+              Reactivate
+            </button>
+            <button
+              className={`m-btn m-btn-danger`}
+              style={confirmDelete ? { outline: "2px solid #fecaca" } : undefined}
+              onClick={handleDelete}
+            >
+              {confirmDelete ? "Tap again to delete" : "Delete"}
+            </button>
+          </>
         ))}
       </div>
     </div>

@@ -59,7 +59,7 @@ function Compare({ label, cur, prev }) {
 }
 
 export default function Dashboard({ setPage, showToast = () => {} }) {
-  const { customers, loans, income, expenses, savingsTransactions, shareTransactions, loanPayments, loading, userRole, pendingApprovals, decideApproval, refreshData } = useApp();
+  const { customers, loanCustomers, loans, income, expenses, savingsTransactions, shareTransactions, loanPayments, loading, userRole, pendingApprovals, decideApproval, refreshData } = useApp();
   const { breakpoint, isMobile } = useResponsive();
 
   // Re-evaluate "today" / "this month" every minute
@@ -81,6 +81,9 @@ export default function Dashboard({ setPage, showToast = () => {} }) {
   if (loading) return <LoadingSpinner />;
 
   const customersList = customers || [];
+  const allMembers = [...customersList, ...(loanCustomers || [])].filter(
+    (c, i, a) => a.findIndex((x) => x?.memberId === c?.memberId) === i
+  );
   const loansList     = loans      || [];
   // Same non-revenue exclusions as Reports & Accounting: these categories are
   // duplicate records of flows already counted elsewhere (repayment cash,
@@ -147,7 +150,9 @@ export default function Dashboard({ setPage, showToast = () => {} }) {
   const monthName = now.toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
 
   const stats = [
-    { label: "Total Members", page: "loanCustomers", value: customersList.filter(c => c?.status === "active").length, sub: `${customersList.length} registered`, color: "#178361", icon: "customers" },
+    // Unique members across BOTH books (a borrower with savings holds one
+    // record per book — count the person once, not the records).
+    { label: "Total Members", page: "loanCustomers", value: allMembers.filter(c => c?.status === "active").length, sub: `${allMembers.length} registered`, color: "#178361", icon: "customers" },
     { label: "Loan Portfolio", page: "loans", value: fmtCur(totalLoanBook), sub: `${activeLoans.length} active loans`, color: "#178361", icon: "loans" },
     { label: "Total Savings", page: "savings", value: fmtCur(totalSavings), sub: "All members", color: "#10b981", icon: "savings" },
     {

@@ -66,6 +66,18 @@ function AppContent() {
   const [toast, setToast] = useState(null);
   const [loginForm, setLoginForm] = useState({ user: "", pass: "", error: "" });
   const [splashDone, setSplashDone] = useState(false);
+  // Cross-page navigation signals (savings customer sheet ⇄ member cycles).
+  // The nonce (n) re-fires the effect even for the same member twice.
+  const [openSavingsMember, setOpenSavingsMember] = useState(null); // { id, n }
+  const [openSavingsDetail, setOpenSavingsDetail] = useState(null); // { id, n }
+  const handleViewCycles = (c) => {
+    setPage("savings");
+    setOpenSavingsMember({ id: c.id, n: Date.now() });
+  };
+  const handleOpenCustomerDetail = (id) => {
+    setPage("savingsCustomers");
+    setOpenSavingsDetail({ id, n: Date.now() });
+  };
   const hideSplash = useCallback(() => setSplashDone(true), []);
 
   const showToast = (msg, type = "success") => {
@@ -155,9 +167,26 @@ function AppContent() {
             ? <TellerDashboard showToast={showToast} />
             : <Dashboard setPage={setPage} showToast={showToast} />)}
           {page === "loanCustomers"    && <Customers registry="loan"    setModal={setModal} showToast={showToast} />}
-          {page === "savingsCustomers" && <Customers registry="savings" setModal={setModal} showToast={showToast} />}
+          {page === "savingsCustomers" && (
+            <Customers
+              registry="savings"
+              setModal={setModal}
+              showToast={showToast}
+              openDetail={openSavingsDetail}
+              onOpenDetailDone={() => setOpenSavingsDetail(null)}
+              onViewCycles={handleViewCycles}
+            />
+          )}
           {page === "loans"      && <Loans      showToast={showToast} />}
-          {page === "savings"    && <Savings    setModal={setModal} showToast={showToast} />}
+          {page === "savings"    && (
+            <Savings
+              setModal={setModal}
+              showToast={showToast}
+              openMember={openSavingsMember}
+              onOpenMemberDone={() => setOpenSavingsMember(null)}
+              onOpenCustomerDetail={handleOpenCustomerDetail}
+            />
+          )}
           {page === "employees"  && <Employees  showToast={showToast} setModal={setModal} />}
           {page === "reports"    && <Reports />}
           {page === "accounting" && <Accounting showToast={showToast} />}
@@ -179,6 +208,7 @@ function AppContent() {
           setModal={setModal}
           showToast={showToast}
           breakpoint={breakpoint}
+          onViewCycles={(c) => { setModal(null); handleViewCycles(c); }}
         />
       )}
 

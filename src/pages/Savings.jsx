@@ -137,7 +137,7 @@ import { avatarColor } from "../utils/mobile.js";
 //                 style={{
 //                   fontSize: 36,
 //                   fontWeight: 700,
-//                   color: "#10b981",
+//                   color: "#001878",
 //                   letterSpacing: -1,
 //                 }}
 //               >
@@ -597,9 +597,9 @@ import { avatarColor } from "../utils/mobile.js";
 //       {/* Stats */}
 //       <div className="stats-grid" style={{ marginBottom: 24 }}>
 //         {[
-//           { label: "Total Savings Pool", value: fmtCur(totalSavings), color: "#10b981" },
-//           { label: "Active Savers", value: activeCust.filter((c) => (c.savings || 0) > 0).length, color: "#178361" },
-//           { label: "Total Deposits (all)", value: fmtCur(totalDeposits), color: "#178361" },
+//           { label: "Total Savings Pool", value: fmtCur(totalSavings), color: "#001878" },
+//           { label: "Active Savers", value: activeCust.filter((c) => (c.savings || 0) > 0).length, color: "#001878" },
+//           { label: "Total Deposits (all)", value: fmtCur(totalDeposits), color: "#001878" },
 //           { label: "Total Withdrawals", value: fmtCur(totalWithdrawals), color: "#ef4444" },
 //         ].map((s, i) => (
 //           <div key={i} style={styles.statCard}>
@@ -705,7 +705,7 @@ import { avatarColor } from "../utils/mobile.js";
 //                       {/* Balance */}
 //                       <div style={{ textAlign: "right", marginRight: 4 }}>
 //                         <p style={{ margin: 0, fontSize: 11, color: "#94a3b8", fontWeight: 500 }}>Bal:</p>
-//                         <p style={{ margin: 0, fontSize: 15, fontWeight: 700, color: "#10b981" }}>
+//                         <p style={{ margin: 0, fontSize: 15, fontWeight: 700, color: "#001878" }}>
 //                           {fmtCur(c.savings || 0)}
 //                         </p>
 //                       </div>
@@ -715,9 +715,9 @@ import { avatarColor } from "../utils/mobile.js";
 //                         onClick={() => openModal("deposit", c)}
 //                         style={{
 //                           width: 38, height: 38, borderRadius: "50%",
-//                           background: `${"#10b981"}25`, border: "none", cursor: "pointer",
+//                           background: `${"#001878"}25`, border: "none", cursor: "pointer",
 //                           display: "flex", alignItems: "center", justifyContent: "center",
-//                           color: "#10b981", fontSize: 18, fontWeight: 700,
+//                           color: "#001878", fontSize: 18, fontWeight: 700,
 //                           flexShrink: 0,
 //                         }}
 //                         title="Deposit"
@@ -782,11 +782,11 @@ import { avatarColor } from "../utils/mobile.js";
 //                           </td>
 //                           <td style={{ ...styles.td, whiteSpace: "nowrap" }}>{c.phone}</td>
 //                           <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
-//                             <span style={{ color: "#10b981", fontWeight: 700 }}>{fmtCur(c.savings || 0)}</span>
+//                             <span style={{ color: "#001878", fontWeight: 700 }}>{fmtCur(c.savings || 0)}</span>
 //                           </td>
 //                           <td style={{ ...styles.td, whiteSpace: "normal", minWidth: "200px" }}>
 //                             <button
-//                               style={{ ...styles.btnSm, background: `${"#10b981"}30`, color: "#10b981" }}
+//                               style={{ ...styles.btnSm, background: `${"#001878"}30`, color: "#001878" }}
 //                               onClick={() => openModal("deposit", c)}
 //                             >
 //                               <Icon name="plus" size={13} /> Deposit
@@ -820,7 +820,7 @@ import { avatarColor } from "../utils/mobile.js";
 //             <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>
 //               Savings Ledger — {viewCustomer.name} ({viewCustomer.memberId})
 //             </h3>
-//             <span style={{ marginLeft: "auto", fontWeight: 700, color: "#10b981", fontSize: 16 }}>
+//             <span style={{ marginLeft: "auto", fontWeight: 700, color: "#001878", fontSize: 16 }}>
 //               Balance: {fmtCur(viewCustomer.savings || 0)}
 //             </span>
 //             <button style={{ ...styles.btnSm, background: "#d1fae5", color: "#065f46" }} onClick={() => openModal("deposit", viewCustomer)}>
@@ -1079,7 +1079,7 @@ import { avatarColor } from "../utils/mobile.js";
 //             {form.amount && Number(form.amount) > 0 && (
 //               <div style={{ background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: 8, padding: "10px 14px", marginBottom: 14, fontSize: 13 }}>
 //                 New balance after {activeModal.type}:{" "}
-//                 <strong style={{ color: "#10b981" }}>
+//                 <strong style={{ color: "#001878" }}>
 //                   {fmtCur(
 //                     activeModal.type === "deposit"
 //                       ? (activeModal.customer.savings || 0) + Number(form.amount)
@@ -1166,15 +1166,29 @@ import { fmtCur, fmtDate, formatTxDateLabel } from "../utils/formatters";
 import { LoadingSpinner } from "../App";
 import { exportExcel, beginPrint, printSavingsReceipt, printSavingsLedger, printSavingsReport, printMemberSavingsStatement } from "../utils/exportExcel";
 import PrintPicker from "../components/common/PrintPicker.jsx";
-import { withRunningBalance, openingBalanceOf } from "../utils/savingsCycles";
-import { visibleFor } from "../utils/registry.js";
+import { withRunningBalance, openingBalanceOf, openCyclesFor, nextCycleNo, normalizeCycles, cycleIdOf, getCycleState } from "../utils/savingsCycles";
 import './savingsStyle.css'
 import './savingsMobile.css'
 import { getPhotoUrl } from "../components/common/PhotoUpload.jsx";
 
 const CYCLE_SIZE = 31;
 const CLIENT_KEEP = 30;
-const EDIT_WINDOW_MS = 15 * 60 * 1000;
+const EDIT_WINDOW_MS = 48 * 60 * 60 * 1000; // 48 hours to edit a fresh deposit slot
+
+/**
+ * Deposit-picker pre-selection. Returns a cycle number only when it cannot
+ * guess wrong: a single open cycle, or an amount matching exactly one open
+ * cycle. `null` forces an explicit choice (no silent default).
+ */
+function preselectCycle(customer, txList, amount) {
+  const open = openCyclesFor(customer, txList);
+  if (open.length === 1) return open[0].no ?? 0;
+  if (open.length > 1 && Number(amount) > 0) {
+    const matches = open.filter((cy) => Math.abs(Number(cy.amount) - Number(amount)) < 0.005);
+    if (matches.length === 1) return matches[0].no ?? 0;
+  }
+  return null;
+}
 
 // Helper functions
 const dstr = (d) => {
@@ -1232,46 +1246,62 @@ function getCycles(customerTx) {
     (a.created || '').localeCompare(b.created || '')
   );
 
-  const cycles = [];
-  let currentDeps = [];
-  let currentWiths = [];
-
-  allTx.forEach(tx => {
-    if (tx.type === 'deposit') {
-      currentDeps.push(tx);
-      if (currentDeps.length === CYCLE_SIZE) {
-        cycles.push({ deposits: [...currentDeps], withdrawals: [...currentWiths] });
-        currentDeps = [];
-        currentWiths = [];
-      }
-    } else if (tx.type === 'opening') {
-      // Carried-in balance from before the app: member money, never a
-      // withdrawal, never a cycle slot. It is added to the member's TOTAL
-      // outside the cycle breakdown (see the display sites below).
-    } else {
-      // A full withdrawal does NOT close the cycle — only 31 deposits do.
-      currentWiths.push(tx);
-    }
-  });
-
-  if (currentDeps.length > 0 || currentWiths.length > 0 || cycles.length === 0) {
-    cycles.push({ deposits: currentDeps, withdrawals: currentWiths });
+  // Group by cycleId — concurrent cycles each keep their own 31-deposit run.
+  // Legacy txs (no cycleId) share bucket 0 and split sequentially, exactly
+  // like before, so every existing member's ledger numbers stay put.
+  const groups = new Map();
+  for (const tx of allTx) {
+    const cid = cycleIdOf(tx);
+    if (!groups.has(cid)) groups.set(cid, []);
+    groups.get(cid).push(tx);
   }
 
-  cycles.forEach((cy, i) => {
-    cy.number = i + 1;
+  const build = (deps, withs, number) => {
+    const cy = { deposits: deps, withdrawals: withs, number };
     cy.complete = cy.deposits.length === CYCLE_SIZE;
-    cy.clientTotal = cy.deposits.slice(0, CLIENT_KEEP).reduce((s, d) => s + d.amount, 0) 
+    cy.clientTotal = cy.deposits.slice(0, CLIENT_KEEP).reduce((s, d) => s + d.amount, 0)
                    - cy.withdrawals.reduce((s, w) => s + w.amount, 0);
     cy.adminDeposit = cy.deposits[CLIENT_KEEP] || null;
-    // Earned cut = completed-cycle deposit + any early-exit [ADMIN CUT] sweep in this cycle
+    // Earned cut = completed-cycle deposit + any early-exit [ADMIN CUT] sweep
     cy.adminTotal =
       (cy.adminDeposit ? cy.adminDeposit.amount : 0) +
       cy.withdrawals
         .filter((w) => String(w.description || "").startsWith("[ADMIN CUT]"))
         .reduce((s, w) => s + (Number(w.amount) || 0), 0);
-  });
+    return cy;
+  };
 
+  const cycles = [];
+  const cids = [...groups.keys()].sort((a, b) => a - b);
+    for (const cid of cids) {
+    const txs = groups.get(cid);
+    let deps = [];
+    let withs = [];
+    let legacyRun = 1;
+    const flush = () => {
+      if (deps.length > 0 || withs.length > 0) {
+        const run = build(deps, withs, cid === 0 ? legacyRun++ : cid);
+        // Pre-cycles history: feeds the carry-in balance / grand totals but is
+        // never rendered as a cycle chip — members only see cycles they opened.
+        run.legacy = cid === 0;
+        cycles.push(run);
+      }
+      deps = [];
+      withs = [];
+    };
+    for (const tx of txs) {
+      if (tx.type === 'deposit') {
+        deps.push(tx);
+        if (deps.length === CYCLE_SIZE) flush();
+      } else if (tx.type === 'opening') {
+        // Carried-in balance: member money, never a cycle slot.
+      } else {
+        withs.push(tx);
+      }
+    }
+    flush();
+  }
+  if (cycles.length === 0) cycles.push(build([], [], 1));
   return cycles;
 }
 
@@ -1280,12 +1310,13 @@ function isLocked(tx) {
   return Date.now() - new Date(tx.created).getTime() >= EDIT_WINDOW_MS;
 }
 
-export default function Savings({ showToast }) {
-  const { 
-    customers, settings, savingsTransactions, 
-    recordSavingsDeposit, recordSavingsWithdrawal, updateCustomer, 
+export default function Savings({ showToast, openMember, onOpenMemberDone, onOpenCustomerDetail }) {
+  const {
+    customers, settings, savingsTransactions,
+    recordSavingsDeposit, recordSavingsWithdrawal, updateCustomer,
     updateSavingsTransaction,
-    loading, userRole 
+    ensureCyclesForCustomer,
+    loading, userRole
   } = useApp();
 
   const [search, setSearch] = useState("");
@@ -1304,8 +1335,16 @@ export default function Savings({ showToast }) {
   const [activeModal, setActiveModal] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [cutConfirm, setCutConfirm] = useState(null); // early full-withdrawal cut prompt
+  const [amountPrompt, setAmountPrompt] = useState(null); // first-cycle custom-amount gate
+  const [amountPromptVal, setAmountPromptVal] = useState("");
   const [viewCustomer, setViewCustomer] = useState(null);
   const [activeCycleIdx, setActiveCycleIdx] = useState(null);
+  // Custom-amount reminder on the accounts list: hidden once dismissed
+  // (remembered per browser). Enforcement happens at the first deposit —
+  // this bar is only a heads-up.
+  const [amountBanner, setAmountBanner] = useState(() => {
+    try { return localStorage.getItem("mfi_custom_amount_banner") || ""; } catch { return ""; }
+  });
   
   const [editAmountModal, setEditAmountModal] = useState(null);
   const [newCustomAmount, setNewCustomAmount] = useState("");
@@ -1317,6 +1356,32 @@ export default function Savings({ showToast }) {
 
   const [form, setForm] = useState({ amount: "", description: "", date: "" });
   const setF = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+  const [cycManual, setCycManual] = useState(false);     // teller picked a cycle by hand
+  const [newCycleFor, setNewCycleFor] = useState(null); // "+ New cycle" modal target
+  const [newCycleAmount, setNewCycleAmount] = useState("");
+
+  // Keep the open member view, the deposit modal and the new-cycle modal
+  // pointed at the LIVE customer record. Deposits and "+ New cycle" refresh
+  // `customers`; a stale snapshot used to make the deposit modal claim
+  // "No cycle yet" while the hero already showed an open cycle — and could
+  // hand out a cycle number that already existed (two "cycle 2"s).
+  useEffect(() => {
+    const freshOf = (id) => (customers || []).find((x) => x.id === id) || null;
+    if (viewCustomer) {
+      const fresh = freshOf(viewCustomer.id);
+      if (fresh && fresh !== viewCustomer) setViewCustomer(fresh);
+    }
+    if (activeModal?.customer) {
+      const fresh = freshOf(activeModal.customer.id);
+      if (fresh && fresh !== activeModal.customer) {
+        setActiveModal((m) => (m && m.customer?.id === fresh.id ? { ...m, customer: fresh } : m));
+      }
+    }
+    if (newCycleFor) {
+      const fresh = freshOf(newCycleFor.id);
+      if (fresh && fresh !== newCycleFor) setNewCycleFor(fresh);
+    }
+  }, [customers, viewCustomer, activeModal, newCycleFor]);
 
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
   useEffect(() => {
@@ -1329,11 +1394,37 @@ export default function Savings({ showToast }) {
     setMemberTab("grid");
   }, [viewCustomer?.id]);
 
+  // ── Cross-page navigation: Savings Customers sheet → this member's cycles ──
+  // (Declared before the loading early-return — hooks must never follow it.)
+  useEffect(() => {
+    if (loading || !openMember?.id) return;
+    const c = (customers || []).find((x) => x.id === openMember.id);
+    if (!c) return;
+    setTab("accounts");
+    setViewCustomer(c);
+    setActiveCycleIdx(null);
+    onOpenMemberDone?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run when a cross-page jump arrives
+  }, [openMember, loading]);
+
+  // Withdrawals recorded before cycle tagging (cycleId = 0): attach them to
+  // the cycle active on their date the first time the member is viewed, so
+  // old rows show inside their cycle instead of vanishing from the ledger.
+  useEffect(() => {
+    if (!viewCustomer) return;
+    ensureCyclesForCustomer(viewCustomer.id, {
+      customer: viewCustomer,
+      custTx: (savingsTransactions || []).filter((t) => t.customerId === viewCustomer.id),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run per viewed member
+  }, [viewCustomer?.id]);
+
   if (loading) return <LoadingSpinner />;
 
   const currency = settings?.currency || "GHS";
-  // Savings list: only savings-registry customers (legacy "both" included)
-  const allCust = (customers || []).filter((c) => visibleFor(c, "savings"));
+  // Savings list: the customers book IS the savings group — every record
+  // here belongs to this group by definition.
+  const allCust = customers || [];
   const allTx = savingsTransactions || [];
 
   const getCustTx = (custId) => allTx.filter((t) => t.customerId === custId);
@@ -1446,11 +1537,73 @@ export default function Savings({ showToast }) {
 
   const openModal = (type, customer) => {
     setActiveModal({ type, customer });
+    setCycManual(false);
+    // Hybrid pre-select: the open cycle whose slot amount matches the default
+    // amount (first open cycle otherwise); 0 = the legacy sequential run.
+    const preselect =
+      type === "deposit"
+        ? preselectCycle(customer, getCustTx(customer.id), Number(customer.customAmount) || 0)
+        : null;
     setForm({
       amount: customer.customAmount || "",
       description: "",
       date: new Date().toISOString().split("T")[0],
+      cycleNo: preselect,
     });
+  };
+
+  // Open cycles for the deposit modal's picker (recomputed per render).
+  const depositOpenCycles =
+    activeModal && activeModal.type === "deposit"
+      ? openCyclesFor(activeModal.customer, getCustTx(activeModal.customer.id))
+      : [];
+
+  // ── Custom-amount reminder (banner on the accounts list) ──
+  // Members with deposit history, no cycle records and no custom amount —
+  // exactly the ones the first-deposit prompt will ask about.
+  const customAmountPending = (customers || []).filter((cu) => {
+    const mine = getCustTx(cu.id);
+    if (!mine.some((t) => t.type === "deposit")) return false;
+    if (normalizeCycles(cu).length > 0) return false;
+    return !(Number(cu.customAmount) > 0);
+  }).length;
+  const handleDismissAmountBanner = () => {
+    try { localStorage.setItem("mfi_custom_amount_banner", "dismissed"); } catch { /* ignore */ }
+    setAmountBanner("dismissed");
+  };
+
+  // "+ New cycle" — up to 3 open cycles, each with its own slot amount.
+  const handleNewCycle = async () => {
+    const cust = (customers || []).find((x) => x.id === newCycleFor?.id) || newCycleFor;
+    if (!cust) return;
+    const amt = parseFloat(newCycleAmount);
+    if (!amt || amt <= 0) return showToast("Enter a valid amount per deposit", "error");
+    setSubmitting(true);
+    // Old-data members: convert history first, so the new cycle gets the
+    // NEXT number after the cycles their deposits already show (never a
+    // duplicate Cycle 1), and the 3-open cap counts their real cycles.
+    const ens = await ensureCyclesForCustomer(cust.id);
+    if (!ens.success) {
+      setSubmitting(false);
+      return showToast(ens.error || "Could not open the cycle", "error");
+    }
+    const custC = ens.customer;
+    const txList = ens.custTx;
+    if (openCyclesFor(custC, txList).length >= 3) {
+      setSubmitting(false);
+      return showToast("A member can have up to 3 open cycles at once", "error");
+    }
+    const no = nextCycleNo(custC, txList);
+    const cycles = [
+      ...normalizeCycles(custC),
+      { no, amount: amt, status: "open", openedAt: new Date().toISOString() },
+    ];
+    const res = await updateCustomer(cust.id, { cycles });
+    setSubmitting(false);
+    if (!res.success) return showToast(res.error || "Could not open the cycle", "error");
+    showToast(`Cycle ${no} opened at ${fmtCur(amt)} per deposit`);
+    setNewCycleFor(null);
+    setViewCustomer((vc) => (vc && vc.id === cust.id ? { ...vc, cycles } : vc));
   };
 
   const handleOpenLedger = (c) => {
@@ -1458,13 +1611,31 @@ export default function Savings({ showToast }) {
     setActiveCycleIdx(null);
   };
 
-  const handleSaveTransaction = async (e, shouldPrint = false) => {
+  const handleSaveTransaction = async (e, shouldPrint = false, override = {}) => {
     e?.preventDefault();
     if (!form.amount || Number(form.amount) <= 0) return showToast("Enter a valid amount", "error");
+    if (activeModal?.type === "deposit" && depositOpenCycles.length > 0 && form.cycleNo == null) {
+      return showToast("Choose which cycle this deposit goes to", "error");
+    }
 
     const c = activeModal.customer;
+    const liveC = (customers || []).find((x) => x.id === c.id) || c;
     const amount = Number(form.amount);
     const isDeposit = activeModal.type === "deposit";
+
+    // First cycle ever: block until a custom amount exists. The prompt
+    // collects it, saves it, then re-runs this save (override carries the
+    // value past the not-yet-refreshed local state).
+    if (
+      isDeposit &&
+      normalizeCycles(liveC).length === 0 &&
+      !(Number(liveC.customAmount) > 0) &&
+      !(Number(override.customAmount) > 0)
+    ) {
+      setAmountPrompt({ customerId: c.id, amount, shouldPrint: !!shouldPrint });
+      return;
+    }
+
     // Open the receipt window during the click (popup policies allow it),
     // then fill it after the save completes.
     const printWin = shouldPrint ? beginPrint(500, 960) : null;
@@ -1472,28 +1643,47 @@ export default function Savings({ showToast }) {
     setSubmitting(true);
     let success = true;
     let finalNewBalance = Number(c.savings || 0);
+    let openedInfo = null; // set when the first chunk opens the member's next cycle
 
     if (isDeposit) {
-      const base = Number(c.customAmount || amount);
+      // Auto-split sizes chunks to the ROUTED cycle's slot amount (no open
+      // cycle: the member's configured customAmount, else the whole amount —
+      // the first chunk then opens the next cycle at that slot size).
+      const routedCycle = depositOpenCycles.find((cy) => (cy.no ?? 0) === (form.cycleNo ?? 0));
+      // liveC/override: the custom amount may have just been set in the gate
+      // prompt — local state lags one render behind the saved record.
+      const base = Number((routedCycle && routedCycle.amount) || liveC.customAmount || override.customAmount || amount);
       const numFull = Math.floor(amount / base);
       const rem = amount % base;
       const amountsToRecord = [];
-      
+
       for (let i = 0; i < numFull; i++) amountsToRecord.push(base);
       if (rem > 0.001) amountsToRecord.push(rem);
 
       for (const amt of amountsToRecord) {
-        const res = await recordSavingsDeposit(c.id, amt, form.description, form.date);
+        const res = await recordSavingsDeposit(c.id, amt, form.description, form.date, {
+          cycleNo: form.cycleNo ?? 0,
+        });
         if (res.success) {
           finalNewBalance = res.newBalance;
+          if (res.openedCycle) openedInfo = res.openedCycle;
+        } else if (res.needsCustomAmountConfirm) {
+          // Race: the guard tripped inside the save (state lag) — re-prompt.
+          success = false;
+          if (printWin) { try { printWin.close(); } catch { /* already closed */ } }
+          setAmountPrompt({ customerId: c.id, amount, shouldPrint: !!shouldPrint });
+          break;
         } else {
-          success = false; 
-          showToast(res.error, "error"); 
+          success = false;
+          showToast(res.error, "error");
           break;
         }
       }
     } else {
-      const res = await recordSavingsWithdrawal(c.id, amount, form.description, form.date);
+      // Withdrawals attach to the cycle the member is viewing (default = the
+      // latest) so the row shows inside that cycle and reduces its balance.
+      const viewedNo = ledgerCycles[ledgerIdx]?.number ?? null;
+      const res = await recordSavingsWithdrawal(c.id, amount, form.description, form.date, { cycleNo: viewedNo });
       if (res.needsCutConfirm) {
         // Hold the receipt window (if any) and ask the admin about the cut before saving
         setSubmitting(false);
@@ -1530,7 +1720,10 @@ export default function Savings({ showToast }) {
           date: fmtDate(form.date || new Date().toLocaleDateString()),
         });
       }
-      showToast(`Transaction of ${fmtCur(amount)} recorded!`);
+      showToast(
+        `Transaction of ${fmtCur(amount)} recorded!` +
+          (openedInfo ? ` Cycle ${openedInfo.no} opened at ${fmtCur(openedInfo.amount)} per deposit.` : "")
+      );
       setActiveModal(null);
     }
   };
@@ -1540,7 +1733,7 @@ export default function Savings({ showToast }) {
     if (!p) return;
     setCutConfirm(null);
     setSubmitting(true);
-    const res = await recordSavingsWithdrawal(p.customer.id, p.amount, p.description, p.date, { includeCut });
+    const res = await recordSavingsWithdrawal(p.customer.id, p.amount, p.description, p.date, { includeCut, cycleNo: p.cycleNo ?? null });
     setSubmitting(false);
     if (!res.success) {
       if (p.printWin) { try { p.printWin.close(); } catch { /* window already closed */ } }
@@ -1574,6 +1767,20 @@ export default function Savings({ showToast }) {
     const p = cutConfirm;
     if (p?.printWin) { try { p.printWin.close(); } catch { /* window already closed */ } }
     setCutConfirm(null);
+  };
+
+  // First-cycle gate: save the custom amount, then re-run the original save.
+  const confirmAmountPrompt = async () => {
+    const v = Number(amountPromptVal);
+    if (!amountPromptVal || !(v > 0)) return showToast("Enter a valid amount", "error");
+    const p = amountPrompt;
+    setSubmitting(true);
+    const r = await updateCustomer(p.customerId, { customAmount: v });
+    setSubmitting(false);
+    if (!r?.success) return showToast(r?.error || "Could not save the custom amount", "error");
+    setAmountPrompt(null);
+    setAmountPromptVal("");
+    return handleSaveTransaction(null, p.shouldPrint, { customAmount: v });
   };
 
   const handleSaveEditTx = async () => {
@@ -1637,7 +1844,36 @@ export default function Savings({ showToast }) {
   // Safe cycle helpers for the ledger header — clamps out-of-range state so the
   // prev/next buttons can never index past the ends (was crashing on
   // "Cycle N of N" when clicking next on the active cycle).
-  const ledgerCycles = viewCustomer ? getCycles(getCustTx(viewCustomer.id)) : [];
+  const allRuns = viewCustomer ? getCycles(getCustTx(viewCustomer.id)) : [];
+  // Pre-cycles history: kept for the MATH (carry-in balance, grand totals).
+  // History-only members (deposits but no cycle records — old-software data)
+  // still SEE those deposits as their cycles, exactly like the accounts list
+  // shows them. Once cycle records exist, untagged history goes back to
+  // carrying balance only — members only see cycles they opened.
+  const legacyRuns = allRuns.filter((r) => r.legacy);
+  const showHistoryCycles = normalizeCycles(viewCustomer).length === 0;
+  const legacyClient = showHistoryCycles ? 0 : legacyRuns.reduce((s, cy) => s + cy.clientTotal, 0);
+  const ledgerReal = allRuns.filter((r) => !r.legacy || showHistoryCycles);
+  // Explicit cycles with no deposits yet join the view so a brand-new cycle
+  // is visible and openable in the strip (money totals stay on real cycles).
+  const ledgerEmpty = viewCustomer
+    ? normalizeCycles(viewCustomer)
+        .filter((c) => !ledgerReal.some((r) => r.number === c.no))
+        .map((c) => ({
+          number: c.no,
+          deposits: [],
+          withdrawals: [],
+          complete: false,
+          empty: true,
+          clientTotal: 0,
+          adminTotal: 0,
+          amount: c.amount,
+          openedAt: c.openedAt,
+        }))
+    : [];
+  // Always ordered by cycle number — an empty Cycle 2 must never render
+  // after Cycle 3.
+  const ledgerCycles = [...ledgerReal, ...ledgerEmpty].sort((a, b) => a.number - b.number);
 
   // ── Member statement (filter by month/year, printable) ──────────────────
   const memberTxAll = viewCustomer ? getCustTx(viewCustomer.id) : [];
@@ -1668,9 +1904,9 @@ export default function Savings({ showToast }) {
       icon: "file-text",
       onClick: () =>
         printMemberSavingsStatement({
-          // Actual total balance (all cycles + carried-in opening), never the raw per-cycle field
+          // Actual total balance (one account balance from every transaction)
           customer: viewCustomer
-            ? { ...viewCustomer, savings: ledgerCycles.reduce((s, cy) => s + cy.clientTotal, 0) + openingBalanceOf(getCustTx(viewCustomer.id)) }
+            ? { ...viewCustomer, savings: getCycleState(getCustTx(viewCustomer.id)).txBalance }
             : {},
           transactions: stmtTx,
           periodLabel: stmtPeriodLabel,
@@ -1691,10 +1927,52 @@ export default function Savings({ showToast }) {
     : -1;
 
   const renderLedgerBody = () => {
-    const c = viewCustomer;
-    const cycles = getCycles(getCustTx(c.id));
-    let idx = activeCycleIdx;
-    if (idx === null || idx < 0 || idx >= cycles.length) idx = cycles.length - 1;
+    const cycles = ledgerCycles;
+    // No cycles yet → plain history: every transaction with its running
+    // balance. Pre-cycles members just see their money — never fake cycles.
+    if (!cycles.length) {
+      const txs = withRunningBalance(getCustTx(viewCustomer.id));
+      const slots = new Map();
+      let depNo = 0;
+      return txs.map((tx) => {
+        let isAdmin = false;
+        if (tx.type === "deposit") {
+          const cid = cycleIdOf(tx);
+          const s = slots.get(cid) || 0;
+          isAdmin = s % CYCLE_SIZE === CYCLE_SIZE - 1;
+          slots.set(cid, s + 1);
+          depNo++;
+        }
+        const isDep = tx.type !== "withdrawal"; // deposit or opening credits
+        const isEditable = tx.type === "deposit" && !isAdmin && userRole !== "teller" && !isLocked(tx);
+        return (
+          <tr key={tx.id} className={tx.type === "withdrawal" ? "withdraw-row" : isAdmin ? "admin-row" : "deposit-row"}>
+            <td className="no-cell">{tx.type === "deposit" ? depNo : <span className="empty-cell">—</span>}</td>
+            <td className="date-cell">
+              {tx.date}
+              {isEditable && (
+                <button
+                  className="edit-btn"
+                  onClick={() => {
+                    setEditTxModal(tx);
+                    setEditTxForm({ amount: tx.amount, description: tx.description || "" });
+                  }}
+                >
+                  ✎ Edit
+                </button>
+              )}
+            </td>
+            <td className="num amount-cell">
+              {isDep ? "+" : "−"}{fmtCur(tx.amount)}
+              {isAdmin && <span className="badge badge-admin">→ Admin</span>}
+            </td>
+            <td className="num total-cell">{fmtCur(tx.balanceAfter)}</td>
+          </tr>
+        );
+      });
+    }
+    let idx = ledgerIdx;
+    if (idx < 0 || idx >= cycles.length) idx = cycles.length - 1;
     
     const cycle = cycles[idx];
 
@@ -1705,7 +1983,9 @@ export default function Savings({ showToast }) {
 
     // Carry-forward: this cycle opens with everything prior cycles left the member
     // for, so the Total column always shows the real balance — never a 0 restart.
-    let running = 0;
+    // Pre-cycles history (legacyClient) carries in too — including uncycled
+    // withdrawals, which live in bucket 0 and never sit inside a cycle.
+    let running = legacyClient;
     for (let i = 0; i < idx; i++) running += cycles[i].clientTotal;
     let depCount = 0;
     const rows = [];
@@ -1798,10 +2078,32 @@ export default function Savings({ showToast }) {
       {/* Accounts View */}
       {tab === 'accounts' && !viewCustomer && (
         <div>
+          {customAmountPending > 0 && !amountBanner && (
+            <div
+              data-testid="customamount-banner"
+              style={{
+                display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between",
+                gap: 12, background: "#fef3c7", border: "1px solid #fcd34d", color: "#92400e",
+                borderRadius: 10, padding: "12px 16px", marginBottom: 16,
+              }}
+            >
+              <span style={{ fontSize: 14 }}>
+                We found <strong>{customAmountPending} member{customAmountPending === 1 ? "" : "s"}</strong> with savings
+                history but no custom amount set. They'll be asked to set one before their first cycle deposit.
+              </span>
+              <button
+                data-testid="customamount-dismiss"
+                onClick={handleDismissAmountBanner}
+                style={{ background: "transparent", color: "#92400e", border: "1px solid #d97706", borderRadius: 8, padding: "8px 14px", fontWeight: 600, cursor: "pointer" }}
+              >
+                Not now
+              </button>
+            </div>
+          )}
           <div className="stats-grid">
-            <div className="stat-card"><div><div className="stat-label">Client Savings Pool</div><div className="stat-value" style={{ color: "#10b981" }}>{fmtCur(totalClient)}</div></div></div>
+            <div className="stat-card"><div><div className="stat-label">Client Savings Pool</div><div className="stat-value" style={{ color: "#0A4FD6" }}>{fmtCur(totalClient)}</div></div></div>
             <div className="stat-card"><div><div className="stat-label">Admin Income</div><div className="stat-value" style={{ color: "#f59e0b" }}>{fmtCur(totalAdminMonth)}</div><div style={{ fontSize: 12, color: "var(--text-subtle, #94a3b8)", marginTop: 4 }}>{monthLabel} · to date · all-time {fmtCur(totalAdmin)}</div></div></div>
-            <div className="stat-card"><div><div className="stat-label">Active Savers</div><div className="stat-value" style={{ color: "#178361" }}>{activeSavers}</div></div></div>
+            <div className="stat-card"><div><div className="stat-label">Active Savers</div><div className="stat-value" style={{ color: "#001878" }}>{activeSavers}</div></div></div>
             <div className="stat-card">
               <div><div className="stat-label">Deposits Today</div><div className="stat-value" style={{ color: "#8b5cf6" }}>{fmtCur(todayDeposits)}</div></div>
               <div className="stat-sub" dangerouslySetInnerHTML={{ __html: diffHtml }} />
@@ -1884,35 +2186,35 @@ export default function Savings({ showToast }) {
                       <td colSpan="4" style={{ textAlign: "center", padding: 32, color: "var(--text-subtle)" }}>No members found</td>
                     </tr>
                   ) : (
-                    filteredCust.map((c) => {
-                      const cycles = getCycles(getCustTx(c.id));
-                      const cur = cycles[cycles.length - 1];
-                      let bal = 0; cycles.forEach(cy => bal += cy.clientTotal);
-                      bal += openingBalanceOf(getCustTx(c.id));
-                      const photoUrl = getPhotoUrl({ ...c, collectionId: "customers" });
+                  filteredCust.map((c) => {
+                    const cycles = getCycles(getCustTx(c.id));
+                    const cur = cycles[cycles.length - 1];
+                    let bal = 0; cycles.forEach(cy => bal += cy.clientTotal);
+                    bal += openingBalanceOf(getCustTx(c.id));
+                    const photoUrl = getPhotoUrl({ ...c, collectionId: "customers" });
 
-                      return (
-                        <tr key={c.id}>
-                          <td>
-                            <div className="st-member" style={{ cursor: "pointer" }} onClick={() => handleOpenLedger(c)}>
-                              {photoUrl ? (
-                                <img src={photoUrl} alt={c.name} className="st-avatar" />
-                              ) : (
-                                <div className="st-avatar-init" style={{ background: avatarColor(c.id) }}>
-                                  {initials(c.name)}
-                                </div>
-                              )}
-                              <div>
-                                <div className="st-name">{c.name}</div>
-                                <div className="st-meta">{c.memberId}</div>
+                    return (
+                      <tr key={c.id}>
+                        <td>
+                          <div className="st-member" style={{ cursor: "pointer" }} onClick={() => handleOpenLedger(c)}>
+                            {photoUrl ? (
+                              <img src={photoUrl} alt={c.name} className="st-avatar" />
+                            ) : (
+                              <div className="st-avatar-init" style={{ background: avatarColor(c.id) }}>
+                                {initials(c.name)}
                               </div>
+                            )}
+                            <div>
+                              <div className="st-name">{c.name}</div>
+                              <div className="st-meta">{c.memberId}</div>
                             </div>
-                          </td>
-                          <td>
-                            <span className="cycle-badge" style={{ background: "var(--bg-secondary)", color: "var(--text-secondary)" }}>
-                              Cycle {cur.number} · {cur.deposits.length}/31
-                            </span>
-                          </td>
+                          </div>
+                        </td>
+                        <td>
+                          <span className="cycle-badge" style={{ background: "var(--bg-secondary)", color: "var(--text-secondary)" }}>
+                            Cycle {cur.number} · {cur.deposits.length}/31
+                          </span>
+                        </td>
                           <td style={{ textAlign: "right" }}>
                             <span className="st-balance">{fmtCur(bal)}</span>
                           </td>
@@ -2064,7 +2366,7 @@ export default function Savings({ showToast }) {
               </div>
               <div className="daily-summary-card">
                 <div className="dsc-label">Net Balance Change</div>
-                <div className="dsc-value" style={{ color: dayNet >= 0 ? "var(--green)" : "var(--red)" }}>
+                <div className="dsc-value" style={{ color: dayNet >= 0 ? "#059669" : "var(--red)" }}>
                   {dayNet >= 0 ? "+" : "−"}{fmtCur(Math.abs(dayNet))}
                 </div>
               </div>
@@ -2186,6 +2488,7 @@ export default function Savings({ showToast }) {
           activeCycleIdx={activeCycleIdx}
           setActiveCycleIdx={setActiveCycleIdx}
           openModal={openModal}
+          onNewCycle={(c) => { setNewCycleFor(c); setNewCycleAmount(c.customAmount || ""); }}
           setEditAmountModal={setEditAmountModal}
           setNewCustomAmount={setNewCustomAmount}
           setPrintPicker={setPrintPicker}
@@ -2193,10 +2496,19 @@ export default function Savings({ showToast }) {
           setEditTxModal={setEditTxModal}
           setEditTxForm={setEditTxForm}
           setViewCustomer={setViewCustomer}
+          onOpenCustomerDetail={onOpenCustomerDetail}
         />
       ) : (
         <div>
           <button className="back-btn" onClick={() => setViewCustomer(null)}>← Back to accounts</button>
+          <button
+            className="back-btn"
+            data-testid="open-customer-detail"
+            style={{ marginLeft: 8 }}
+            onClick={() => onOpenCustomerDetail?.(viewCustomer.id)}
+          >
+            Customer details
+          </button>
 
           <div className="ledger-hero">
             <div className="lh-left">
@@ -2209,7 +2521,9 @@ export default function Savings({ showToast }) {
                     {fmtCur(viewCustomer.customAmount || 0)} / deposit ✎
                   </button>
                   <span className="hero-chip">
-                    Cycle {getCycles(getCustTx(viewCustomer.id)).length} · {getCycles(getCustTx(viewCustomer.id)).pop().deposits.length}/31
+                    {ledgerCycles.length
+                      ? `Cycle ${ledgerCycles[ledgerCycles.length - 1].number} · ${ledgerCycles[ledgerCycles.length - 1].deposits.length}/31`
+                      : "No cycle yet — start with a deposit"}
                   </span>
                 </div>
               </div>
@@ -2236,6 +2550,7 @@ export default function Savings({ showToast }) {
               <div className="head-actions">
                 <button className="btn-confirm btn-deposit" onClick={() => openModal('deposit', viewCustomer)}>+ Deposit</button>
                 <button className="btn-confirm btn-withdraw" onClick={() => openModal('withdrawal', viewCustomer)}>− Withdraw</button>
+                {ledgerCycles.length > 0 && (
                 <div className="month-nav">
                   <button
                     className="mn-btn"
@@ -2257,19 +2572,36 @@ export default function Savings({ showToast }) {
                     ›
                   </button>
                 </div>
+                )}
               </div>
             </div>
 
             <div className="cycle-strip">
-              {getCycles(getCustTx(viewCustomer.id)).map((cy, i) => {
-                const isActive = ledgerIdx === i;
-                return (
-                  <button key={i} className={`cycle-chip ${cy.complete ? "complete" : ""} ${isActive ? "active" : ""}`} onClick={() => setActiveCycleIdx(i)}>
-                    <span className="cc-num">C{cy.number}</span>
-                    <span className="cc-status">{cy.complete ? "✓ 31" : cy.deposits.length ? `${cy.deposits.length}/31` : "new"}</span>
-                  </button>
-                );
-              })}
+              {ledgerCycles.map((cy, i) => (cy.empty ? (
+                <button
+                  key={`e${cy.number}`}
+                  className={`cycle-chip ${ledgerIdx === i ? "active" : ""}`}
+                  data-testid={`cycle-chip-${cy.number}`}
+                  onClick={() => setActiveCycleIdx(i)}
+                >
+                  <span className="cc-num">C{cy.number}</span>
+                  <span className="cc-status">new</span>
+                </button>
+              ) : (
+                <button key={i} data-testid={`cycle-chip-${cy.number}`} className={`cycle-chip ${cy.complete ? "complete" : ""} ${ledgerIdx === i ? "active" : ""}`} onClick={() => setActiveCycleIdx(i)}>
+                  <span className="cc-num">C{cy.number}</span>
+                  <span className="cc-status">{cy.complete ? "✓ 31" : cy.deposits.length ? `${cy.deposits.length}/31` : "new"}</span>
+                </button>
+              )))}
+              <button
+                className="cycle-chip"
+                data-testid="new-cycle-btn"
+                title="Open another savings cycle"
+                onClick={() => { setNewCycleFor(viewCustomer); setNewCycleAmount(viewCustomer.customAmount || ""); }}
+              >
+                <span className="cc-num">＋</span>
+                <span className="cc-status">New cycle</span>
+              </button>
             </div>
 
             <div className="ledger-scroll">
@@ -2286,11 +2618,13 @@ export default function Savings({ showToast }) {
                   {renderLedgerBody()}
                 </tbody>
                 <tfoot>
+                  {ledgerCycles.length > 0 && (
                   <tr className="cycle-summary-row">
                     <td colSpan="2">Cycle Summary</td>
                     <td style={{ textAlign: "right" }}>Admin: {fmtCur(ledgerCycles[ledgerIdx]?.adminTotal ?? 0)}</td>
                     <td style={{ textAlign: "right" }}>Client: {fmtCur(ledgerCycles[ledgerIdx]?.clientTotal ?? 0)}</td>
                   </tr>
+                  )}
                   <tr className="grand-total-row">
                     <td colSpan="2">All cycles · client balance</td>
                     <td style={{ textAlign: "right" }} className="admin-cell">Admin: {fmtCur(getCycles(getCustTx(viewCustomer.id)).reduce((s, cy) => s + cy.adminTotal, 0))}</td>
@@ -2434,17 +2768,84 @@ export default function Savings({ showToast }) {
 
             <div className="form-group">
               <label>Amount ({currency}) *</label>
-              <input type="number" value={form.amount} onChange={(e) => setF("amount", e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") handleSaveTransaction(e, false); }}  autoFocus />
-              {form.amount && Number(form.amount) > 0 && activeModal.type === "deposit" && (
-                <div className="split-box">
-                  {Number(form.amount) >= (activeModal.customer.customAmount || Number(form.amount)) ? (
-                    <><strong>Auto-Split:</strong> Recorded as <strong>{Math.floor(Number(form.amount) / activeModal.customer.customAmount)} deposits</strong> of {fmtCur(activeModal.customer.customAmount)}.</>
-                  ) : (
-                    <>Recording custom partial deposit of {fmtCur(Number(form.amount))}.</>
-                  )}
-                </div>
-              )}
+              <input type="number" value={form.amount} onChange={(e) => {
+                setF("amount", e.target.value);
+                if (!cycManual) {
+                  setF(
+                    "cycleNo",
+                    preselectCycle(activeModal.customer, getCustTx(activeModal.customer.id), Number(e.target.value) || 0)
+                  );
+                }
+              }} onKeyDown={(e) => { if (e.key === "Enter") handleSaveTransaction(e, false); }}  autoFocus />
+              {form.amount && Number(form.amount) > 0 && activeModal.type === "deposit" && (() => {
+                // Slots preview follows the SELECTED cycle's deposit amount —
+                // the same base the save-time auto-split uses (falling back to
+                // the member's customAmount) — so the calculator updates
+                // whenever another cycle is picked and always matches what
+                // will actually be recorded.
+                const selCycle = depositOpenCycles.find((cy) => (cy.no ?? 0) === (form.cycleNo ?? 0));
+                const prevBase = Number(selCycle?.amount) || Number(activeModal.customer.customAmount) || 0;
+                const prevAmt = Number(form.amount);
+                const prevFull = prevBase > 0 ? Math.floor(prevAmt / prevBase) : 0;
+                const prevRem = prevBase > 0 ? prevAmt % prevBase : 0;
+                return (
+                  <div className="split-box">
+                    {prevBase > 0 && prevAmt >= prevBase ? (
+                      <>
+                        <strong>Auto-Split:</strong> Recorded as{" "}
+                        <strong>
+                          {prevFull} deposit{prevFull === 1 ? "" : "s"}
+                        </strong>{" "}
+                        of {fmtCur(prevBase)}
+                        {prevRem > 0.001 ? ` + 1 of ${fmtCur(prevRem)}` : ""}.
+                      </>
+                    ) : (
+                      <>Recording a single deposit of {fmtCur(prevAmt)}.</>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
+
+            {activeModal.type === "deposit" && depositOpenCycles.length === 0 && (
+              <div className="form-group">
+                <label>Cycle</label>
+                <div
+                  data-testid="first-deposit-hint"
+                  style={{ padding: 8, background: "#eef2ff", border: "1px solid #c7d2fe", borderRadius: 8, fontSize: 12.5, color: "#3730a3" }}
+                >
+                  {normalizeCycles(activeModal.customer).length === 0
+                    ? (getCustTx(activeModal.customer.id).some((t) => t.type === "deposit")
+                        ? "This deposit starts Cycle 1."
+                        : "No cycle yet — this deposit opens Cycle 1.")
+                    : "No open cycle — this deposit opens the next cycle."}
+                </div>
+              </div>
+            )}
+
+            {activeModal.type === "deposit" && depositOpenCycles.length > 0 && (
+              <div className="form-group">
+                <label>Cycle</label>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }} data-testid="deposit-cycle-picker">
+                  {depositOpenCycles.map((cy) => {
+                    const key = cy.no ?? 0;
+                    const isActive = form.cycleNo != null && form.cycleNo === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        className={`cycle-chip ${isActive ? "active" : ""}`}
+                        data-testid={`deposit-cycle-${key}`}
+                        onClick={() => { setF("cycleNo", key); setCycManual(true); }}
+                      >
+                        <span className="cc-num">{cy.legacy ? `C${cy.labelNo}` : `C${cy.no}`}</span>
+                        <span className="cc-status">{cy.count}/31 · {fmtCur(cy.amount)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             <div className="form-group">
               <label>Date *</label>
@@ -2498,28 +2899,143 @@ export default function Savings({ showToast }) {
             <div className="modal-head">
               <h2 id="cutConfirmTitle" style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <Icon name="minus" size={18} />
-                Withdraw full balance?
+                {cutConfirm.mode === "partial" ? "Withdraw — handle the remaining cut?" : "Withdraw full balance?"}
               </h2>
             </div>
             <div className="cut-facts">
               <div className="cut-fact">
-                <div className="l">Full balance</div>
+                <div className="l">{cutConfirm.mode === "partial" ? "Balance" : "Full balance"}</div>
                 <div className="v">{fmtCur(cutConfirm.balance)}</div>
               </div>
               <div className="cut-fact">
-                <div className="l">Admin's cut</div>
-                <div className="v cut">{fmtCur(cutConfirm.cut)}</div>
+                {cutConfirm.mode === "partial" ? (
+                  <>
+                    <div className="l">Sweep to admin</div>
+                    <div className="v cut">{fmtCur(cutConfirm.residual ?? 0)}</div>
+                  </>
+                ) : (
+                  <>
+                    <div className="l">Admin's cut{cutConfirm.cuts?.length > 1 ? "s" : ""}</div>
+                    <div className="v cut">{fmtCur(cutConfirm.cut)}</div>
+                  </>
+                )}
               </div>
+              {cutConfirm.cuts?.length > 1 && (
+                <div data-testid="cut-confirm-list" style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 6 }}>
+                  {cutConfirm.cuts.map((ct, i) => (
+                    <div key={i} style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5, color: "var(--text-subtle)" }}>
+                      <span>{ct.label} · {ct.count}/31</span>
+                      <span style={{ fontWeight: 700 }}>{fmtCur(ct.amount)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
             <div className="cut-actions">
               <button className="cut-btn cut-btn-primary" data-testid="cut-include" onClick={() => confirmCut(true)} disabled={submitting}>
-                {submitting ? "..." : `Deduct admin's cut — pay ${fmtCur(cutConfirm.payout)}`}
+                {submitting ? "..." : cutConfirm.mode === "partial"
+                  ? `Deduct ${fmtCur(cutConfirm.residual ?? 0)} to admin's income`
+                  : `Deduct admin's cut — pay ${fmtCur(cutConfirm.payout)}`}
               </button>
               <button className="cut-btn cut-btn-secondary" data-testid="cut-exclude" onClick={() => confirmCut(false)} disabled={submitting}>
-                {submitting ? "..." : `Don't deduct admin's cut — pay ${fmtCur(cutConfirm.balance)}`}
+                {submitting ? "..." : cutConfirm.mode === "partial"
+                  ? `Don't deduct — leave ${fmtCur(cutConfirm.residual ?? 0)} in savings`
+                  : `Don't deduct admin's cut — pay ${fmtCur(cutConfirm.balance)}`}
               </button>
               <button className="cut-btn cut-btn-ghost" onClick={cancelCutConfirm} disabled={submitting}>
                 Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* First-cycle custom amount gate — the deposit waits until it's set */}
+      {amountPrompt && (
+        <div className="overlay" style={{ zIndex: 1300 }}>
+          <div
+            className="modal"
+            data-testid="customamount-prompt"
+            role="alertdialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-head">
+              <h2 style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <Icon name="edit" size={18} />
+                Set custom amount first
+              </h2>
+            </div>
+            <p style={{ fontSize: 13.5, color: "var(--text-subtle, #64748b)", marginBottom: 12, lineHeight: 1.5 }}>
+              This deposit opens Cycle 1 for this member. Set the amount per deposit — the deposit splits by it and
+              later deposits follow it.
+            </p>
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              autoFocus
+              data-testid="customamount-input"
+              placeholder="Amount per deposit (e.g. 50)"
+              value={amountPromptVal}
+              onChange={(e) => setAmountPromptVal(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && confirmAmountPrompt()}
+              style={{ width: "100%" }}
+            />
+            <div className="cut-actions" style={{ marginTop: 14 }}>
+              <button
+                className="cut-btn cut-btn-primary"
+                data-testid="customamount-confirm"
+                onClick={confirmAmountPrompt}
+                disabled={submitting}
+              >
+                {submitting ? "..." : "Save & continue deposit"}
+              </button>
+              <button
+                className="cut-btn cut-btn-ghost"
+                onClick={() => { setAmountPrompt(null); setAmountPromptVal(""); }}
+                disabled={submitting}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* New savings cycle — amount per deposit, up to 3 open at once */}
+      {newCycleFor && (
+        <div className="overlay" style={{ zIndex: 1300 }} onClick={() => setNewCycleFor(null)}>
+          <div className="modal" data-testid="new-cycle-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head">
+              <h2>＋ New savings cycle</h2>
+              <button className="modal-x" onClick={() => setNewCycleFor(null)}>✕</button>
+            </div>
+            <div className="form-group">
+              <label>Amount per deposit (GHS) *</label>
+              <input
+                type="number"
+                value={newCycleAmount}
+                onChange={(e) => setNewCycleAmount(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter") handleNewCycle(); }}
+                autoFocus
+                data-testid="new-cycle-amount"
+              />
+            </div>
+            <p style={{ fontSize: 12.5, color: "var(--text-subtle)", margin: "0 0 4px" }}>
+              Up to 3 cycles can run side by side — each with its own amount and its own
+              31st-deposit cut. Deposits into this cycle follow the amount below.
+            </p>
+            <div className="modal-actions" style={{ display: "flex", gap: 10, marginTop: 16 }}>
+              <button className="btn-cancel" style={{ flex: 1 }} onClick={() => setNewCycleFor(null)}>Cancel</button>
+              <button
+                className="btn-confirm btn-deposit"
+                style={{ flex: 1.2 }}
+                data-testid="new-cycle-confirm"
+                onClick={handleNewCycle}
+                disabled={submitting}
+              >
+                {submitting ? "…" : "Open cycle"}
               </button>
             </div>
           </div>
@@ -2601,6 +3117,7 @@ function SavingsMemberMobile({
   activeCycleIdx,
   setActiveCycleIdx,
   openModal,
+  onNewCycle,
   setEditAmountModal,
   setNewCustomAmount,
   setPrintPicker,
@@ -2608,19 +3125,44 @@ function SavingsMemberMobile({
   setEditTxModal,
   setEditTxForm,
   setViewCustomer,
+  onOpenCustomerDetail,
 }) {
   const [mPeriod, setMPeriod] = useState("all"); // all | week | month | last | custom
   const [mFrom, setMFrom] = useState("");
   const [mTo, setMTo] = useState("");
   const [mDay, setMDay] = useState(null);
 
-  const cycles = getCycles(custTx);
+  const allRuns = getCycles(custTx);
+  // Pre-cycles history feeds the balances; it shows as chips only while the
+  // member has no cycle records yet (history-only display — same rule as the
+  // desktop member view above). Zeroing the legacy sums when shown keeps the
+  // totals single-counted: the runs then live inside `cycles`.
+  const legacyRuns = allRuns.filter((r) => r.legacy);
+  const showHistoryCycles = normalizeCycles(viewCustomer).length === 0;
+  const legacyClient = showHistoryCycles ? 0 : legacyRuns.reduce((s, cy) => s + cy.clientTotal, 0);
+  const legacyAdmin = showHistoryCycles ? 0 : legacyRuns.reduce((s, cy) => s + cy.adminTotal, 0);
+  const realCycles = allRuns.filter((r) => !r.legacy || showHistoryCycles);
+  const emptyCycles = normalizeCycles(viewCustomer)
+    .filter((c) => !realCycles.some((r) => r.number === c.no))
+    .map((c) => ({
+      number: c.no,
+      deposits: [],
+      withdrawals: [],
+      complete: false,
+      empty: true,
+      clientTotal: 0,
+      adminTotal: 0,
+      amount: c.amount,
+      openedAt: c.openedAt,
+    }));
+  // Ordered by cycle number — Cycle 3 can never render before Cycle 2.
+  const cycles = [...realCycles, ...emptyCycles].sort((a, b) => a.number - b.number);
   let idx = activeCycleIdx;
   if (idx === null || idx === undefined || idx < 0 || idx >= cycles.length) idx = cycles.length - 1;
   const cy = cycles[idx] || { deposits: [], withdrawals: [], number: 1, clientTotal: 0, adminTotal: 0, complete: false };
   const pct = Math.round((cy.deposits.length / CYCLE_SIZE) * 100);
-  const clientAll = cycles.reduce((s, c) => s + c.clientTotal, 0) + openingBalanceOf(custTx);
-  const adminAll = cycles.reduce((s, c) => s + c.adminTotal, 0);
+  const clientAll = cycles.reduce((s, c) => s + c.clientTotal, 0) + legacyClient + openingBalanceOf(custTx);
+  const adminAll = cycles.reduce((s, c) => s + c.adminTotal, 0) + legacyAdmin;
 
   /* ── entries of the selected cycle with running client balance ── */
   const combined = [
@@ -2729,6 +3271,14 @@ function SavingsMemberMobile({
   return (
     <div className="sm-page">
       <button className="back-btn" onClick={() => setViewCustomer(null)}>← Back to accounts</button>
+      <button
+        className="back-btn"
+        data-testid="open-customer-detail"
+        style={{ marginLeft: 8 }}
+        onClick={() => onOpenCustomerDetail?.(viewCustomer.id)}
+      >
+        Customer details
+      </button>
 
       {/* ── hero ── */}
       <section className="sm-hero">
@@ -2772,9 +3322,26 @@ function SavingsMemberMobile({
       {memberTab === "grid" && (
         <>
           <div className="sm-strip">
-            {cycles.map((c, i) => (
+            {(() => {
+              const shown = new Set(cycles.map((c) => c.number));
+              const empties = normalizeCycles(viewCustomer)
+                .filter((c) => !shown.has(c.no))
+                .map((c) => ({ number: c.no, deposits: [], complete: false, empty: true }));
+              return [...cycles, ...empties];
+            })().map((c, i) => (c.empty ? (
+              <button
+                key={`e${c.number}`}
+                className={`sm-cchip ${i === idx ? "active" : ""}`}
+                data-testid={`cycle-chip-${c.number}`}
+                onClick={() => setActiveCycleIdx(i)}
+              >
+                <span className="cc-num">C{c.number}</span>
+                <span className="cc-sub">new</span>
+              </button>
+            ) : (
               <button
                 key={i}
+                data-testid={`cycle-chip-${c.number}`}
                 className={`sm-cchip ${c.complete ? "complete" : ""} ${i === idx ? "active" : ""}`}
                 onClick={() => setActiveCycleIdx(i)}
               >
@@ -2783,7 +3350,15 @@ function SavingsMemberMobile({
                   {c.complete ? "✓ 31" : c.deposits.length ? `${c.deposits.length}/31` : "new"}
                 </span>
               </button>
-            ))}
+            )))}
+            <button
+              className="sm-cchip"
+              data-testid="new-cycle-btn"
+              onClick={() => onNewCycle(viewCustomer)}
+            >
+              <span className="cc-num">＋</span>
+              <span className="cc-sub">New cycle</span>
+            </button>
           </div>
 
           {/* cycle summary card + 31-segment bar */}
@@ -2791,11 +3366,17 @@ function SavingsMemberMobile({
             <div className="sm-cc-head">
               <div>
                 <div className="sm-cc-title">
-                  Cycle {cy.number}
-                  {cy.complete ? " · complete" : ""}
+                  {cycles.length ? (
+                    <>
+                      Cycle {cy.number}
+                      {cy.complete ? " · complete" : ""}
+                    </>
+                  ) : (
+                    "No cycle yet"
+                  )}
                 </div>
                 <div className="sm-cc-sub">
-                  {cy.deposits.length} of {CYCLE_SIZE} deposits
+                  {cycles.length ? `${cy.deposits.length} of ${CYCLE_SIZE} deposits` : "Start with the first deposit"}
                 </div>
               </div>
               <div className="sm-cc-pct">{pct}%</div>

@@ -52,7 +52,7 @@ export default function MemberSelect({
     return list.filter((c) => {
       const name = (c.name || "").toLowerCase();
       const mid = (c.memberId || "").toLowerCase();
-      const phone = (c.phone || "").replace(/\s/g, "");
+      const phone = String(c.phone ?? "").replace(/\s/g, "");
       return name.includes(q) || mid.includes(q) || (qDigits && phone.includes(qDigits));
     });
   }, [list, query]);

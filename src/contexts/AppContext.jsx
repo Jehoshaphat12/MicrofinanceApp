@@ -4,7 +4,8 @@ import { generateSchedule } from '../utils/loanEngine';
 import { validateInstallmentPayment, allocationFor, toPesewas, fromPesewas, sortByPeriod } from '../utils/paymentRules';
 import { fmtCur } from '../utils/formatters';
 import { logAction } from '../utils/auditLog';
-import { getCycleState, CYCLE_SIZE } from '../utils/savingsCycles';
+import { getCycleState, CYCLE_SIZE, openCyclesFor, routeCycle, cycleIdOf, nextCycleNo, normalizeCycles, planWithdrawalAttach } from '../utils/savingsCycles';
+import { planImport } from '../utils/importMembers';
 import { feeOf } from '../utils/processingFee';
 
 const AppContext = createContext();
@@ -15,6 +16,7 @@ const makeReceiptNo = () =>
 
 export function AppProvider({ children }) {
   const [customers, setCustomers]               = useState([]);
+  const [loanCustomers, setLoanCustomers]       = useState([]);
   const [loans, setLoans]                       = useState([]);
   const [employees, setEmployees]               = useState([]);
   const [income, setIncome]                     = useState([]);
@@ -35,6 +37,31 @@ export function AppProvider({ children }) {
     ? arr.map(x => (x.id === rec.id ? rec : x))
     : [rec, ...arr];
 };
+
+  // loadAllData({ silent: true }) refreshes data without flipping the page into the spinner
+  const loadAllData = async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
+    const [cRes, lRes, eRes, iRes, xRes, sRes, sTxRes, shTxRes, lpRes, csRes, paRes, lcRes] = await Promise.allSettled([
+      pb.getCustomers(), pb.getLoans(), pb.getEmployees(),
+      pb.getIncome(), pb.getExpenses(), pb.getSettings(),
+      pb.getSavingsTransactions(), pb.getShareTransactions(), pb.getAllLoanPayments(),
+      pb.getCashSessions(), pb.getPendingApprovals(), pb.getLoanCustomers(),
+    ]);
+    if (cRes.status  === 'fulfilled' && cRes.value.success)    setCustomers(cRes.value.data);
+    if (lcRes.status === 'fulfilled' && lcRes.value.success)   setLoanCustomers(lcRes.value.data);
+    if (lRes.status  === 'fulfilled' && lRes.value.success)    setLoans(lRes.value.data);
+    if (eRes.status  === 'fulfilled' && eRes.value.success)    setEmployees(eRes.value.data);
+    if (iRes.status  === 'fulfilled' && iRes.value.success)    setIncome(iRes.value.data);
+    if (xRes.status  === 'fulfilled' && xRes.value.success)    setExpenses(xRes.value.data);
+    // Settings: only update if we got a real record (don't null it out if call fails)
+    if (sRes.status  === 'fulfilled' && sRes.value.success && sRes.value.data) setSettings(sRes.value.data);
+    if (sTxRes.status === 'fulfilled' && sTxRes.value.success) setSavingsTx(sTxRes.value.data);
+    if (shTxRes.status === 'fulfilled' && shTxRes.value.success) setShareTx(shTxRes.value.data);
+    if (lpRes.status === 'fulfilled' && lpRes.value.success) setLoanPayments(lpRes.value.data);
+    if (csRes.status === 'fulfilled' && csRes.value.success) setCashSessions(csRes.value.data);
+    if (paRes.status === 'fulfilled' && paRes.value.success) setPendingApprovals(paRes.value.data);
+    setLoading(false);
+  };
 
   // ── Bootstrap ────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -94,30 +121,6 @@ export function AppProvider({ children }) {
     };
   }, []);
 
-  // loadAllData({ silent: true }) refreshes data without flipping the page into the spinner
-  const loadAllData = async ({ silent = false } = {}) => {
-    if (!silent) setLoading(true);
-    const [cRes, lRes, eRes, iRes, xRes, sRes, sTxRes, shTxRes, lpRes, csRes, paRes] = await Promise.allSettled([
-      pb.getCustomers(), pb.getLoans(), pb.getEmployees(),
-      pb.getIncome(), pb.getExpenses(), pb.getSettings(),
-      pb.getSavingsTransactions(), pb.getShareTransactions(), pb.getAllLoanPayments(),
-      pb.getCashSessions(), pb.getPendingApprovals(),
-    ]);
-    if (cRes.status  === 'fulfilled' && cRes.value.success)    setCustomers(cRes.value.data);
-    if (lRes.status  === 'fulfilled' && lRes.value.success)    setLoans(lRes.value.data);
-    if (eRes.status  === 'fulfilled' && eRes.value.success)    setEmployees(eRes.value.data);
-    if (iRes.status  === 'fulfilled' && iRes.value.success)    setIncome(iRes.value.data);
-    if (xRes.status  === 'fulfilled' && xRes.value.success)    setExpenses(xRes.value.data);
-    // Settings: only update if we got a real record (don't null it out if call fails)
-    if (sRes.status  === 'fulfilled' && sRes.value.success && sRes.value.data) setSettings(sRes.value.data);
-    if (sTxRes.status === 'fulfilled' && sTxRes.value.success) setSavingsTx(sTxRes.value.data);
-    if (shTxRes.status === 'fulfilled' && shTxRes.value.success) setShareTx(shTxRes.value.data);
-    if (lpRes.status === 'fulfilled' && lpRes.value.success) setLoanPayments(lpRes.value.data);
-    if (csRes.status === 'fulfilled' && csRes.value.success) setCashSessions(csRes.value.data);
-    if (paRes.status === 'fulfilled' && paRes.value.success) setPendingApprovals(paRes.value.data);
-    setLoading(false);
-  };
-
   // ── Auth ──────────────────────────────────────────────────────────────────────
   const login = async (u, p) => {
     const r = await pb.login(u, p);
@@ -145,7 +148,7 @@ export function AppProvider({ children }) {
     // Booked as a special "opening" transaction: member balance yes, cash no.
     const opening = Number(d.openingBalance);
     let txDone = false;
-    if (d.registry === 'savings' && opening > 0) {
+    if (opening > 0) {
       const today = new Date().toISOString().slice(0, 10);
       const tx = await pb.createSavingsTransaction({
         customerId: rec.id, memberId: rec.memberId, customerName: rec.name,
@@ -166,12 +169,96 @@ export function AppProvider({ children }) {
       const all = await pb.getSavingsTransactions();
       if (all.success) setSavingsTx(all.data);
     }
-    await logAction('CUSTOMER_CREATED', 'customers', rec.id, { name: d.name, memberId: d.memberId, registry: d.registry || 'both', opening: opening > 0 ? opening : 0 });
+    await logAction('CUSTOMER_CREATED', 'customers', rec.id, { name: d.name, memberId: d.memberId, book: 'savings', opening: opening > 0 ? opening : 0 });
+    return { success: true, data: rec };
+  };
+  // ── Bulk import from an old copy of the app (Settings → file upload) ──
+  // planImport owns the rules: skip when phone AND name both match an
+  // existing member; keep a free old memberId, otherwise assign the next
+  // M-###. Each row reuses addCustomer, so the old balance books as an
+  // opening transaction (books stay balanced) and every member is audited.
+  const importOldCustomers = async (rows) => {
+    const fresh = await pb.getCustomers();
+    const list = (fresh.success ? fresh.data : customers) || [];
+    const plan = planImport(rows, list);
+    let failed = 0;
+    for (const row of plan.toImport) {
+      const r = await addCustomer({
+        name: row.name,
+        phone: String(row.phone || ""),
+        memberId: row.finalMemberId,
+        registry: "savings",
+        joined: row.joined || new Date().toISOString().slice(0, 10),
+        status: row.status === "inactive" ? "inactive" : "active",
+        address: row.address || "",
+        nationalId: row.nationalId || "",
+        nextOfKin: row.nextOfKin || "",
+        ...(Number(row.customAmount) > 0 ? { customAmount: Number(row.customAmount) } : {}),
+        openingBalance: Number(row.savings) || 0,
+      });
+      if (r.success) list.push(r.data); // same-file duplicates dedupe too
+      else failed += 1;
+    }
+    const imported = plan.toImport.length - failed;
+    await logAction("CUSTOMERS_IMPORTED", "customers", "", { imported, skipped: plan.skipped, failed });
+    return { success: failed === 0, imported, skipped: plan.skipped, failed };
+  };
+
+  // Loan Customers book — own collection, own L- sequence, no savings side.
+  const addLoanCustomer  = async (d, f=null) => {
+    const payload = { ...d };
+    const r = await pb.createLoanCustomer(payload, f);
+    if (!r.success) return r;
+    const rec = r.data;
+    setLoanCustomers(p => [rec, ...p]);
+    await logAction('CUSTOMER_CREATED', 'loan_customers', rec.id, { name: d.name, memberId: d.memberId, book: 'loan' });
     return { success: true, data: rec };
   };
   const updateCustomer   = async (id, d, f=null) => { const r = await pb.updateCustomer(id, d, f); if (r.success) setCustomers(p => p.map(c => c.id===id ? r.data : c)); return r; };
-  const deactivateCustomer = async (id) => { const c = customers.find(x=>x.id===id); const r = await pb.updateCustomer(id, { status: 'inactive' }); if (r.success) { setCustomers(p => p.map(c => c.id===id ? {...c, status:'inactive'} : c)); await logAction('CUSTOMER_DEACTIVATED', 'customers', id, { name: c?.name }); } return r; };
-  const reactivateCustomer = async (id) => { const c = customers.find(x=>x.id===id); const r = await pb.updateCustomer(id, { status: 'active' }); if (r.success) { setCustomers(p => p.map(c => c.id===id ? {...c, status:'active'} : c)); await logAction('CUSTOMER_REACTIVATED', 'customers', id, { name: c?.name }); } return r; };
+  const updateLoanCustomer = async (id, d, f=null) => { const r = await pb.updateLoanCustomer(id, d, f); if (r.success) setLoanCustomers(p => p.map(c => c.id===id ? r.data : c)); return r; };
+  const deactivateCustomer = async (id, book = 'savings') => {
+    if (book === 'loan') {
+      const c = loanCustomers.find(x=>x.id===id);
+      const r = await pb.updateLoanCustomer(id, { status: 'inactive' });
+      if (r.success) { setLoanCustomers(p => p.map(x => x.id===id ? {...x, status:'inactive'} : x)); await logAction('CUSTOMER_DEACTIVATED', 'loan_customers', id, { name: c?.name }); }
+      return r;
+    }
+    const c = customers.find(x=>x.id===id); const r = await pb.updateCustomer(id, { status: 'inactive' }); if (r.success) { setCustomers(p => p.map(c => c.id===id ? {...c, status:'inactive'} : c)); await logAction('CUSTOMER_DEACTIVATED', 'customers', id, { name: c?.name }); } return r;
+  };
+  const reactivateCustomer = async (id, book = 'savings') => {
+    if (book === 'loan') {
+      const c = loanCustomers.find(x=>x.id===id);
+      const r = await pb.updateLoanCustomer(id, { status: 'active' });
+      if (r.success) { setLoanCustomers(p => p.map(x => x.id===id ? {...x, status:'active'} : x)); await logAction('CUSTOMER_REACTIVATED', 'loan_customers', id, { name: c?.name }); }
+      return r;
+    }
+    const c = customers.find(x=>x.id===id); const r = await pb.updateCustomer(id, { status: 'active' }); if (r.success) { setCustomers(p => p.map(c => c.id===id ? {...c, status:'active'} : c)); await logAction('CUSTOMER_REACTIVATED', 'customers', id, { name: c?.name }); } return r;
+  };
+  // Permanent delete (only offered on already-deactivated members). Money
+  // records block it — orphaned transactions would corrupt derived balances.
+  const deleteCustomerRecord = async (id, book = 'savings') => {
+    if (book === 'loan') {
+      const c = loanCustomers.find(x=>x.id===id);
+      if (!c) return { success: false, error: 'Customer not found' };
+      if (c.status === 'active') return { success: false, error: 'Deactivate the customer first' };
+      const held = loans.filter(l => l.customerId === id);
+      if (held.length) return { success: false, error: `Cannot delete — ${c.name} has ${held.length} loan record${held.length>1?'s':''} on file` };
+      const r = await pb.deleteLoanCustomer(id);
+      if (r.success) { setLoanCustomers(p => p.filter(x => x.id!==id)); await logAction('CUSTOMER_DELETED', 'loan_customers', id, { name: c.name, memberId: c.memberId }); }
+      return r;
+    }
+    const c = customers.find(x=>x.id===id);
+    if (!c) return { success: false, error: 'Customer not found' };
+    if (c.status === 'active') return { success: false, error: 'Deactivate the customer first' };
+    const txs = savingsTransactions.filter(t => t.customerId === id);
+    const shx = shareTransactions.filter(t => t.customerId === id);
+    if (txs.length || shx.length) {
+      return { success: false, error: `Cannot delete — ${c.name} has ${txs.length} savings and ${shx.length} share transaction${(txs.length+shx.length)>1?'s':''} on file` };
+    }
+    const r = await pb.deleteCustomer(id);
+    if (r.success) { setCustomers(p => p.filter(x => x.id!==id)); await logAction('CUSTOMER_DELETED', 'customers', id, { name: c.name, memberId: c.memberId }); }
+    return r;
+  };
 
   // ── Loans ─────────────────────────────────────────────────────────────────────
   const addLoan    = async (d) => { const r = await pb.createLoan(d); if (r.success) setLoans(p => upsertById(p, r.data)); return r; };
@@ -514,22 +601,104 @@ export function AppProvider({ children }) {
 
 
     // ── Savings ───────────────────────────────────────────────────────────────────
-  const recordSavingsDeposit = async (customerId, amount, description, date) => {
+  // ── Old withdrawals → cycle placement (self-heal, per member) ──
+  // History is NEVER converted into cycle records any more — the first
+  // deposit opens a fresh Cycle 1 instead (see recordSavingsDeposit). The
+  // only repair left: withdrawals recorded before cycle tagging
+  // (cycleId = 0) on members who DO have records get attached to the cycle
+  // active on their date. Writes only cycleId on transactions — never
+  // amounts or balances, never customers.cycles.
+  const ensureCyclesForCustomer = async (customerId, opts = {}) => {
+    const { reload = true, customer: preCustomer, custTx: preTx } = opts;
+    try {
+      let c = preCustomer || ((await pb.getCustomers()).data || []).find((x) => x.id === customerId);
+      if (!c) return { success: false, error: 'Customer not found', converted: 0 };
+      let custTx =
+        preTx || ((await pb.getSavingsTransactions()).data || []).filter((t) => t.customerId === customerId);
+      const attach = planWithdrawalAttach(c, custTx);
+      if (!attach) return { success: true, converted: 0, tagged: 0, customer: c, custTx };
+      for (const p of attach.patches) {
+        const r = await pb.updateSavingsTransaction(p.id, { cycleId: p.cycleId });
+        if (!r.success) return { success: false, error: r.error || 'Could not tag cycle history', converted: 0 };
+        const t = custTx.find((x) => x.id === p.id);
+        if (t) t.cycleId = p.cycleId; // caller's list stays in sync (same object refs)
+      }
+      if (reload) await loadAllData({ silent: true });
+      return { success: true, converted: 0, tagged: attach.patches.length, customer: c, custTx };
+    } catch (e) {
+      return { success: false, error: e.message, converted: 0 };
+    }
+  };
+
+  const recordSavingsDeposit = async (customerId, amount, description, date, opts = {}) => {
     try {
       // Fresh read per chunk: the auto-split loop runs several saves inside one
       // submit, and the React state closure would otherwise re-use a stale balance.
       const c = ((await pb.getCustomers()).data || []).find(x => x.id === customerId);
       if (!c) return { success: false, error: 'Customer not found' };
 
-      // Which slot is this deposit in the member's current cycle?
-      // (fresh fetch: React state can lag mid multi-slot auto-split)
+      // Fresh fetch: React state can lag mid multi-slot auto-split.
       const txList = (await pb.getSavingsTransactions()).data || [];
-      const cyc = getCycleState(txList.filter(t => t.customerId === customerId));
-      const isAdminCut = cyc.slotsInCycle === CYCLE_SIZE - 1; // this deposit is slot #31
+      const custTx = txList.filter(t => t.customerId === customerId);
 
-      // If it's the 31st deposit, it does NOT go to the client's savings.
-      // Balance is derived from transactions — the same number every screen shows.
-      const newBal = isAdminCut ? cyc.txBalance : cyc.txBalance + Number(amount);
+      // Attach repair for members who already have records (untagged
+      // withdrawals → the cycle active on their date). No history conversion —
+      // a member without records starts a FRESH Cycle 1 below.
+      const conv = await ensureCyclesForCustomer(customerId, { reload: false, customer: c, custTx });
+      if (!conv.success) return { success: false, error: conv.error };
+
+      // FIRST cycle ever: the custom amount must exist before a cycle can
+      // open — the deposit splits by it and the cycle records it as the slot
+      // size. The UIs collect it in a prompt and re-submit; this is the guard.
+      if (normalizeCycles(c).length === 0 && !(Number(c.customAmount) > 0)) {
+        return { success: false, needsCustomAmountConfirm: true };
+      }
+
+      // Route to the picked cycle. A cycle that filled up mid auto-split falls
+      // back to hybrid routing: amount match → first open cycle → nothing.
+      const picked = opts.cycleNo != null && Number(opts.cycleNo) > 0 ? Number(opts.cycleNo) : null;
+      const openNow = openCyclesFor(c, custTx);
+      const pickedOpen = picked != null && openNow.some(cy => cy.no === picked);
+      let cycleNo = routeCycle(c, custTx, amount, pickedOpen ? picked : null);
+
+      // No open cycle → THIS deposit opens the next one. The FIRST cycle a
+      // member ever gets opens at their customAmount (the guard above makes
+      // sure it exists; the save path sizes the deposit chunks by it too);
+      // after a completed cycle the next deposit opens the following one at
+      // the deposit amount (unchanged — later cycles are set via New cycle).
+      let openedCycle = null;
+      if (cycleNo == null) {
+        const no = nextCycleNo(c, custTx);
+        const slot = normalizeCycles(c).length === 0 && Number(c.customAmount) > 0
+          ? Number(c.customAmount)
+          : Number(amount) || 0;
+        const cycles = [...normalizeCycles(c), { no, amount: slot, status: 'open', openedAt: new Date().toISOString() }];
+        const ur = await pb.updateCustomer(customerId, { cycles });
+        if (!ur.success) return ur;
+        // PocketBase silently DROPS unknown fields: if `customers.cycles`
+        // doesn't exist in the schema yet, the cycle would never persist and
+        // every deposit would fall back to flat uncycled history (rows 1..N
+        // with no chips). Fail loudly instead of recording a broken cycle.
+        if (!Array.isArray(ur.data?.cycles)) {
+          return {
+            success: false,
+            error: 'Schema out of date: the "cycles" field is missing on customers — run the PocketBase updater (update-pocketbase-schema) first.',
+          };
+        }
+        c.cycles = cycles;
+        cycleNo = no;
+        openedCycle = { no, amount: slot };
+      }
+
+      // Which slot is this deposit in the ROUTED cycle? (that cycle's 31st
+      // deposit is the admin cut — auto-split sizes chunks to the cycle amount)
+      const cycleTx = custTx.filter(t => cycleIdOf(t) === (cycleNo ?? 0));
+      const cyc = getCycleState(cycleTx);
+      const isAdminCut = cyc.slotsInCycle === CYCLE_SIZE - 1; // slot #31 of this cycle
+
+      // The balance always comes from EVERY transaction — one account balance.
+      const acct = getCycleState(custTx);
+      const newBal = isAdminCut ? acct.txBalance : acct.txBalance + Number(amount);
       
       if (!isAdminCut) {
         const r = await pb.updateCustomer(customerId, { savings: newBal });
@@ -547,7 +716,8 @@ export function AppProvider({ children }) {
         date: date || new Date().toISOString().split('T')[0],
         balanceAfter: newBal, 
         performedBy: user?.id ?? '', 
-        performedByName: user?.name ?? user?.username ?? 'Unknown' 
+        performedByName: user?.name ?? user?.username ?? 'Unknown',
+        ...(cycleNo ? { cycleId: cycleNo } : {})
       });
 
       // NEW: Add the admin cut to the income collection
@@ -564,9 +734,14 @@ export function AppProvider({ children }) {
         setCustomers(p => p.map(x => x.id === customerId ? { ...x, savings: newBal } : x));
       }
       
-      await logAction('SAVINGS_DEPOSIT', 'savings_transactions', customerId, { amount, newBalance: newBal, isAdminCut, customer: c?.name });
+      await logAction('SAVINGS_DEPOSIT', 'savings_transactions', customerId, { amount, newBalance: newBal, isAdminCut, openedCycle: openedCycle?.no, customer: c?.name });
       await loadAllData({ silent: true });
-      return { success: true, newBalance: newBal, isAdminCut };
+      return {
+        success: true,
+        newBalance: newBal,
+        isAdminCut,
+        ...(openedCycle ? { openedCycle, warning: `Cycle ${openedCycle.no} opened at ${fmtCur(openedCycle.amount)} per deposit` } : {}),
+      };
     } catch (e) { return { success: false, error: e.message }; }
   };
 
@@ -575,29 +750,67 @@ export function AppProvider({ children }) {
       const c = customers.find(x => x.id === customerId);
       if (!c) return { success: false, error: 'Customer not found' };
 
-      // Cycle-aware cut: one slot — configured amount, else the cycle's first actual deposit
+      // Reservation = the SUM of every open cycle's slot amount. Members with
+      // no open cycle (pre-cycles history included) reserve nothing — their
+      // balance is fully available until a cycle opens.
       const txList = (await pb.getSavingsTransactions()).data || [];
-      const cyc = getCycleState(txList.filter(t => t.customerId === customerId));
+      const custTx = txList.filter(t => t.customerId === customerId);
+      const cyc = getCycleState(custTx);
+      const openCuts = openCyclesFor(c, custTx);
       // Validate against the transaction-derived balance — the exact number the hero
       // shows. The raw savings field can drift on imported/legacy data; the screen
       // must never disagree with what is actually withdrawable.
       const balance = cyc.txBalance;
-      const cut = cyc.inCycle ? (Number(c.customAmount) > 0 ? Number(c.customAmount) : (cyc.firstDep || 0)) : 0;
+      const cut = openCuts.reduce((sum, cy) => sum + (Number(cy.amount) || 0), 0);
       const available = Math.max(0, balance - cut);
       const typed = Number(amount);
+      // Cycle-view withdrawals carry the cycle the member had open; teller /
+      // approval paths pass none and keep the original (untagged) behaviour.
+      const cycleNo = Number(opts.cycleNo) > 0 ? Number(opts.cycleNo) : null;
+      const cycleTag = cycleNo ? { cycleId: cycleNo } : {};
       const isFullBalance = balance > 0 && Math.abs(typed - balance) < 0.001;
       // ANY full-balance request on an open cycle asks the admin about the cut
-      const promptable = isFullBalance && cyc.inCycle && cut > 0;
+      const promptable = isFullBalance && openCuts.length > 0 && cut > 0;
+      // Cut-zone partial (member view only): the payout would leave the
+      // reserved cut as the only money behind (balance − typed ≤ cut) without
+      // being a full-balance request — the admin decides whether what's left
+      // sweeps to admin income or stays in the cycle as client balance.
+      const partialZone =
+        cycleNo != null && cut > 0 && balance - cut > 0.001 &&
+        typed >= balance - cut - 0.001 && typed < balance - 0.001;
+      const cutsList = openCuts.map(cy => ({
+        label: cy.legacy ? `Cycle ${cy.labelNo}` : `Cycle ${cy.no}`,
+        amount: Number(cy.amount) || 0,
+        count: cy.count,
+      }));
 
       // Full-balance request on an open cycle: the admin decides about the cut
       if (promptable && opts.includeCut == null) {
-        return { success: false, needsCutConfirm: true, cut, balance, payout: balance - cut, slotsInCycle: cyc.slotsInCycle };
+        return {
+          success: false, needsCutConfirm: true, mode: 'full', cycleNo, cut, balance, payout: balance - cut, slotsInCycle: cyc.slotsInCycle,
+          cuts: cutsList,
+        };
+      }
+
+      // Cut-zone partial: pay the typed amount; the remainder is the question
+      if (partialZone && opts.includeCut == null) {
+        return {
+          success: false, needsCutConfirm: true, mode: 'partial', cycleNo, cut, balance,
+          residual: balance - typed, payout: typed, slotsInCycle: cyc.slotsInCycle,
+          cuts: cutsList,
+        };
       }
 
       // Anything above the available balance stays protected
       // (6–30 slot full withdrawals keep being blocked by the reservation)
-      if (typed > available + 0.001 && !(promptable && opts.includeCut != null)) {
-        return { success: false, error: `Insufficient available balance. ${fmtCur(cut)} is reserved for admin's cut until the 31st deposit.` };
+      const sanctioned = (promptable || partialZone) && opts.includeCut != null;
+      if (typed > available + 0.001 && !sanctioned) {
+        return {
+          success: false,
+          error: cut > 0
+            ? `Insufficient available balance. ${fmtCur(cut)} is reserved for admin's cut until the 31st deposit.`
+            : `Insufficient available balance. Only ${fmtCur(balance)} is available.`,
+        };
       }
 
       const user = pb.getCurrentUser();
@@ -609,8 +822,8 @@ export function AppProvider({ children }) {
         const payout = balance - cut;
         const r = await pb.updateCustomer(customerId, { savings: 0 });
         if (!r.success) return r;
-        await pb.createSavingsTransaction({ customerId, customerName: c.name, memberId: c.memberId, type: 'withdrawal', amount: payout, description: description || 'Savings withdrawal', date: txDate, balanceAfter: cut, performedBy: user?.id ?? '', performedByName: user?.name ?? user?.username ?? 'Unknown' });
-        await pb.createSavingsTransaction({ customerId, customerName: c.name, memberId: c.memberId, type: 'withdrawal', amount: cut, description: '[ADMIN CUT] Early exit cut — included by admin', date: txDate, balanceAfter: 0, performedBy: user?.id ?? '', performedByName: user?.name ?? user?.username ?? 'Unknown' });
+        await pb.createSavingsTransaction({ customerId, customerName: c.name, memberId: c.memberId, type: 'withdrawal', amount: payout, description: description || 'Savings withdrawal', date: txDate, balanceAfter: cut, performedBy: user?.id ?? '', performedByName: user?.name ?? user?.username ?? 'Unknown', ...cycleTag });
+        await pb.createSavingsTransaction({ customerId, customerName: c.name, memberId: c.memberId, type: 'withdrawal', amount: cut, description: '[ADMIN CUT] Early exit cut — included by admin', date: txDate, balanceAfter: 0, performedBy: user?.id ?? '', performedByName: user?.name ?? user?.username ?? 'Unknown', ...cycleTag });
         await pb.createIncome({ category: 'Savings Admin Cut', amount: cut, description: `Early exit cut - ${c.name} (${c.memberId})`, date: txDate });
         setCustomers(p => p.map(x => x.id === customerId ? { ...x, savings: 0 } : x));
         await logAction('SAVINGS_WITHDRAWAL', 'savings_transactions', customerId, { amount: typed, payout, adminCut: cut, includeCut: true, newBalance: 0, customer: c?.name });
@@ -618,12 +831,28 @@ export function AppProvider({ children }) {
         return { success: true, newBalance: 0, cutApplied: cut, payout };
       }
 
+      // Cut-zone partial include: pay exactly what was requested; sweep the
+      // remaining balance (≤ the reserved cut) to admin income.
+      if (partialZone && opts.includeCut === true) {
+        const payout = typed;
+        const residual = balance - typed;
+        const r = await pb.updateCustomer(customerId, { savings: Math.max(0, balance - payout - residual) });
+        if (!r.success) return r;
+        await pb.createSavingsTransaction({ customerId, customerName: c.name, memberId: c.memberId, type: 'withdrawal', amount: payout, description: description || 'Savings withdrawal', date: txDate, balanceAfter: residual, performedBy: user?.id ?? '', performedByName: user?.name ?? user?.username ?? 'Unknown', ...cycleTag });
+        await pb.createSavingsTransaction({ customerId, customerName: c.name, memberId: c.memberId, type: 'withdrawal', amount: residual, description: '[ADMIN CUT] Early exit cut — included by admin', date: txDate, balanceAfter: 0, performedBy: user?.id ?? '', performedByName: user?.name ?? user?.username ?? 'Unknown', ...cycleTag });
+        await pb.createIncome({ category: 'Savings Admin Cut', amount: residual, description: `Early exit cut - ${c.name} (${c.memberId})`, date: txDate });
+        setCustomers(p => p.map(x => x.id === customerId ? { ...x, savings: Math.max(0, balance - payout - residual) } : x));
+        await logAction('SAVINGS_WITHDRAWAL', 'savings_transactions', customerId, { amount: typed, payout, adminCut: residual, includeCut: true, partial: true, newBalance: 0, customer: c?.name });
+        await loadAllData({ silent: true });
+        return { success: true, newBalance: 0, cutApplied: residual, payout };
+      }
+
       // Normal path: partials, between-cycle withdrawals, and exclude-cut full withdrawals
       const r = await pb.updateCustomer(customerId, { savings: newBal });
       if (!r.success) return r;
-      await pb.createSavingsTransaction({ customerId, customerName: c.name, memberId: c.memberId, type: 'withdrawal', amount: typed, description: description || 'Savings withdrawal', date: txDate, balanceAfter: newBal, performedBy: user?.id ?? '', performedByName: user?.name ?? user?.username ?? 'Unknown' });
+      await pb.createSavingsTransaction({ customerId, customerName: c.name, memberId: c.memberId, type: 'withdrawal', amount: typed, description: description || 'Savings withdrawal', date: txDate, balanceAfter: newBal, performedBy: user?.id ?? '', performedByName: user?.name ?? user?.username ?? 'Unknown', ...cycleTag });
       setCustomers(p => p.map(x => x.id === customerId ? { ...x, savings: newBal } : x));
-      await logAction('SAVINGS_WITHDRAWAL', 'savings_transactions', customerId, { amount: typed, newBalance: newBal, adminCutIncluded: promptable ? false : undefined, customer: c?.name });
+      await logAction('SAVINGS_WITHDRAWAL', 'savings_transactions', customerId, { amount: typed, newBalance: newBal, adminCutIncluded: promptable || partialZone ? opts.includeCut === true : undefined, customer: c?.name });
       await loadAllData({ silent: true });
       return { success: true, newBalance: newBal };
     } catch (e) { return { success: false, error: e.message }; }
@@ -864,11 +1093,12 @@ useEffect(() => {
   const value = {
     isAuthenticated, loading, login, logout, currentUser,
     userRole: currentUser?.role ?? 'admin',
-    customers, loans, employees, income, expenses, settings, savingsTransactions, shareTransactions, loanPayments,
+    customers, loanCustomers, loans, employees, income, expenses, settings, savingsTransactions, shareTransactions, loanPayments,
     cashSessions, pendingApprovals,
-    addCustomer, updateCustomer, deactivateCustomer, reactivateCustomer,
+    addCustomer, importOldCustomers, addLoanCustomer, updateCustomer, updateLoanCustomer, deactivateCustomer, reactivateCustomer, deleteCustomerRecord,
     addLoan, updateLoan, approveLoan, rejectLoan, closeLoan, recordLoanPayment, splitScheduleWeekly,
     recordSavingsDeposit, recordSavingsWithdrawal, updateSavingsTransaction,
+    ensureCyclesForCustomer,
     openCashSession, closeCashSession, submitTellerApproval, decideApproval,
     buyShares, sellShares,
     addEmployee, updateEmployee, dismissEmployee, reinstateEmployee,
@@ -880,6 +1110,7 @@ useEffect(() => {
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }
 
+// eslint-disable-next-line react-refresh/only-export-components -- context hook, not a component
 export function useApp() {
   const ctx = useContext(AppContext);
   if (!ctx) throw new Error('useApp must be used within AppProvider');

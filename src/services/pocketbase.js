@@ -1,6 +1,6 @@
 import PocketBase from 'pocketbase';
 
-const PB_URL = import.meta.env.VITE_PB_URL || 'http://localhost:8090';
+const PB_URL = (import.meta.env.VITE_PB_URL || 'http://localhost:8090').replace(/\/+$/, '');
 
 class PocketBaseService {
   constructor() {
@@ -100,6 +100,18 @@ async deleteUserAccount(userId) {
     catch (e) { return { success: false, error: e.message }; }
   }
   deleteCustomer(id) { return this._delete('customers', id); }
+
+  // ── Loan Customers (separate book, own ID sequence) ─────────────────────────
+  getLoanCustomers() { return this._list('loan_customers', { sort: '-created' }); }
+  async createLoanCustomer(data, photoFile = null) {
+    try { const r = await this.pb.collection('loan_customers').create(this.buildPayload(data, photoFile)); return { success: true, data: r }; }
+    catch (e) { return { success: false, error: e.message }; }
+  }
+  async updateLoanCustomer(id, data, photoFile = null) {
+    try { const r = await this.pb.collection('loan_customers').update(id, this.buildPayload(data, photoFile)); return { success: true, data: r }; }
+    catch (e) { return { success: false, error: e.message }; }
+  }
+  deleteLoanCustomer(id) { return this._delete('loan_customers', id); }
 
   // ── Loans ───────────────────────────────────────────────────────────────────
   getLoans() { return this._list('loans', { sort: '-created' }); }

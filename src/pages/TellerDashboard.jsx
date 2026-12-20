@@ -5,8 +5,8 @@ import Icon from "../components/common/Icon";
 import { printReceipt, printSavingsReceipt } from "../utils/exportExcel";
 import { buildRepaymentReceipt } from "../utils/receipts";
 import { fmtDate } from "../utils/formatters";
-import { visibleFor } from "../utils/registry.js";
 import pb from "../services/pocketbase";
+import { normalizeCycles } from "../utils/savingsCycles";
 
 /**
  * Teller Desk — the industry-standard teller home.
@@ -26,10 +26,10 @@ const TX_TYPES = [
 
 export default function TellerDashboard({ showToast }) {
   const {
-    currentUser, settings, customers, loans, savingsTransactions, loanPayments,
+    currentUser, settings, customers, loanCustomers, loans, savingsTransactions, loanPayments,
     cashSessions, pendingApprovals,
     recordSavingsDeposit, recordSavingsWithdrawal, recordLoanPayment,
-    openCashSession, closeCashSession, submitTellerApproval,
+    openCashSession, closeCashSession, submitTellerApproval, updateCustomer,
   } = useApp();
 
   // ── Transaction window state ──
@@ -43,6 +43,9 @@ export default function TellerDashboard({ showToast }) {
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  // First-cycle gate at the desk: set when the picked member has savings
+  // history but no custom amount — the teller enters the slot size here.
+  const [deskPrompt, setDeskPrompt] = useState(null); // { value }
 
   // ── Receipt + drawer state ──
   const [receipt, setReceipt] = useState(null);
@@ -102,16 +105,18 @@ export default function TellerDashboard({ showToast }) {
   const pendingMine = pendingApprovals.filter((a) => a.status === "pending" && a.tellerId === tellerId);
 
   // ── Member search ──
-  // Savings modals search ALL customers; the repayment modal only shows
-  // customers registered on the LOAN side of the registry (loan | both).
+  // Repayment modal reads the loan_customers book; every savings modal reads
+  // the customers book. Two separate books — no member crosses over.
   const memberMatches = useMemo(() => {
     const q = memberQ.trim().toLowerCase();
-    const base = repayOpen ? customers.filter((c) => visibleFor(c, "loan")) : customers;
+    const base = repayOpen
+      ? (loanCustomers || [])
+      : (customers || []);
     const list = q
       ? base.filter((c) => (c.name || "").toLowerCase().includes(q) || (c.memberId || "").toLowerCase().includes(q))
       : base;
     return list.slice(0, 6);
-  }, [memberQ, customers, repayOpen]);
+  }, [memberQ, customers, loanCustomers, repayOpen]);
 
   const activeLoans = cust ? loans.filter((l) => l.customerId === cust.id && l.status === "active") : [];
 
@@ -149,7 +154,7 @@ export default function TellerDashboard({ showToast }) {
   };
 
   // ── Submit ──
-  const submitTx = async () => {
+  const submitTx = async (skipGate) => {
     const amt = Number(amount);
     if (!cust) return showToast?.("Select a member first");
     if (!(amt > 0)) return showToast?.("Enter a valid amount");
@@ -182,13 +187,31 @@ export default function TellerDashboard({ showToast }) {
         return showToast?.(`Repayment must be the exact due amount (${fmtCur(payItem.installment)})`);
       }
     }
+    // First-ever cycle deposit with no custom amount → the teller sets the
+    // slot size here (same rule as the admin deposit modal) before recording.
+    if (txType === "deposit" && !skipGate) {
+      const liveC = (customers || []).find((c) => c.id === cust.id) || cust;
+      const hasCycles = normalizeCycles(liveC).length > 0;
+      const noCustom = !(Number(liveC.customAmount) > 0);
+      if (!hasCycles && noCustom) {
+        setDeskPrompt({ value: "" });
+        return;
+      }
+    }
     setBusy(true);
     let res;
     if (txType === "deposit") res = await recordSavingsDeposit(cust.id, amt, note, today);
     else if (txType === "withdrawal") res = await recordSavingsWithdrawal(cust.id, amt, note, today);
     else res = await recordLoanPayment(loan.id, amt, payItem.id, note);
     setBusy(false);
-    if (!res?.success) return showToast?.(res?.error || "Transaction failed");
+    if (!res?.success) {
+      // Defensive: a fresh read says the gate still applies (state was stale).
+      if (res?.needsCustomAmountConfirm) {
+        setDeskPrompt({ value: "" });
+        return;
+      }
+      return showToast?.(res?.error || "Transaction failed");
+    }
 
     const rc = res.receiptNo || `RCP-${Date.now().toString().slice(-7)}`;
     setReceipt({
@@ -227,6 +250,19 @@ export default function TellerDashboard({ showToast }) {
     setTxOpen(false);
     setRepayOpen(false);
     showToast?.(`${txType === "repayment" ? "Repayment" : txType === "deposit" ? "Deposit" : "Withdrawal"} of ${fmtCur(amt)} processed`);
+  };
+
+  // Desk gate confirm: write the custom amount, then re-run the deposit
+  // (skipGate — the server read inside recordSavingsDeposit is now fresh).
+  const confirmDeskAmount = async () => {
+    const v = deskPrompt?.value;
+    if (!(Number(v) > 0)) return showToast?.("Enter a valid amount");
+    setBusy(true);
+    const r = await updateCustomer(cust.id, { customAmount: Number(v) });
+    setBusy(false);
+    if (!r.success) return showToast?.(r.error || "Could not set custom amount");
+    setDeskPrompt(null);
+    await submitTx(true);
   };
 
   // ── Drawer open / close ──
@@ -281,7 +317,7 @@ export default function TellerDashboard({ showToast }) {
         </div>
         <div style={styles.statCard}>
           <div style={styles.statLabel}>Cash in Drawer</div>
-          <div style={{ ...styles.statValue, color: "#178361" }}>
+          <div style={{ ...styles.statValue, color: "#001878" }}>
             {openSession ? fmtCur(expectedCash) : "—"}
           </div>
           <div style={styles.statSub}>{openSession ? "Drawer open" : closedSession ? "Drawer closed" : "Not opened yet"}</div>
@@ -333,7 +369,7 @@ export default function TellerDashboard({ showToast }) {
               </div>
               <div style={{ display: "flex", justifyContent: "space-between", padding: "12px 0", fontSize: 15 }}>
                 <span style={{ color: "var(--text-primary)", fontWeight: 700 }}>Expected cash</span>
-                <strong style={{ color: "#178361", fontSize: 17 }}>{fmtCur(expectedCash)}</strong>
+                <strong style={{ color: "#001878", fontSize: 17 }}>{fmtCur(expectedCash)}</strong>
               </div>
               <button
                 data-testid="teller-close-drawer"
@@ -500,7 +536,47 @@ export default function TellerDashboard({ showToast }) {
       {/* ── Transaction window ── */}
       {txOpen && (
         <div style={styles.overlay} data-testid="teller-tx-modal" onClick={() => setTxOpen(false)}>
-          <div style={{ ...styles.modal, maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
+          <div style={{ ...styles.modal, maxWidth: 480, position: "relative" }} onClick={(e) => e.stopPropagation()}>
+            {/* First-cycle gate: block the deposit until a slot size exists */}
+            {deskPrompt && (
+              <div
+                data-testid="customamount-prompt"
+                style={{ position: "absolute", inset: 0, background: "var(--bg-primary)", borderRadius: 12, zIndex: 5, display: "flex", flexDirection: "column", justifyContent: "center", padding: 20 }}
+              >
+                <h3 style={{ ...styles.modalTitle, margin: "0 0 6px" }}>Set custom amount</h3>
+                <p style={{ fontSize: 13, color: "var(--text-muted)", margin: "0 0 12px" }}>
+                  {cust?.name} has no custom amount yet. Enter the slot size for this member's first cycle deposit.
+                </p>
+                <label style={styles.label}>Custom amount</label>
+                <input
+                  type="number"
+                  min="1"
+                  step="any"
+                  autoFocus
+                  data-testid="customamount-input"
+                  value={deskPrompt.value}
+                  onChange={(e) => setDeskPrompt({ ...deskPrompt, value: e.target.value })}
+                  onKeyDown={(e) => { if (e.key === "Enter") confirmDeskAmount(); }}
+                  style={{ ...styles.input, marginBottom: 12 }}
+                />
+                <div style={{ display: "flex", gap: 8 }}>
+                  <button
+                    data-testid="customamount-confirm"
+                    disabled={busy}
+                    onClick={confirmDeskAmount}
+                    style={{ ...styles.btnPrimary, flex: 1 }}
+                  >
+                    Confirm
+                  </button>
+                  <button
+                    onClick={() => setDeskPrompt(null)}
+                    style={{ flex: 1, padding: "10px 14px", borderRadius: 10, border: "1px solid var(--border)", background: "var(--bg-secondary)", color: "var(--text-secondary)", fontWeight: 700, cursor: "pointer" }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
               <h3 style={{ ...styles.modalTitle, margin: 0 }}>New Transaction</h3>
               <button aria-label="Close" onClick={() => setTxOpen(false)} style={styles.modalClose}>
@@ -631,8 +707,8 @@ export default function TellerDashboard({ showToast }) {
         </div>
       )}
 
-      {/* ── Loan repayment window — SEPARATE modal; member search shows only
-             LOAN-side registry customers (visibleFor "loan") ── */}
+      {/* ── Loan repayment window — SEPARATE modal; member search reads the
+             loan_customers book only ── */}
       {repayOpen && (
         <div style={styles.overlay} data-testid="teller-repay-modal" onClick={() => setRepayOpen(false)}>
           <div style={{ ...styles.modal, maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
@@ -643,7 +719,7 @@ export default function TellerDashboard({ showToast }) {
               </button>
             </div>
 
-            {/* Member picker — loan-registry customers only */}
+            {/* Member picker — loan book only */}
             {!cust ? (
               <div style={{ marginBottom: 14 }}>
                 <label style={styles.label}>Member</label>
@@ -848,7 +924,7 @@ export default function TellerDashboard({ showToast }) {
             {drawerMode === "close" && (
               <div style={{ background: "var(--bg-secondary)", borderRadius: 10, padding: "10px 12px", marginBottom: 14, display: "flex", justifyContent: "space-between", fontSize: 14 }}>
                 <span style={{ color: "var(--text-muted)" }}>System expects</span>
-                <strong style={{ color: "#178361" }}>{fmtCur(expectedCash)}</strong>
+                <strong style={{ color: "#001878" }}>{fmtCur(expectedCash)}</strong>
               </div>
             )}
             <label style={styles.label}>{drawerMode === "open" ? "Opening float" : "Counted cash"}</label>
@@ -866,7 +942,7 @@ export default function TellerDashboard({ showToast }) {
             {drawerMode === "close" && countVal !== "" && (
               <div style={{ marginTop: 10, fontSize: 14, color: "var(--text-muted)" }}>
                 Variance:{" "}
-                <strong style={{ color: Math.round((Number(countVal) - expectedCash) * 100) / 100 === 0 ? "#178361" : "#d97706" }}>
+                <strong style={{ color: Math.round((Number(countVal) - expectedCash) * 100) / 100 === 0 ? "#001878" : "#d97706" }}>
                   {fmtCur(Math.abs(Math.round((Number(countVal) - expectedCash) * 100) / 100))}
                   {Math.round((Number(countVal) - expectedCash) * 100) / 100 !== 0 &&
                     (Number(countVal) < expectedCash ? " short" : " over")}

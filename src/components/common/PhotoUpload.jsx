@@ -121,6 +121,8 @@ export default function PhotoUpload({ currentPhotoUrl, onChange, size = 100, lab
  */
 export function getPhotoUrl(record, fieldName = "photo") {
   if (!record || !record[fieldName]) return null;
-  const PB_URL = import.meta.env.VITE_PB_URL || "http://localhost:8090";
+  // Normalize: VITE_PB_URL="/" must not become a protocol-relative "//api/…"
+  // URL (host would be read as "api" → ERR_NAME_NOT_RESOLVED).
+  const PB_URL = (import.meta.env.VITE_PB_URL || "http://localhost:8090").replace(/\/+$/, "");
   return `${PB_URL}/api/files/${record.collectionId}/${record.id}/${record[fieldName]}`;
 }

@@ -100,6 +100,7 @@ function Get-Rules {
 function New-T([string]$Name, [int]$Max = 255) { return @{ name = $Name; type = "text"; max = $Max } }
 function New-N([string]$Name) { return @{ name = $Name; type = "number" } }
 function New-B([string]$Name) { return @{ name = $Name; type = "bool" } }
+function New-J([string]$Name) { return @{ name = $Name; type = "json" } }
 function New-E([string]$Name) { return @{ name = $Name; type = "email" } }
 function New-S([string]$Name, [string[]]$Values) { return @{ name = $Name; type = "select"; maxSelect = 1; values = @($Values) } }
 # collectionId holds the target collection NAME here; Resolve-Relations
@@ -198,17 +199,34 @@ $Collections = @(
       (New-T "nextOfKin"), (New-T "nextOfKinPhone"), (New-T "joined"),
       (New-S "status" @("active", "inactive")),
       (New-N "savings"), (New-N "shares"), (New-N "customAmount"),
+      # first-deposit balance recorded at registration (app sends it on create)
+      (New-N "openingBalance"),
       (New-File "photo"),
       # v4 - Loan vs Savings customer lists (no tag = legacy -> Savings list only)
       (New-T "registry"),
       # v4 - savings balance edits require the admin's password
       (New-B "balanceLocked")
+      # v5 — concurrent savings cycles: [{ no, amount, status, openedAt }]
+      (New-J "cycles")
+    )
+  }
+  @{
+    # v6 - the LOANS customer book. `customers` above is now the savings
+    # book; every member belongs to exactly one group. Same-id twins for
+    # members who also borrow (loans.customerId keeps working), own ID
+    # sequence (new members get L-001, L-002...).
+    name = "loan_customers"
+    fields = @(
+      (New-T "memberId"), (New-T "name"), (New-T "phone"), (New-T "nationalId"), (New-T "address"),
+      (New-T "nextOfKin"), (New-T "nextOfKinPhone"), (New-T "joined"),
+      (New-S "status" @("active", "inactive")),
+      (New-File "photo")
     )
   }
   @{
     name = "loans"
     fields = @(
-      (New-T "loanId"), (New-Rel "customerId" "customers"), (New-T "customer"),
+      (New-T "loanId"), (New-Rel "customerId" "loan_customers"), (New-T "customer"),
       (New-N "amount"), (New-N "balance"), (New-N "rate"), (New-N "term"), (New-T "type"),
       # fee/interest engine fields
       (New-T "rateBasis"), (New-N "calcVersion"), (New-N "totalRepayable"),
@@ -235,7 +253,7 @@ $Collections = @(
     name = "loan_payments"
     fields = @(
       (New-T "receiptNo"), (New-Rel "loanId" "loans"), (New-T "loanRef"),
-      (New-Rel "customerId" "customers"), (New-T "customer"),
+      (New-Rel "customerId" "loan_customers"), (New-T "customer"),
       (New-Rel "scheduleId" "loan_schedules"), (New-N "period"), (New-N "amount"),
       (New-N "principalPart"), (New-N "interestPart"), (New-N "balanceBefore"), (New-N "balanceAfter"),
       (New-T "date"), (New-Rel "tellerId" "users"), (New-T "tellerName"), (New-T "note")
@@ -248,7 +266,9 @@ $Collections = @(
       # "opening" (carried-in balance) is appended below if this is a select
       (New-S "type" @("deposit", "withdrawal", "opening")),
       (New-N "amount"), (New-T "description"), (New-T "date"), (New-N "balanceAfter"),
-      (New-T "performedBy"), (New-T "performedByName")
+      (New-T "performedBy"), (New-T "performedByName"),
+      # concurrent savings cycles — which cycle a deposit belongs to (absent/0 = legacy run)
+      (New-N "cycleId")
     )
     # If the field already exists as a select without "opening", add the value.
     ensureSelectValues = @{ type = @("opening") }
@@ -449,6 +469,31 @@ if ($byName.ContainsKey("loan_payments")) {
   }
 }
 
+# --- Capture phone values BEFORE the type fix (number->text can clear them;
+#     a number field also crashes the list search: String(phone).includes) ---
+$phoneFixups = @()
+foreach ($colName in @("customers", "loan_customers")) {
+  if (-not $byName.ContainsKey($colName)) { continue }
+  $pCol = $byName[$colName]
+  $page = 1
+  while ($true) {
+    $recs = Invoke-PB -Method "GET" -Path "/api/collections/$($pCol.id)/records?perPage=500&page=$page" -Token $token
+    if (-not $recs.ok) { break }
+    $items = @()
+    if ($recs.data.items) { $items = @($recs.data.items) }
+    if ($items.Count -eq 0) { break }
+    foreach ($r in $items) {
+      if ($null -ne $r.phone -and $r.phone -isnot [string]) {
+        $phoneFixups += @{ col = $colName; id = $r.id; phone = [string]$r.phone }
+      }
+    }
+    $totalPages = 1
+    if ($recs.data.totalPages) { $totalPages = [int]$recs.data.totalPages }
+    if ($page -ge $totalPages) { break }
+    $page++
+  }
+}
+
 # --- Add missing fields / select values ---
 foreach ($def in $Collections) {
   if (-not $byName.ContainsKey($def.name)) { continue }
@@ -516,6 +561,14 @@ $typeFixes = @(
     collection = "loan_payments"; field = "date"; to = "text"
     why = "autodate silently replaced the app's explicit YYYY-MM-DD with a timestamp, and the daily/teller views compare dates exactly"
   }
+  @{
+    collection = "customers"; field = "phone"; to = "text"
+    why = "search filters run String(phone).includes - a number field crashes the customers list"
+  }
+  @{
+    collection = "loan_customers"; field = "phone"; to = "text"
+    why = "same phone search on the loan book"
+  }
 )
 foreach ($fix in $typeFixes) {
   if (-not $byName.ContainsKey($fix.collection)) { continue }
@@ -555,6 +608,17 @@ if (($typeFixed -or $badDates -gt 0) -and $dateFixups.Count -gt 0 -and $byName.C
   if ($normalized -gt 0) { Write-Info "[OK] loan_payments.date: $normalized record date(s) written as YYYY-MM-DD" }
 }
 
+# --- Restore phone values after the type change (type change may clear them) ---
+$phonesRestored = 0
+foreach ($fx in $phoneFixups) {
+  if (-not $byName.ContainsKey([string]$fx.col)) { continue }
+  $pCol = $byName[[string]$fx.col]
+  $r = Invoke-Update -Path "/api/collections/$($pCol.id)/records/$($fx.id)" -Body @{ phone = $fx.phone }
+  if ($r.ok) { $phonesRestored++ }
+  else { Write-Host "  (warning: could not restore phone on $($fx.col)/$($fx.id): $($r.message))" }
+}
+if ($phonesRestored -gt 0) { Write-Info "[OK] phone: $phonesRestored number value(s) rewritten as text" }
+
 # --- users.role (auth collection) ---
 if ($byName.ContainsKey("users")) {
   $users = $byName["users"]
@@ -572,10 +636,190 @@ if ($byName.ContainsKey("users")) {
   }
 }
 
+# --- v6 - twin existing borrowers into the new loan book ---
+# Copies each customer who holds at least one loan into `loan_customers`
+# under the SAME id, so loans.customerId / loan_payments.customerId keep
+# resolving. Nothing is deleted, moved, or renumbered: the savings book
+# keeps every record it already has. (photo omitted - a file field cannot
+# be set from a plain JSON filename; the twin keeps a placeholder avatar.)
+$twinCopied = 0
+if ($byName.ContainsKey("loan_customers") -and $byName.ContainsKey("loans") -and $byName.ContainsKey("customers")) {
+  try {
+    $lcCol = $byName["loan_customers"]
+    $loansCol = $byName["loans"]
+    $custCol = $byName["customers"]
+    $loanRecs = Invoke-PB -Method "GET" -Path "/api/collections/$($loansCol.id)/records?perPage=500" -Token $token
+    $custRecs = Invoke-PB -Method "GET" -Path "/api/collections/$($custCol.id)/records?perPage=500" -Token $token
+    $lcRecs = Invoke-PB -Method "GET" -Path "/api/collections/$($lcCol.id)/records?perPage=500" -Token $token
+    $have = @{}
+    if ($lcRecs.ok -and $lcRecs.data.items) { foreach ($r in @($lcRecs.data.items)) { $have[[string]$r.id] = $true } }
+    $byId = @{}
+    if ($custRecs.ok -and $custRecs.data.items) { foreach ($r in @($custRecs.data.items)) { $byId[[string]$r.id] = $r } }
+    $borrowerIds = @()
+    if ($loanRecs.ok -and $loanRecs.data.items) {
+      foreach ($l in @($loanRecs.data.items)) { if ($l.customerId) { $borrowerIds += [string]$l.customerId } }
+    }
+    $borrowerIds = @($borrowerIds | Sort-Object -Unique)
+    foreach ($id in $borrowerIds) {
+      if ($have.ContainsKey($id)) { continue }
+      $c = $null
+      if ($byId.ContainsKey($id)) { $c = $byId[$id] }
+      if (-not $c) { continue }
+      $status = "active"
+      if ($c.status) { $status = $c.status }
+      $body = @{
+        memberId = $c.memberId; name = $c.name; phone = $c.phone
+        nationalId = $c.nationalId; address = $c.address
+        nextOfKin = $c.nextOfKin; nextOfKinPhone = $c.nextOfKinPhone
+        joined = $c.joined; status = $status
+      }
+      $r = Invoke-PB -Method "POST" -Path "/api/collections/$($lcCol.id)/records" -Token $token -BodyObj $body
+      if ($r.ok) { $twinCopied++ }
+      else { Write-Host "  (warning: twin $id not copied: $($r.message))" }
+    }
+    if ($twinCopied -gt 0) { Write-Info "[OK] loan_customers: $twinCopied existing borrower(s) copied in (same IDs)" }
+  } catch { Write-Host "  (warning: loan_customers twin step skipped: $($_.Exception.Message))" }
+}
+
+# --- v6 - repoint loan relations to the new loan book (existing DBs) ---
+# The field-ensure loop only ADDS missing fields, so on a database created
+# before the split, loans.customerId / loan_payments.customerId still
+# validate against `customers`. New L- members have no customers record -
+# repoint both relations to `loan_customers` (same-id twins exist by now).
+$repointTargets = @(
+  @{ collection = "loans"; field = "customerId" }
+  @{ collection = "loan_payments"; field = "customerId" }
+)
+foreach ($rp in $repointTargets) {
+  if (-not $byName.ContainsKey($rp.collection)) { continue }
+  if (-not $byName.ContainsKey("loan_customers")) { continue }
+  $col = $byName[$rp.collection]
+  $target = $byName["loan_customers"]
+  $existing = Get-Fields $col
+  $f = $null
+  foreach ($x in $existing) { if ($x.name -eq $rp.field) { $f = $x; break } }
+  if (-not $f -or $f.type -ne "relation") { continue }
+  $curTarget = Get-FieldProp $f "collectionId"
+  if (-not $curTarget) { $curTarget = Get-FieldProp $f "collection" }
+  if ([string]$curTarget -eq [string]$target.id) { continue }
+  $newFields = @()
+  foreach ($x in $existing) {
+    if ($x.name -eq $rp.field) {
+      if ($x -is [hashtable]) { $x["collectionId"] = $target.id; $newFields += $x }
+      else { $x | Add-Member -NotePropertyName collectionId -NotePropertyValue $target.id -Force; $newFields += $x }
+    } else { $newFields += $x }
+  }
+  $res = Set-CollectionFields $col $newFields $false
+  if ($res.ok) {
+    $script:Added += "$($rp.collection).$($rp.field) -> loan_customers"
+    Write-Info "[OK] $($rp.collection).$($rp.field): relation repointed to loan_customers"
+  } else {
+    Write-Host "  (warning: could not repoint $($rp.collection).$($rp.field): $($res.message))"
+  }
+}
+
+# --- v7 - CYCLE BACKFILL: organize uncycled (legacy) deposits into cycles ---
+# Members recorded before the cycles schema existed have deposits with no
+# cycleId and an empty customers.cycles - they rendered as one flat list of
+# 1..N rows (even past 31 slots). This groups each member's untagged deposits
+# into 31-slot runs (numbered with the free numbers around the cycles already
+# on file), tags the transactions and writes the cycles array. Money maths is
+# unchanged: each run's 31st deposit is the same admin cut the sequential
+# engine already booked. Idempotent - re-runs find nothing to migrate.
+$cyclesBackfilled = 0
+$legacyTxsTagged = 0
+if ($byName.ContainsKey("customers")) {
+  try {
+    function Get-FreeCycleNo([hashtable]$Used) {
+      $n = 1
+      while ($Used.ContainsKey($n)) { $n++ }
+      $Used[$n] = $true
+      return $n
+    }
+    function Get-IntVal($Raw) {
+      if ($null -eq $Raw -or "$Raw" -eq "") { return 0 }
+      try { return [int]$Raw } catch { return 0 }
+    }
+    $custCol2 = $byName["customers"]
+    $txColName = "savings_transactions"
+    if ($byName.ContainsKey("savings_transactions")) { $txColName = $byName["savings_transactions"].id }
+    $cRes = Invoke-PB -Method "GET" -Path "/api/collections/$($custCol2.id)/records?perPage=500" -Token $token
+    $custItems = @()
+    if ($cRes.ok -and $cRes.data.items) { $custItems = @($cRes.data.items) }
+    $allTx = @()
+    for ($page = 1; $page -le 50; $page++) {
+      $r = Invoke-PB -Method "GET" -Path "/api/collections/$txColName/records?perPage=500&page=$page" -Token $token
+      if (-not $r.ok) { break }
+      $items = @($r.data.items)
+      $allTx += $items
+      if ($items.Count -lt 500) { break }
+    }
+    $byCust = @{}
+    foreach ($tx in $allTx) {
+      if ($tx.type -eq "opening") { continue }
+      if (-not $tx.customerId) { continue }
+      $k = [string]$tx.customerId
+      if (-not $byCust.ContainsKey($k)) { $byCust[$k] = @() }
+      $byCust[$k] += ,$tx
+    }
+    foreach ($c in $custItems) {
+      $txList = @()
+      if ($byCust.ContainsKey([string]$c.id)) { $txList = @($byCust[[string]$c.id]) }
+      $txList = @($txList | Sort-Object @{Expression = { "$($_.date)|$($_.created)" }})
+      $legacy = @($txList | Where-Object { (Get-IntVal $_.cycleId) -le 0 })
+      if ($legacy.Count -eq 0) { continue }
+      $cyclesArr = @()
+      if ($c.cycles -is [array]) { $cyclesArr = @($c.cycles) }
+      $used = @{}
+      foreach ($cy in $cyclesArr) { $no = Get-IntVal $cy.no; if ($no -gt 0) { $used[$no] = $true } }
+      foreach ($x in $txList) { $cid = Get-IntVal $x.cycleId; if ($cid -gt 0) { $used[$cid] = $true } }
+      $runNo = 0; $runDeps = 0; $runOpenedAt = $null; $runFirstAmt = 0.0
+      $newCycles = @()
+      $patches = @()
+      $closeRun = {
+        if ($runNo -gt 0) {
+          $amt = $runFirstAmt
+          if (-not $amt) { $amt = 0 }
+          if (-not $amt -and $c.customAmount) { $amt = [double]$c.customAmount }
+          $status = "open"
+          if ($runDeps -ge 31) { $status = "completed" }
+          $script:newCycles += @{ no = $runNo; amount = [double]$amt; status = $status; openedAt = $runOpenedAt }
+          $script:runNo = 0
+        }
+      }
+      foreach ($x in $legacy) {
+        if ($runNo -le 0) { $runNo = Get-FreeCycleNo $used; $runDeps = 0; $runOpenedAt = $null; $runFirstAmt = 0.0 }
+        if (-not $runOpenedAt) {
+          $d = ""
+          if ($x.date) { $d = [string]$x.date } elseif ($x.created) { $d = [string]$x.created }
+          if ($d) { $runOpenedAt = $d.Substring(0, [Math]::Min(10, $d.Length)) }
+        }
+        if ($x.type -eq "deposit") {
+          if ($runDeps -eq 0) { $runFirstAmt = [double]$x.amount }
+          $runDeps++
+        }
+        $patches += ,@{ id = [string]$x.id; cycleId = $runNo }
+        if ($x.type -eq "deposit" -and $runDeps -ge 31) { & $closeRun }
+      }
+      & $closeRun
+      foreach ($p in $patches) {
+        $pr = Invoke-PB -Method "PATCH" -Path "/api/collections/$txColName/records/$($p.id)" -Token $token -BodyObj @{ cycleId = $p.cycleId }
+        if ($pr.ok) { $legacyTxsTagged++ }
+      }
+      if ($newCycles.Count -gt 0) {
+        $merged = @($cyclesArr) + @($newCycles)
+        $cr = Invoke-PB -Method "PATCH" -Path "/api/collections/$($custCol2.id)/records/$($c.id)" -Token $token -BodyObj @{ cycles = $merged }
+        if ($cr.ok) { $cyclesBackfilled++ }
+      }
+    }
+    if ($cyclesBackfilled -gt 0) { Write-Info "[OK] cycles backfilled: $cyclesBackfilled member(s), $legacyTxsTagged transaction(s) tagged into ordered cycles" }
+  } catch { Write-Host "  (warning: cycle backfill skipped: $($_.Exception.Message))" }
+}
+
 # --- Summary ---
 Write-Host ""
 Write-Host "--------------------------------------------"
-if ($script:Created -eq 0 -and $script:Added.Count -eq 0 -and $normalized -eq 0) {
+if ($script:Created -eq 0 -and $script:Added.Count -eq 0 -and $normalized -eq 0 -and $phonesRestored -eq 0 -and $twinCopied -eq 0 -and $cyclesBackfilled -eq 0) {
   Write-Info "[OK] Everything is already up to date - nothing to change."
 } else {
   if ($script:Created -gt 0) { Write-Info "[OK] Collections created: $($script:Created)" }
@@ -584,8 +828,11 @@ if ($script:Created -eq 0 -and $script:Added.Count -eq 0 -and $normalized -eq 0)
     foreach ($a in $script:Added) { Write-Host "    - $a" }
   }
   if ($normalized -gt 0) { Write-Info "[OK] Record dates normalized: $normalized" }
+  if ($phonesRestored -gt 0) { Write-Info "[OK] Phone values rewritten as text: $phonesRestored" }
+  if ($twinCopied -gt 0) { Write-Info "[OK] Loan book twins created: $twinCopied" }
+  if ($cyclesBackfilled -gt 0) { Write-Info "[OK] Members with cycles backfilled: $cyclesBackfilled ($legacyTxsTagged transactions tagged)" }
   Write-Host ""
-  Write-Info "Done. No amounts, balances, or other record data were changed."
+  Write-Info "Done. No amounts or balances were changed."
 }
 Write-Host "--------------------------------------------"
 Write-Host ""

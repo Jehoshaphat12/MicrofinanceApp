@@ -37,6 +37,7 @@ const s  = (name, values) => ({ name, type: "select", maxSelect: 1, values });
 // rewrites it to the real record id right before any API call.
 const rel = (name, collectionId) => ({ name, type: "relation", collectionId, maxSelect: 1, minSelect: 0, cascadeDelete: false });
 const file = (name) => ({ name, type: "file", maxSelect: 1, mimeTypes: ["image/*"], maxSize: 0, thumbs: [] });
+const j  = (name) => ({ name, type: "json" }); // structured lists, e.g. customers.cycles
 
 /** Rewrite relation targets from collection names to ids (modern PB expects ids). */
 function resolveRelations(fields, byName) {
@@ -56,17 +57,34 @@ const COLLECTIONS = [
       t("nextOfKin"), t("nextOfKinPhone"), t("joined"),
       s("status", ["active", "inactive"]),
       n("savings"), n("shares"), n("customAmount"),
+      // first-deposit balance recorded at registration (app sends it on create)
+      n("openingBalance"),
       file("photo"),
       // v4 — Loan vs Savings customer lists (empty = legacy → both lists)
       t("registry"),
       // v4 — savings balance edits require the admin's password
       b("balanceLocked"),
+      // v5 — concurrent savings cycles: [{ no, amount, status, openedAt }]
+      j("cycles"),
+    ],
+  },
+  {
+    // v6 — the LOANS customer book. `customers` above is now the savings
+    // book; every member belongs to exactly one group. Same-id twins for
+    // members who also borrow (loans.customerId keeps working), own ID
+    // sequence (new members get L-001, L-002…).
+    name: "loan_customers",
+    fields: [
+      t("memberId"), t("name"), t("phone"), t("nationalId"), t("address"),
+      t("nextOfKin"), t("nextOfKinPhone"), t("joined"),
+      s("status", ["active", "inactive"]),
+      file("photo"),
     ],
   },
   {
     name: "loans",
     fields: [
-      t("loanId"), rel("customerId", "customers"), t("customer"),
+      t("loanId"), rel("customerId", "loan_customers"), t("customer"),
       n("amount"), n("balance"), n("rate"), n("term"), t("type"),
       // fee/interest engine fields
       t("rateBasis"), n("calcVersion"), n("totalRepayable"),
@@ -96,7 +114,7 @@ const COLLECTIONS = [
     name: "loan_payments",
     fields: [
       t("receiptNo"), rel("loanId", "loans"), t("loanRef"),
-      rel("customerId", "customers"), t("customer"),
+      rel("customerId", "loan_customers"), t("customer"),
       rel("scheduleId", "loan_schedules"), n("period"), n("amount"),
       n("principalPart"), n("interestPart"), n("balanceBefore"), n("balanceAfter"),
       t("date"), rel("tellerId", "users"), t("tellerName"), t("note"),
@@ -110,6 +128,8 @@ const COLLECTIONS = [
       s("type", ["deposit", "withdrawal", "opening"]),
       n("amount"), t("description"), t("date"), n("balanceAfter"),
       t("performedBy"), t("performedByName"),
+      // concurrent savings cycles — which cycle a deposit belongs to (absent/0 = legacy run)
+      n("cycleId"),
     ],
     // If the field already exists as a select without "opening", add the value.
     ensureSelectValues: { type: ["opening"] },
@@ -417,12 +437,37 @@ async function main() {
     }
   }
 
+  // ── Capture phone values BEFORE the type fix (number→text can clear them;
+  //    a number field also crashes the list search: String(phone).includes) ──
+  const phoneFixups = [];
+  for (const colName of ["customers", "loan_customers"]) {
+    const col = byName.get(colName);
+    if (!col) continue;
+    let page = 1;
+    for (;;) {
+      const recs = await api(url, `/api/collections/${col.id}/records?perPage=500&page=${page}`, { token });
+      for (const r of recs.items || []) {
+        if (typeof r.phone !== "string") phoneFixups.push({ col: colName, id: r.id, phone: String(r.phone ?? "") });
+      }
+      if (!recs.items || !recs.items.length || page >= (recs.totalPages || 1)) break;
+      page += 1;
+    }
+  }
+
   // ── Known type fixes: field exists but with a type the app can't use ──
   let typeFixed = false;
   const TYPE_FIXES = [
     {
       collection: "loan_payments", field: "date", to: "text",
       why: "autodate silently replaced the app's explicit YYYY-MM-DD with a timestamp, and the daily/teller views compare dates exactly",
+    },
+    {
+      collection: "customers", field: "phone", to: "text",
+      why: "search filters run String(phone).includes — a number field crashes the customers list",
+    },
+    {
+      collection: "loan_customers", field: "phone", to: "text",
+      why: "same phone search on the loan book",
     },
   ];
   for (const fix of TYPE_FIXES) {
@@ -459,6 +504,20 @@ async function main() {
     if (normalized) log(`✓ loan_payments.date: ${normalized} record date(s) written as YYYY-MM-DD`);
   }
 
+  // ── Restore phone values after the type change (type change may clear them) ──
+  let phonesRestored = 0;
+  for (const f of phoneFixups) {
+    const col = byName.get(f.col);
+    if (!col) continue;
+    try {
+      await patchOrPut(url, token, `/api/collections/${col.id}/records/${f.id}`, { phone: f.phone });
+      phonesRestored += 1;
+    } catch (err) {
+      console.error(`⚠ could not restore phone on ${f.col}/${f.id}: ${err.message}`);
+    }
+  }
+  if (phonesRestored) log(`✓ phone: ${phonesRestored} number value(s) rewritten as text`);
+
   // ── users.role (auth collection) ──
   const users = byName.get("users");
   if (users) {
@@ -475,9 +534,162 @@ async function main() {
     }
   }
 
+  // ── v6 — twin existing borrowers into the new loan book ────────────────
+  // Copies each customer who holds at least one loan into `loan_customers`
+  // under the SAME id, so loans.customerId / loan_payments.customerId keep
+  // resolving. Nothing is deleted, moved, or renumbered: the savings book
+  // keeps every record it already has.
+  let twinCopied = 0;
+  const lcCol = byName.get("loan_customers");
+  const loansCol = byName.get("loans");
+  const customersCol = byName.get("customers");
+  if (lcCol && loansCol && customersCol) {
+    try {
+      const loanRecs = await api(url, `/api/collections/${loansCol.id}/records?perPage=500`, { token });
+      const custRecs = await api(url, `/api/collections/${customersCol.id}/records?perPage=500`, { token });
+      const lcRecs   = await api(url, `/api/collections/${lcCol.id}/records?perPage=500`, { token });
+      const have = new Set((lcRecs.items || []).map((r) => r.id));
+      const byId = new Map((custRecs.items || []).map((r) => [r.id, r]));
+      const borrowerIds = [...new Set((loanRecs.items || []).map((l) => l.customerId).filter(Boolean))];
+      for (const id of borrowerIds) {
+        if (have.has(id)) continue;
+        const c = byId.get(id);
+        if (!c) continue;
+        await api(url, `/api/collections/${lcCol.id}/records`, {
+          method: "POST",
+          token,
+          body: {
+            // photo intentionally omitted: a file field can't be set from a
+            // plain JSON filename — the twin keeps a placeholder avatar.
+            memberId: c.memberId, name: c.name, phone: c.phone,
+            nationalId: c.nationalId, address: c.address,
+            nextOfKin: c.nextOfKin, nextOfKinPhone: c.nextOfKinPhone,
+            joined: c.joined, status: c.status || "active",
+          },
+        });
+        twinCopied += 1;
+      }
+      if (twinCopied) log(`✓ loan_customers: ${twinCopied} existing borrower(s) copied in (same IDs)`);
+    } catch (err) {
+      console.error(`⚠ loan_customers twin step skipped: ${err.message}`);
+    }
+  }
+
+  // ── v6 — repoint loan relations to the new loan book (existing DBs) ──────
+  // The field-ensure loop only ADDS missing fields, so on a database created
+  // before the split, loans.customerId / loan_payments.customerId still
+  // validate against `customers`. New L- members have no customers record —
+  // repoint both relations to `loan_customers` (same-id twins exist by now).
+  const REPOINT = [
+    { collection: "loans", field: "customerId" },
+    { collection: "loan_payments", field: "customerId" },
+  ];
+  for (const rp of REPOINT) {
+    const col = byName.get(rp.collection);
+    const target = byName.get("loan_customers");
+    if (!col || !target) continue;
+    const fields = getFields(col);
+    const f = fields.find((x) => x.name === rp.field);
+    if (!f || f.type !== "relation" || f.collectionId === target.id) continue;
+    try {
+      await putFields(
+        url, token, col,
+        fields.map((x) => (x.name === rp.field ? { ...f, collectionId: target.id } : x)),
+        { legacy: false }
+      );
+      added.push(`${rp.collection}.${rp.field} → loan_customers`);
+      log(`✓ ${rp.collection}.${rp.field}: relation repointed to loan_customers`);
+    } catch (err) {
+      console.error(`⚠ could not repoint ${rp.collection}.${rp.field}: ${err.message}`);
+    }
+  }
+
+  // ── CYCLE BACKFILL: organize uncycled (legacy) deposits into cycles ──
+  // Members recorded before the cycles schema existed have deposits with no
+  // cycleId and an empty customers.cycles — they rendered as one flat list
+  // of 1..N rows (even past 31 slots). This groups each member's untagged
+  // deposits into 31-slot runs (numbered with the free numbers around the
+  // cycles already on file), tags the transactions and writes the cycles
+  // array, so every screen shows ordered, capped cycles. Money maths is
+  // unchanged: each run's 31st deposit is the same admin cut the sequential
+  // engine already booked. Idempotent — re-runs find nothing to migrate.
+  let cyclesBackfilled = 0;
+  let legacyTxsTagged = 0;
+  try {
+    const custRes = await api(url, "/api/collections/customers/records?perPage=500", { token });
+    const custItems = custRes?.items || [];
+    const allTx = [];
+    for (let page = 1; page <= 50; page++) {
+      const r = await api(url, `/api/collections/savings_transactions/records?perPage=500&page=${page}`, { token });
+      const items = r?.items || [];
+      allTx.push(...items);
+      if (items.length < 500) break;
+    }
+    const byCust = new Map();
+    for (const tx of allTx) {
+      if (tx.type === "opening" || !tx.customerId) continue; // carried-in balance, never a slot
+      if (!byCust.has(tx.customerId)) byCust.set(tx.customerId, []);
+      byCust.get(tx.customerId).push(tx);
+    }
+    const freeNo = (used) => { let n = 1; while (used.has(n)) n++; used.add(n); return n; };
+    for (const c of custItems) {
+      const txs = (byCust.get(c.id) || []).sort(
+        (a, b) =>
+          String(a.date || "").localeCompare(String(b.date || "")) ||
+          String(a.created || "").localeCompare(String(b.created || ""))
+      );
+      const legacy = txs.filter((x) => !(Number(x.cycleId) > 0));
+      if (!legacy.length) continue; // fully cycled (or no transactions) — nothing to do
+      const cyclesArr = Array.isArray(c.cycles) ? c.cycles : [];
+      const used = new Set(cyclesArr.map((cy) => Number(cy?.no) || 0).filter(Boolean));
+      for (const x of txs) if (Number(x.cycleId) > 0) used.add(Number(x.cycleId));
+      let runNo = 0, runDeps = 0, runOpenedAt = null, runFirstAmt = 0;
+      const newCycles = [];
+      const patches = [];
+      const closeRun = () => {
+        if (!runNo) return;
+        newCycles.push({
+          no: runNo,
+          amount: runFirstAmt || Number(c.customAmount) || 0,
+          status: runDeps >= 31 ? "completed" : "open",
+          openedAt: runOpenedAt,
+        });
+        runNo = 0;
+      };
+      for (const x of legacy) {
+        if (!runNo) { runNo = freeNo(used); runDeps = 0; runOpenedAt = null; runFirstAmt = 0; }
+        if (!runOpenedAt) runOpenedAt = String(x.date || x.created || "").slice(0, 10) || null;
+        if (x.type === "deposit") {
+          if (runDeps === 0) runFirstAmt = Number(x.amount) || 0;
+          runDeps += 1;
+        }
+        patches.push({ id: x.id, cycleId: runNo });
+        if (x.type === "deposit" && runDeps >= 31) closeRun(); // 31st = the admin cut, run complete
+      }
+      closeRun(); // any tail run stays open
+      for (const p of patches) {
+        await api(url, `/api/collections/savings_transactions/records/${p.id}`, {
+          method: "PATCH", token, body: { cycleId: p.cycleId },
+        });
+        legacyTxsTagged += 1;
+      }
+      if (newCycles.length) {
+        await api(url, `/api/collections/customers/records/${c.id}`, {
+          method: "PATCH", token, body: { cycles: [...cyclesArr, ...newCycles] },
+        });
+        cyclesBackfilled += 1;
+      }
+    }
+    if (cyclesBackfilled) {
+      log(`✓ cycles backfilled: ${cyclesBackfilled} member(s), ${legacyTxsTagged} transaction(s) tagged into ordered cycles`);
+    }
+  } catch (err) {
+    console.error(`⚠ cycle backfill skipped: ${err.message}`);
+  }
+
   // ── Summary ──
   log("\n──────────────────────────────────────────────");
-  if (created === 0 && added.length === 0 && normalized === 0) {
+  if (created === 0 && added.length === 0 && normalized === 0 && twinCopied === 0 && phonesRestored === 0 && cyclesBackfilled === 0) {
     log("✓ Everything is already up to date — nothing to change.");
   } else {
     if (created) log(`✓ Collections created: ${created}`);
@@ -486,7 +698,10 @@ async function main() {
       added.forEach((a) => log(`    · ${a}`));
     }
     if (normalized) log(`✓ Record dates normalized: ${normalized}`);
-    log("\nDone. No amounts, balances, or other record data were changed.");
+    if (phonesRestored) log(`✓ Phone values rewritten as text: ${phonesRestored}`);
+    if (twinCopied) log(`✓ Loan book twins created: ${twinCopied}`);
+    if (cyclesBackfilled) log(`✓ Members with cycles backfilled: ${cyclesBackfilled} (${legacyTxsTagged} transactions tagged)`);
+    log("\nDone. No amounts or balances were changed.");
   }
   log("──────────────────────────────────────────────\n");
 }

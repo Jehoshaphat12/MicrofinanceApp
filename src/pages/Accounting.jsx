@@ -7,19 +7,26 @@ import Icon from "../components/common/Icon.jsx";
 import { EmptyState } from "../components/common/MobileUI.jsx";
 import { useIsMobile } from "../utils/mobile.js";
 import { computeAccounts } from "../utils/accounting";
+import pb from "../services/pocketbase";
 import ReportRow from "../components/common/ReportRow";
 
-const INCOME_CATEGORIES = ["Loan Interest", "Loan Repayment", "Application Fees", "Membership Fees", "Savings Deposit", "Fines & Penalties", "Other Income"];
-const EXPENSE_CATEGORIES = ["Salaries", "Utilities", "Stationery", "Rent", "Maintenance", "Savings Withdrawal", "Other Expenses"];
+const INCOME_CATEGORIES = ["Loan Interest", "Loan Repayment", "Application Fees", "Membership Fees", "Savings Deposit", "Fines & Penalties", "Income Deposit", "Other Income"];
+const EXPENSE_CATEGORIES = ["Salaries", "Utilities", "Stationery", "Rent", "Maintenance", "Savings Withdrawal", "Income Withdrawal", "Other Expenses"];
 
 export default function Accounting({ showToast }) {
-  const { income, expenses, addIncome, addExpense, deleteIncome, deleteExpense, savingsTransactions, shareTransactions, loans, settings, loading } = useApp();
+  const { income, expenses, addIncome, addExpense, deleteIncome, deleteExpense, savingsTransactions, shareTransactions, loans, settings, loading, userRole } = useApp();
   const [tab, setTab] = useState("accounts");
   const [form, setForm] = useState({ date: "", category: "", description: "", amount: "" });
   const [submitting, setSubmitting] = useState(false);
   const [filterMonth, setFilterMonth] = useState("");
   const [search, setSearch] = useState("");
   const isMobile = useIsMobile();
+
+  // Income withdraw / deposit — admin-only, password re-checked every time
+  const [incMove, setIncMove] = useState(null); // "deposit" | "withdrawal"
+  const [moveForm, setMoveForm] = useState({ amount: "", note: "", date: "", password: "" });
+  const [moveErr, setMoveErr] = useState("");
+  const [moveBusy, setMoveBusy] = useState(false);
 
   if (loading) return <LoadingSpinner />;
 
@@ -54,6 +61,56 @@ export default function Accounting({ showToast }) {
   // Phase 1 balances — derived from real records (see utils/accounting.js);
   // Cash + Loans receivable = Members' savings + Capital + Retained earnings.
   const acct = computeAccounts({ income, expenses, savingsTransactions, shareTransactions, loans, settings });
+
+  // Company income pot: everything ever booked as income, minus what has been
+  // withdrawn with the dedicated action. Books stay square either way — a
+  // withdrawal is an expense row, a deposit an income row (see accounting.js).
+  const r2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+  const incomeWithdrawn = r2(
+    (expenses || []).filter((e) => e?.category === "Income Withdrawal").reduce((s, e) => s + (Number(e?.amount) || 0), 0)
+  );
+  const incomeBalance = r2(totalIncome - incomeWithdrawn);
+
+  const openMove = (type) => {
+    setMoveForm({ amount: "", note: "", date: new Date().toISOString().split("T")[0], password: "" });
+    setMoveErr("");
+    setIncMove(type);
+  };
+
+  const handleIncomeMove = async () => {
+    const amount = parseFloat(moveForm.amount);
+    if (!moveForm.amount || isNaN(amount) || amount <= 0) return setMoveErr("Enter a valid amount");
+    if (!moveForm.date) return setMoveErr("Date is required");
+    if (incMove === "withdrawal" && amount > incomeBalance + 0.005) {
+      return setMoveErr(`Cannot withdraw more than the income balance (${fmtCur(incomeBalance)})`);
+    }
+    if (!moveForm.password) return setMoveErr("Enter your password");
+    setMoveBusy(true);
+    const v = await pb.reauth(moveForm.password);
+    if (!v.success) {
+      setMoveBusy(false);
+      return setMoveErr("Wrong password — access denied");
+    }
+    const entry = {
+      date: moveForm.date,
+      category: incMove === "withdrawal" ? "Income Withdrawal" : "Income Deposit",
+      description: moveForm.note || (incMove === "withdrawal" ? "Income withdrawal" : "Income deposit"),
+      amount,
+    };
+    const res = incMove === "withdrawal" ? await addExpense(entry) : await addIncome(entry);
+    setMoveBusy(false);
+    if (res.success) {
+      showToast(
+        incMove === "withdrawal"
+          ? `${fmtCur(amount)} withdrawn from company income`
+          : `${fmtCur(amount)} deposited to company income`
+      );
+      setIncMove(null);
+      setMoveErr("");
+    } else {
+      setMoveErr(res.error || "Failed to record entry");
+    }
+  };
 
   return (
     <div>
@@ -135,6 +192,33 @@ export default function Accounting({ showToast }) {
               <span style={{ fontWeight: 700 }}>Retained Earnings (Income − Expenses)</span>
               <span style={{ fontWeight: 700, color: acct.retainedEarnings >= 0 ? "#10b981" : "#ef4444" }}>{fmtCur(acct.retainedEarnings)}</span>
             </div>
+          </div>
+
+          <div style={styles.card}>
+            <h3 style={styles.cardTitle}>Company income</h3>
+            <p style={styles.statLabel}>Income balance</p>
+            <p style={{ ...styles.statValue, color: "#10b981", marginBottom: 4 }}>{fmtCur(incomeBalance)}</p>
+            <p style={{ fontSize: 12, color: "var(--text-subtle)", margin: 0 }}>
+              {fmtCur(totalIncome)} earned − {fmtCur(incomeWithdrawn)} withdrawn · before business expenses
+            </p>
+            {userRole === "admin" && (
+              <div style={{ display: "flex", gap: 10, marginTop: 14 }}>
+                <button
+                  data-testid="income-withdraw-btn"
+                  style={{ ...styles.btnSecondary, color: "#b91c1c", borderColor: "#fecaca" }}
+                  onClick={() => openMove("withdrawal")}
+                >
+                  Withdraw
+                </button>
+                <button
+                  data-testid="income-deposit-btn"
+                  style={styles.btnPrimary}
+                  onClick={() => openMove("deposit")}
+                >
+                  Deposit
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -237,6 +321,73 @@ export default function Accounting({ showToast }) {
           )}
         </div>
       </div>
+      )}
+
+      {/* Income withdraw / deposit — amount + note, then the admin's own password */}
+      {incMove && (
+        <div style={styles.overlay} onClick={() => setIncMove(null)}>
+          <div
+            style={{ ...styles.modal, maxWidth: 400 }}
+            onClick={(e) => e.stopPropagation()}
+            data-testid="income-move-modal"
+          >
+            <button style={styles.modalClose} onClick={() => setIncMove(null)}>×</button>
+            <h3 style={styles.cardTitle}>
+              {incMove === "withdrawal" ? "Withdraw from company income" : "Deposit to company income"}
+            </h3>
+            <label style={styles.label}>Amount (GHS) *</label>
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              style={styles.input}
+              placeholder="0.00"
+              value={moveForm.amount}
+              onChange={(e) => { setMoveForm(f => ({ ...f, amount: e.target.value })); setMoveErr(""); }}
+              data-testid="income-move-amount"
+            />
+            <label style={styles.label}>Date *</label>
+            <input
+              type="date"
+              style={styles.input}
+              value={moveForm.date}
+              onChange={(e) => { setMoveForm(f => ({ ...f, date: e.target.value })); setMoveErr(""); }}
+            />
+            <label style={styles.label}>Note</label>
+            <input
+              style={styles.input}
+              placeholder="Optional note"
+              value={moveForm.note}
+              onChange={(e) => { setMoveForm(f => ({ ...f, note: e.target.value })); setMoveErr(""); }}
+            />
+            <label style={styles.label}>Your password *</label>
+            <input
+              type="password"
+              style={styles.input}
+              placeholder="Confirm with your password"
+              value={moveForm.password}
+              onChange={(e) => { setMoveForm(f => ({ ...f, password: e.target.value })); setMoveErr(""); }}
+              onKeyDown={(e) => e.key === "Enter" && handleIncomeMove()}
+              data-testid="income-move-password"
+            />
+            {moveErr && (
+              <p style={{ color: "#dc2626", fontSize: 12.5, margin: "6px 0 0" }} data-testid="income-move-error">
+                {moveErr}
+              </p>
+            )}
+            <div style={{ display: "flex", gap: 10, marginTop: 16 }}>
+              <button style={styles.btnSecondary} onClick={() => setIncMove(null)}>Cancel</button>
+              <button
+                style={{ ...styles.btnPrimary, flex: 1 }}
+                disabled={moveBusy}
+                onClick={handleIncomeMove}
+                data-testid="income-move-confirm"
+              >
+                {moveBusy ? "…" : incMove === "withdrawal" ? "Confirm withdrawal" : "Confirm deposit"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
